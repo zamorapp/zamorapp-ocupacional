@@ -3,8 +3,9 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Check, Pencil, Plus } from "lucide-react";
 import { DIAS_TA, PLANES, clavesPlan, diasTa } from "@/lib/indicaciones-preventivas";
-import { BOTONES_BIENESTAR, temasBienestar } from "@/lib/bienestar";
-import { DIETAS, dietaDe, sumables } from "@/lib/dietas";
+import { temasBienestar } from "@/lib/bienestar";
+import { areasAlimentacion, dietaDe, sumables } from "@/lib/dietas";
+import { SelectorBienestar } from "./selector-bienestar";
 import { confirmar } from "@/components/app/confirmar";
 import { cn } from "@/lib/utils";
 
@@ -38,8 +39,7 @@ export function OpcionesIndicaciones({ tipo }: { tipo: "control-ta" | "dieta" | 
     router.replace(`${ruta}${p.size ? `?${p}` : ""}`, { scroll: false });
   };
   // Siempre queda al menos un tema: el último marcado no se puede quitar
-  const cambiarTema = (clave: string) => {
-    const nuevos = temas.includes(clave) ? temas.filter((x) => x !== clave) : [...temas, clave];
+  const cambiarTemas = (nuevos: string[]) => {
     if (!nuevos.length) return;
     ir("tema", nuevos.length === 1 && nuevos[0] === "pausas" ? null : nuevos.join(","));
   };
@@ -55,29 +55,18 @@ export function OpcionesIndicaciones({ tipo }: { tipo: "control-ta" | "dieta" | 
           ))}
         </div>
       ) : tipo === "bienestar" ? (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-muted-foreground">Temas:</span>
-          {BOTONES_BIENESTAR.map((t) => {
-            const activo = temas.includes(t.clave);
-            const unico = activo && temas.length === 1;
-            return (
-              <button key={t.clave} type="button" aria-pressed={activo} disabled={unico} title={unico ? "Debe quedar al menos un tema" : undefined} onClick={() => cambiarTema(t.clave)} className={cn(chip(activo), unico && "cursor-default")}>
-                {activo ? <Check className="size-3.5" /> : <Plus className="size-3.5" />} {t.boton}
-              </button>
-            );
-          })}
-        </div>
+        <SelectorBienestar temas={temas} cambiar={cambiarTemas} minimo={1} />
       ) : (
         <>
         {/* Una sola dieta completa por hoja, la del caso del trabajador */}
-        <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Tipo de dieta">
-          <span className="mr-1 font-medium">Tipo de dieta:</span>
-          {DIETAS.map((x) => (
-            <button key={x.clave} type="button" role="radio" aria-checked={dieta === x.clave} onClick={() => cambiarDieta(x.clave)} className={chip(dieta === x.clave)}>
-              {dieta === x.clave && <Check className="size-3.5" />} {x.boton}
-            </button>
-          ))}
-        </div>
+        <label className="grid gap-1 font-medium">
+          Tipo de dieta
+          <select className="min-h-10 rounded-md border bg-background px-2 font-normal" value={dieta} onChange={(e) => void cambiarDieta(e.target.value)}>
+            {areasAlimentacion().map(({ titulo, dietas }) => <optgroup key={titulo} label={titulo}>
+              {dietas.map((plan) => <option key={plan.clave} value={plan.clave}>{plan.boton}</option>)}
+            </optgroup>)}
+          </select>
+        </label>
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="mr-1 text-muted-foreground">Sumar indicaciones de:</span>
           {PLANES.filter((p) => sumables(dietaDe(dieta), p.clave)).map((p) => {

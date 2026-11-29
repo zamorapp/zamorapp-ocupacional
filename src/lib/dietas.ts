@@ -542,3 +542,19 @@ export const DIETAS: Dieta[] = [
 export const sumables = (d: Dieta, clave: string) => clave !== d.clave && !d.incluye?.includes(clave);
 
 export const dietaDe = (texto: string | undefined) => DIETAS.find((x) => x.clave === texto) ?? DIETAS[0];
+
+const AREAS_ALIMENTACION: Record<string, string[]> = {
+  "Alimentación general y vegetal": ["general", "vegetal-minimo-proceso"],
+  "Digestión y salud gastrointestinal": ["colon-irritable", "gastritis-dispepsia", "reflujo", "estrenimiento"],
+  "Salud cardiovascular": ["hta", "cardio"],
+  "Diabetes y control del peso": ["diabetes", "insulina", "peso"],
+  "Salud renal": ["renal"],
+};
+
+export function areasAlimentacion() {
+  const areas = Object.entries(AREAS_ALIMENTACION).map(([titulo, claves]) => ({
+    titulo, dietas: DIETAS.filter((d) => claves.includes(d.clave)),
+  }));
+  const otras = DIETAS.filter((d) => !areas.some((a) => a.dietas.includes(d)));
+  return otras.length ? [...areas, { titulo: "Otros planes", dietas: otras }] : areas;
+}

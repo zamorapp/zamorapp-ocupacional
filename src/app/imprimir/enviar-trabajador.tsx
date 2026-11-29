@@ -8,6 +8,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ahora } from "@/lib/fecha";
 import { cn } from "@/lib/utils";
+import { temasBienestar } from "@/lib/bienestar";
+import { areasAlimentacion, dietaDe } from "@/lib/dietas";
+import { SelectorBienestar } from "./selector-bienestar";
 import { confirmar } from "@/components/app/confirmar";
 import {
   claveOpciones,
@@ -45,6 +48,8 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
   const [datos, setDatos] = useState<DatosWhatsAppTrabajador | null>(null);
   const [marcados, setMarcados] = useState<Set<DocTrabajador>>(() => new Set(tipo ? [tipo] : []));
   const [selecciones, setSelecciones] = useState<Partial<Record<TipoSeleccion, number[]>>>({});
+  const [temas, setTemas] = useState<string[]>([]);
+  const [dieta, setDieta] = useState("");
   const lectura = useRef(0);
   const [telefono, setTelefono] = useState("");
   const [guardar, setGuardar] = useState(false);
@@ -70,7 +75,9 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
 
   const listo = datos && !("error" in datos) ? datos : null;
   const lista = [...marcados].filter((d) => listo && !listo.noDisponibles[d] && (listo.firmada || !DOCS_TRABAJADOR[d].clinico) &&
+    (d !== "bienestar" || temas.length > 0) &&
     ((d !== "referencia" && d !== "orden") || (selecciones[d]?.length ?? listo.opciones[d].length) > 0));
+  const faltaRecomendacion = (marcados.has("bienestar") && !temas.length) || (marcados.has("dieta") && !dieta);
   useEffect(() => {
     if (listo && !editado) setMensaje(mensajeTrabajador(listo.nombre, servicio, TODOS.filter((d) => lista.includes(d))));
   }, [listo, editado, servicio, lista.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -100,6 +107,8 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
     setAbierto(v);
     if (v) {
       setResultado(null);
+      if (tipo === "bienestar") setTemas(temasBienestar(new URLSearchParams(window.location.search).get("tema") ?? undefined));
+      if (tipo === "dieta") setDieta(dietaDe(new URLSearchParams(window.location.search).get("dieta") ?? undefined).clave);
       recargar(consultaId, listo ? listo.revision : version);
       if (consultarHistorial && !historial) {
         setErrorHistorial(false);
@@ -113,6 +122,8 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
     setDatos(null);
     setMarcados(new Set());
     setSelecciones({});
+    setTemas([]);
+    setDieta("");
     setResultado(null);
     recargar(id, revision);
   };
@@ -125,13 +136,15 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
 
   const mandar = () => {
     setRevisar(true);
-    if (!valido || !lista.length || !listo) return;
+    if (!valido || !lista.length || !listo || faltaRecomendacion) return;
     iniciar(async () => {
       const documentos = lista.map((d) => ({
         tipo: d,
         busqueda: d === tipo && (version === undefined ? !listo.anterior : version === listo.revision)
           ? window.location.search : leer(claveOpciones(consultaId, d, listo.anterior ? listo.revision : undefined)),
         seleccion: d === "orden" || d === "referencia" ? selecciones[d] : undefined,
+        temas: d === "bienestar" ? temas : undefined,
+        dieta: d === "dieta" ? dieta : undefined,
       }));
       const r = await enviarAlTrabajador({ consultaId, revision: listo.revision, documentos, telefono, guardarTelefono: guardar && distinto, mensaje, frase: frase ?? "" });
       setResultado(r);
@@ -230,6 +243,19 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
                       </span>
                       {DOCS_TRABAJADOR[d].clinico && !bloqueado && <KeyRound className="size-3.5 shrink-0 text-muted-foreground" aria-label="pide cédula" />}
                     </label>
+                    {activo && !bloqueado && d === "bienestar" && <SelectorBienestar temas={temas} cambiar={setTemas} desactivado={enviando} />}
+                    {activo && !bloqueado && d === "dieta" && (
+                      <label className="grid gap-1 rounded-lg border p-2 text-sm">
+                        Plan de alimentación
+                        <select className="min-h-11 w-full rounded-md border bg-background px-2" value={dieta} disabled={enviando}
+                          onChange={(e) => setDieta(e.target.value)}>
+                          <option value="">Elige un plan</option>
+                          {areasAlimentacion().map(({ titulo, dietas }) => <optgroup key={titulo} label={titulo}>
+                            {dietas.map((plan) => <option key={plan.clave} value={plan.clave}>{plan.boton}</option>)}
+                          </optgroup>)}
+                        </select>
+                      </label>
+                    )}
                     {activo && !bloqueado && desglosable && (
                       <fieldset className="ml-5 rounded-lg border px-3 py-2 text-sm" disabled={enviando}>
                         <legend className="px-1 text-xs text-muted-foreground">{d === "referencia" ? "Referencias" : "Exámenes"} · {elegidos.length} de {opciones.length}</legend>
@@ -293,9 +319,9 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
                 <p className="mt-1 text-xs text-muted-foreground">Va después del enlace. Cámbiala, edítala o quítala; cada envío trae otra distinta.</p>
               </div>
             )}
-            <Button size="lg" className="bg-[#1a7f45] text-white hover:bg-[#166b3a]" disabled={enviando || !lista.length} onClick={mandar}>
+            <Button size="lg" className="bg-[#1a7f45] text-white hover:bg-[#166b3a]" disabled={enviando || !lista.length || faltaRecomendacion} onClick={mandar}>
               {enviando ? <Loader2 className="animate-spin" /> : <MessageCircle />}{" "}
-              {enviando ? "Preparando los PDF…" : lista.length ? `Enviar ${lista.length} documento${lista.length === 1 ? "" : "s"} por WhatsApp` : "Marca al menos un documento"}
+              {enviando ? "Preparando los PDF…" : faltaRecomendacion ? "Completa las recomendaciones" : lista.length ? `Enviar ${lista.length} documento${lista.length === 1 ? "" : "s"} por WhatsApp` : "Marca al menos un documento"}
             </Button>
             {conCedula && !enviando && <p className="-mt-2 text-center text-xs text-muted-foreground">Al abrirlos le pedirá los 4 últimos dígitos de su cédula.</p>}
             {resultado && (

@@ -87,6 +87,25 @@ for (const [tipo, regla] of Object.entries(DOCUMENTOS)) {
     await pagina.emulateMedia({ media: "screen" });
   }
 }
+// Las recomendaciones elegidas para el trabajador salen juntas, sin las fichas que no marcó.
+for (const temas of [["insomnio"], ["sueno"], ["sueno", "insomnio"]]) {
+  await pagina.goto(`${base}/imprimir/prueba/bienestar?tema=${temas.join(",")}`, { waitUntil: "networkidle", timeout: 120_000 });
+  await pagina.emulateMedia({ media: "print" });
+  const temasImpresos = await pagina.locator('[data-prueba^="tema-"]').evaluateAll((elementos) =>
+    elementos.map((el) => el.getAttribute("data-prueba").slice(5)));
+  const texto = await pagina.locator("body").innerText();
+  const pdf = await pagina.pdf({ preferCSSPageSize: true, printBackground: true });
+  if (temasImpresos.join() !== temas.join() || /pausas activas/i.test(texto) || contarPaginas(pdf) < 1)
+    fallas.push(`Bienestar (${temas.join(", ")}): el PDF debe contener solo los temas seleccionados`);
+  if (temas.includes("insomnio") && !texto.includes("TCC-I")) fallas.push("Insomnio: falta la recomendación de TCC-I");
+  await pagina.emulateMedia({ media: "screen" });
+}
+await pagina.goto(`${base}/imprimir/prueba/bienestar?controles=1&tema=sueno`, { waitUntil: "networkidle", timeout: 120_000 });
+await pagina.getByRole("searchbox", { name: "Buscar temas de bienestar" }).fill("sueno");
+await pagina.getByRole("checkbox", { name: "Qué hacer ante el insomnio" }).check();
+await pagina.locator('[data-prueba="tema-insomnio"]').waitFor();
+await pagina.getByRole("checkbox", { name: "Higiene del sueño" }).uncheck();
+await pagina.locator('[data-prueba="tema-sueno"]').waitFor({ state: "detached" });
 // Fecha de impresión elegida (?impreso=AAAA-MM-DD): el pie la muestra en vez de la fecha real; una inválida se ignora
 for (const [q, debe] of [["2026-07-06", "06/07/26"], ["2026-13-40", "28/10/26, 9:30 a. m."]]) {
   await pagina.goto(`${base}/imprimir/prueba/constancia?impreso=${q}`, { waitUntil: "networkidle", timeout: 120_000 });

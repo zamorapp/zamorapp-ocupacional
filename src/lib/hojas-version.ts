@@ -48,10 +48,11 @@ export function conVersion(versiones: Versiones | null | undefined, hoja: { diet
 // Para el buscador de Bienestar en «Hojas para el paciente»: cada tema en su área
 export const AREAS_BIENESTAR: { titulo: string; claves: string[] }[] = [
   { titulo: "Dolor y articulaciones", claves: ["pausas", "lumbalgia", "cuello", "escoliosis", "hombro", "codo", "muneca", "rodilla", "pie", "hernias", "venas"] },
-  { titulo: "Vértigo y equilibrio", claves: ["equilibrio", "vppb", "meniere", "neuritis", "desmayo", "mppp", "cinetosis", "vertigo-trabajo"] },
+  { titulo: "Neurología, mareos y equilibrio", claves: ["equilibrio", "vppb", "meniere", "neuritis", "desmayo", "mppp", "cinetosis", "vertigo-trabajo"] },
   { titulo: "Heridas y piel", claves: ["heridas", "quemaduras"] },
   { titulo: "Salud mental", claves: ["higiene", "estres", "ansiedad", "animo", "meditacion", "emocional", "sobrecarga", "acoso"] },
-  { titulo: "Estilo de vida", claves: ["vida-sana", "sueno"] },
+  { titulo: "Sueño", claves: ["sueno", "insomnio"] },
+  { titulo: "Estilo de vida", claves: ["vida-sana"] },
   { titulo: "Para gerentes y supervisores", claves: ["gerentes"] },
 ];
 // Ningún tema queda sin área (si se agrega uno nuevo, sale en «Otros»)
