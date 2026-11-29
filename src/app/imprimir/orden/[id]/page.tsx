@@ -7,9 +7,15 @@ import { hoyCaracas } from "@/lib/fecha";
 import { BarraImpresion } from "../../barra";
 import { fechaCorta, Ficha, Firmas, Hoja, hora12, Membrete, Pie } from "../../componentes";
 import { docEmpresa } from "../doc-empresa";
+import ImprimirConsulta from "../../[tipo]/[id]/page";
 
-export const metadata: Metadata = { title: "Orden de evaluación" };
 export const dynamic = "force-dynamic";
+
+type OpcionesOrden = Awaited<Parameters<typeof ImprimirConsulta>[0]["searchParams"]> & { por?: string; consulta?: string };
+
+export async function generateMetadata({ searchParams }: { searchParams: Promise<OpcionesOrden> }): Promise<Metadata> {
+  return { title: (await searchParams).consulta === "1" ? "Orden de exámenes" : "Orden de evaluación" };
+}
 
 const ESTADO: Record<string, string> = {
   solicitada: "Por confirmar", citado: "Confirmada", en_espera: "En el servicio", en_consulta: "En consulta",
@@ -22,12 +28,18 @@ const momento = (iso: string) => `${fechaCorta(hoyCaracas(iso))} · ${hora12(iso
 // la recibe. Solo datos administrativos: quién, qué evaluación y cuándo. Nunca datos médicos.
 // Varias órdenes a la vez: /imprimir/orden/<id>,<id>… (las de «una por trabajador»). ?por=trabajador: una hoja por
 // trabajador de una orden de varios (mismo Nº, «hoja 1 de 3»).
-export default async function ImprimirOrden({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ por?: string }> }) {
-  const [{ id }, { por }] = await Promise.all([params, searchParams]);
+export default async function ImprimirOrden({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<OpcionesOrden> }) {
+  const [{ id }, opciones] = await Promise.all([params, searchParams]);
+  const { por } = opciones;
   const sesion = await obtenerSesion();
   const ids = [...new Set(decodeURIComponent(id).split(","))].slice(0, 200);
+  const ordenClinica = () => {
+    if (!sesion.clinico || sesion.demo || esRolEmpresa(sesion.rol) || ids.length !== 1) notFound();
+    return ImprimirConsulta({ params: Promise.resolve({ tipo: "orden", id: ids[0] }), searchParams: Promise.resolve(opciones) });
+  };
+  if (opciones.consulta === "1") return ordenClinica();
   const ordenes = await obtenerOrdenes(ids);
-  if (!ordenes.length) notFound();
+  if (!ordenes.length) return ordenClinica();
   // Membrete por empresa: un lote puede traer órdenes de varias empresas (Analizar)
   const empresasDoc = [...new Set(ordenes.map((o) => o.empresaId))];
   const docs = new Map(await Promise.all(empresasDoc.map(async (e) => [e, await docEmpresa(sesion, e)] as const)));
