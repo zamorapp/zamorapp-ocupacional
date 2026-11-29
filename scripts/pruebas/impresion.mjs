@@ -102,10 +102,15 @@ for (const temas of [["insomnio"], ["sueno"], ["sueno", "insomnio"]]) {
 }
 await pagina.goto(`${base}/imprimir/prueba/bienestar?controles=1&tema=sueno`, { waitUntil: "networkidle", timeout: 120_000 });
 await pagina.getByRole("searchbox", { name: "Buscar temas de bienestar" }).fill("sueno");
-await pagina.getByRole("checkbox", { name: "Qué hacer ante el insomnio" }).check();
+const casillaInsomnio = pagina.getByRole("checkbox", { name: "Qué hacer ante el insomnio" });
+const casillaSueno = pagina.getByRole("checkbox", { name: "Higiene del sueño" });
+// La hoja y el estado de la casilla se actualizan juntos cuando termina el cambio de URL.
+await casillaInsomnio.click();
 await pagina.locator('[data-prueba="tema-insomnio"]').waitFor();
-await pagina.getByRole("checkbox", { name: "Higiene del sueño" }).uncheck();
+if (!(await casillaInsomnio.isChecked())) fallas.push("Bienestar: la casilla de insomnio debe quedar marcada");
+await casillaSueno.click();
 await pagina.locator('[data-prueba="tema-sueno"]').waitFor({ state: "detached" });
+if (await casillaSueno.isChecked()) fallas.push("Bienestar: la casilla de higiene del sueño debe quedar desmarcada");
 // Fecha de impresión elegida (?impreso=AAAA-MM-DD): el pie la muestra en vez de la fecha real; una inválida se ignora
 for (const [q, debe] of [["2026-07-06", "06/07/26"], ["2026-13-40", "28/10/26, 9:30 a. m."]]) {
   await pagina.goto(`${base}/imprimir/prueba/constancia?impreso=${q}`, { waitUntil: "networkidle", timeout: 120_000 });
