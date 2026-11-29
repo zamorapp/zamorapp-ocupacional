@@ -83,8 +83,9 @@ function FilaDoc({ marcado, alCambiar, titulo, children }: { marcado: boolean; a
 // para: trabajador ya registrado (botón «Enviar enlace» de su ficha). No escribe sus datos (salvo lo que le falte a la ficha):
 // los documentos salen con los de su ficha y el mismo enlace le sirve para enviar resultados (20261030918000).
 export type ParaTrabajador = { id: string; nombre: string; telefono: string | null; empresaId: string | null; empresa: string };
-export function EnlacePaciente({ habilitado, empresas, perfiles = [], examenes = [], frases = [], motivos = [], puedeFirmar = false, para }: {
+export function EnlacePaciente({ habilitado, empresas, perfiles = [], examenes = [], frases = [], motivos = [], puedeFirmar = false, para, apertura }: {
   habilitado: boolean; empresas: Opcion[]; perfiles?: Perfil[]; examenes?: ExamenCatalogo[]; frases?: string[]; motivos?: Opcion[]; puedeFirmar?: boolean; para?: ParaTrabajador;
+  apertura?: { abierta: boolean; cambiar: (abierta: boolean) => void };
 }) {
   const [abierto, setAbierto] = useState(false);
   // Desde el menú de botones (grupo «Enlaces»): /atencion?enlace=nuevo abre esta ventana de una vez
@@ -146,7 +147,11 @@ export function EnlacePaciente({ habilitado, empresas, perfiles = [], examenes =
   const puedeCompartir = typeof navigator !== "undefined" && "share" in navigator;
 
   const limpiar = () => { setR(null); setNombre(para?.nombre ?? ""); setTelefono(para?.telefono ?? ""); setCopiado(false); setDocs(SIN_DOCS); setPerfil(""); setSin([]); setSueltos([]); setOtros([]); setRec(""); setMotivo(""); setTemas(["pausas"]); setSoloRegistro(true); };
-  const cerrar = (v: boolean) => { setAbierto(v); if (!v) { limpiar(); setEmpresa(para?.empresaId ?? ""); } };
+  const cerrar = (v: boolean) => {
+    if (apertura) apertura.cambiar(v);
+    else setAbierto(v);
+    if (!v) { limpiar(); setEmpresa(para?.empresaId ?? ""); }
+  };
   const crear = () => {
     if (docs.orden && !ordenLista) return setR({ ok: false, mensaje: "Elige un perfil, busca un examen o escribe uno en «Otros» para la orden." });
     if (docs.rec && !rec.trim()) return setR({ ok: false, mensaje: "Escribe las recomendaciones o desmárcalas." });
@@ -165,10 +170,10 @@ export function EnlacePaciente({ habilitado, empresas, perfiles = [], examenes =
   const copiar = async (texto: string) => { try { await navigator.clipboard.writeText(texto); setCopiado(true); } catch { setCopiado(false); } };
 
   return (
-    <Dialog open={abierto} onOpenChange={cerrar}>
-      <DialogTrigger asChild>
+    <Dialog open={apertura?.abierta ?? abierto} onOpenChange={cerrar}>
+      {!apertura && <DialogTrigger asChild>
         <Button variant="outline" disabled={!habilitado}><Link2 /> {para ? "Enviar enlace al paciente" : "Enlace al paciente"}</Button>
-      </DialogTrigger>
+      </DialogTrigger>}
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{para ? `Enlace para ${para.nombre}` : "Enlace al paciente"}</DialogTitle>

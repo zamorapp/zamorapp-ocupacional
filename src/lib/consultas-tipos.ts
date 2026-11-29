@@ -91,6 +91,7 @@ export type DatosConsulta = {
   riesgos?: Record<string, string[]> | null;
   // Evaluación de condición de las consultas de medicina general ({trabajo, funciones, nota}). Sin la clave, la base conserva lo guardado
   condicion?: Record<string, string>;
+  consultaRapida?: boolean;
 };
 
 // Mediciones anteriores del trabajador (consultas cerradas o firmadas) para los gráficos de evolución

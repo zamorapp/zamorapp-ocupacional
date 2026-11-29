@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { obtenerConsulta } from "@/lib/consultas";
+import { leerConsultaParaDocumento, obtenerConsulta } from "@/lib/consultas";
 import { crearClienteServidor } from "@/lib/supabase/server";
 import { obtenerSesion } from "@/lib/sesion";
 import type { OpcionImpresion } from "@/lib/documentos-opciones";
@@ -49,7 +49,7 @@ const datosOrg = cache(async (id: string) =>
 const datosHistorico = cache(async (id: string) =>
   (await crearClienteServidor()).from("medicos_historicos").select("nombre_completo, cedula, mpps, colegio_medicos, especialidad").eq("id", id).maybeSingle()
     .then(({ data: h }) => ({ data: h ? { ...h, registro_inpsasel: null, correo: null, firma_url: null, sello_url: null, mostrar_firma: false, mostrar_sello: false } : null })));
-export type TipoDocumentoFirmado = "consulta" | "indicacion" | "ergonomia" | "riesgos" | "psicosocial" | "puesto";
+export type TipoDocumentoFirmado = "consulta" | "consulta_version" | "indicacion" | "ergonomia" | "riesgos" | "psicosocial" | "puesto";
 type Imagenes = { firma_url: string | null; sello_url: string | null };
 const SIN_IMAGENES: Imagenes = { firma_url: null, sello_url: null };
 // La firma propia se pide una vez por petición (un lote de 150 constancias del mismo médico no la repite)
@@ -78,18 +78,18 @@ export const datosDeOrg = datosOrg;
 export const datosDeMedico = datosMedico;
 
 // Reúne todo lo que necesita cualquier documento de una consulta
-export async function obtenerDocumento(consultaId: string) {
-  const consulta = await obtenerConsulta(consultaId);
-  if (!consulta) return null;
+export async function obtenerDocumento(consultaId: string, revision?: number) {
+  const [consulta, lectura] = await Promise.all([obtenerConsulta(consultaId, revision), leerConsultaParaDocumento(consultaId, revision)]);
+  if (!consulta || !lectura) return null;
   const supabase = await crearClienteServidor();
-
-  const { data: c } = await supabase.from("consultas").select("org_id, origen, medico_id, medico_historico_id, motivo_id, dependencia_id, empresa_id, hora_inicio, hora_cierre").eq("id", consultaId).single();
-  if (!c) return null;
+  const c = lectura.fila;
 
   const [{ data: org }, { data: medico }, { data: motivo }, { data: empresa }, { data: dep }, { data: trab }, sesion] = await Promise.all([
     datosOrg(c.org_id),
     // Consulta importada del SAME atendida por un médico sin cuenta: se muestra su nombre, nunca firma ni sello
-    c.origen && c.medico_historico_id ? datosHistorico(c.medico_historico_id) : c.medico_id ? datosMedico(c.medico_id, "consulta", consultaId) : Promise.resolve({ data: null }),
+    c.origen && c.medico_historico_id ? datosHistorico(c.medico_historico_id) : c.medico_id
+      ? datosMedico(c.medico_id, lectura.archivoId ? "consulta_version" : "consulta", lectura.archivoId ?? consultaId)
+      : Promise.resolve({ data: null }),
     c.motivo_id ? datosMotivo(c.motivo_id) : Promise.resolve({ data: null }),
     datosEmpresa(c.empresa_id),
     c.dependencia_id ? datosDependencia(c.dependencia_id) : Promise.resolve({ data: null }),
@@ -113,7 +113,7 @@ export async function obtenerDocumento(consultaId: string) {
       ficha: string | null; tipo_contrato: string | null; tipo: { nombre: string } | null;
     },
     // Pie de página: quién imprime y cuándo (hora de Venezuela)
-    impreso: { por: sesion.nombre, revision: consulta.datos.revision, el: new Intl.DateTimeFormat("es-VE", { dateStyle: "short", timeStyle: "short", timeZone: "America/Caracas" }).format(new Date(ahora())) },
+    impreso: { por: sesion.nombre, revision: consulta.datos.revision, ...(lectura.archivoId ? { historica: true } : {}), el: new Intl.DateTimeFormat("es-VE", { dateStyle: "short", timeStyle: "short", timeZone: "America/Caracas" }).format(new Date(ahora())) },
     hora: c.hora_inicio as string,
     cierre: (c.hora_cierre as string | null) ?? null,
     // Partes que se ocultan en esta impresión (?sin=membrete,firma,…): las fija la página según la URL

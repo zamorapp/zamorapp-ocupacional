@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { supabaseConfigurado } from "@/lib/config";
 import type { DatosConsulta, EstadoConsulta, Medicamento, MedicionSignos, Paraclinico, ReposoPrevio } from "@/lib/consultas-tipos";
 import { contarResultados, listaParaclinicos } from "@/lib/paraclinicos";
@@ -7,7 +8,7 @@ import { empresaActivaId } from "@/lib/empresa-activa";
 import type { Aptitud } from "@/lib/pacientes";
 import { crearClienteServidor } from "@/lib/supabase/server";
 import { ahora, hoyCaracas, sumarDias } from "@/lib/fecha";
-import { limpiarCondicion } from "@/lib/condicion";
+import { limpiarCondicion, resultadoLaboral, type ResultadoLaboral } from "@/lib/condicion";
 
 export type ResumenConsulta = {
   id: string;
@@ -21,6 +22,8 @@ export type ResumenConsulta = {
   cedula: string;
   empresa: string;
   aptitud: Aptitud | null;
+  resultadoLaboral: ResultadoLaboral | null;
+  consultaRapida?: boolean;
   tieneReposo: boolean;
   tieneTratamiento: boolean;
   pendientes: number; // paraclínicos solicitados sin resultado (las consultas importadas del SAME no cuentan)
@@ -36,28 +39,33 @@ type FilaResumen = {
   motivo: { nombre: string } | null;
   trabajadores: { nombres: string; apellidos: string; cedula: string } | null;
   empresas: { razon_social: string } | null;
-  aptitudes: { clasificacion: Aptitud }[] | { clasificacion: Aptitud } | null;
+  aptitudes: AptitudResumen[] | AptitudResumen | null;
+  condicion: unknown;
+  reubicacion: { restricciones?: string } | null;
+  consulta_rapida?: boolean;
   reposos: { id: string }[] | null;
   tratamiento: unknown[] | null;
   paraclinicos: Paraclinico[] | null;
   origen: string | null;
 };
+type AptitudResumen = { clasificacion: Aptitud; limitaciones?: string[] | null };
 
 const hora = (iso: string) =>
   new Intl.DateTimeFormat("es-VE", { hour: "2-digit", minute: "2-digit", timeZone: "America/Caracas" }).format(new Date(iso));
 
 // todas: sin el filtro de la empresa activa (los «Últimos atendidos» de Inicio y del buscador)
-export async function listarConsultas(opciones: { desde?: string; hasta?: string; trabajadorId?: string; limite?: number; todas?: boolean; estados?: string[]; sinImportadas?: boolean; medicoId?: string } = {}): Promise<ResumenConsulta[]> {
+export async function listarConsultas(opciones: { desde?: string; hasta?: string; trabajadorId?: string; limite?: number; todas?: boolean; estados?: string[]; sinImportadas?: boolean; medicoId?: string; rapidas?: boolean } = {}): Promise<ResumenConsulta[]> {
   if (!supabaseConfigurado) return [];
   const supabase = await crearClienteServidor();
   let q = supabase
     .from("consultas")
-    .select("id, fecha, hora_inicio, estado, tipo, trabajador_id, motivo:lista_items(nombre), trabajadores(nombres, apellidos, cedula), empresas(razon_social), aptitudes(clasificacion), reposos(id), tratamiento, paraclinicos, origen")
+    .select("id, fecha, hora_inicio, estado, tipo, trabajador_id, motivo:lista_items(nombre), trabajadores(nombres, apellidos, cedula), empresas(razon_social), aptitudes(clasificacion,limitaciones), reposos(id), tratamiento, paraclinicos, origen, condicion, reubicacion, consulta_rapida")
     .order("fecha", { ascending: false })
     .order("hora_inicio", { ascending: false })
     .limit(opciones.limite ?? 200);
   if (opciones.desde) q = q.gte("fecha", opciones.desde);
   if (opciones.hasta) q = q.lte("fecha", opciones.hasta);
+  if (opciones.rapidas) q = q.eq("consulta_rapida", true);
   // estados + sinImportadas + medicoId: la misma regla que cuentan las tarjetas del Inicio (inicio_conteos)
   if (opciones.estados) q = q.in("estado", opciones.estados);
   if (opciones.sinImportadas) q = q.is("origen", null);
@@ -83,6 +91,8 @@ export async function listarConsultas(opciones: { desde?: string; hasta?: string
       cedula: c.trabajadores?.cedula ?? "",
       empresa: c.empresas?.razon_social ?? "",
       aptitud: apt?.clasificacion ?? null,
+      resultadoLaboral: c.estado === "borrador" ? null : resultadoLaboral(c.condicion, apt?.limitaciones, c.reubicacion?.restricciones),
+      consultaRapida: c.consulta_rapida === true,
       tieneReposo: (c.reposos ?? []).length > 0,
       tieneTratamiento: (c.tratamiento ?? []).length > 0,
       pendientes: c.origen ? 0 : contarResultados(listaParaclinicos(c.paraclinicos)).pendientes,
@@ -103,17 +113,37 @@ export type ConsultaCompleta = {
   nueva: boolean;
 };
 
-export async function obtenerConsulta(id: string): Promise<ConsultaCompleta | null> {
+export const leerConsultaParaDocumento = cache(async (id: string, revision?: number) => {
   if (!supabaseConfigurado || !/^[0-9a-f-]{36}$/i.test(id)) return null;
   const supabase = await crearClienteServidor();
-  const { data: c } = await supabase.from("consultas").select("*").eq("id", id).maybeSingle();
-  if (!c) return null;
+  const { data: vigente } = await supabase.from("consultas").select("*").eq("id", id).maybeSingle();
+  if (!vigente) return null;
+  if (revision === undefined || (vigente.estado === "firmada" && vigente.revision === revision)) {
+    return { fila: vigente, archivo: null, archivoId: null };
+  }
+  const { data: version } = await supabase.from("consultas_versiones").select("id, contenido, firmada_en")
+    .eq("consulta_id", id).eq("org_id", vigente.org_id).eq("revision", revision).maybeSingle();
+  const archivo = version?.contenido;
+  const c = archivo?.consulta;
+  if (!version?.firmada_en || c?.id !== id || c.org_id !== vigente.org_id || c.trabajador_id !== vigente.trabajador_id ||
+      c.revision !== revision || c.estado !== "firmada" || !Array.isArray(archivo.diagnosticos)) return null;
+  return { fila: c as typeof vigente, archivo, archivoId: version.id };
+});
+
+export async function obtenerConsulta(id: string, revision?: number): Promise<ConsultaCompleta | null> {
+  const lectura = await leerConsultaParaDocumento(id, revision);
+  if (!lectura) return null;
+  const { fila: c, archivo } = lectura;
+  const supabase = await crearClienteServidor();
 
   const partes = await Promise.all([
     supabase.from("trabajadores").select("id, nombres, apellidos, cedula, sexo, fecha_nacimiento, empresas(razon_social), puestos(nombre, riesgos)").eq("id", c.trabajador_id).maybeSingle(),
-    supabase.from("diagnosticos").select("cie10, descripcion, sistema, origen, principal").eq("consulta_id", id).order("principal", { ascending: false }),
-    supabase.from("aptitudes").select("clasificacion, observacion, limitaciones, vigente_hasta").eq("consulta_id", id).maybeSingle(),
-    supabase.from("reposos").select("causa, ente_emisor, desde, hasta, cie10, medico_externo, centro_ivss, validado_ivss, observacion, motivo_clinico").eq("consulta_id", id).maybeSingle(),
+    archivo ? Promise.resolve({ data: archivo.diagnosticos as DatosConsulta["diagnosticos"], error: null })
+      : supabase.from("diagnosticos").select("cie10, descripcion, sistema, origen, principal").eq("consulta_id", id).order("principal", { ascending: false }),
+    archivo ? Promise.resolve({ data: archivo.aptitud, error: null })
+      : supabase.from("aptitudes").select("clasificacion, observacion, limitaciones, vigente_hasta").eq("consulta_id", id).maybeSingle(),
+    archivo ? Promise.resolve({ data: archivo.reposo, error: null })
+      : supabase.from("reposos").select("causa, ente_emisor, desde, hasta, cie10, medico_externo, centro_ivss, validado_ivss, observacion, motivo_clinico").eq("consulta_id", id).maybeSingle(),
     c.origen && c.medico_historico_id ? supabase.from("medicos_historicos").select("nombre_completo").eq("id", c.medico_historico_id).maybeSingle()
       : c.medico_id ? supabase.from("perfiles").select("nombre_completo").eq("id", c.medico_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
     // El cargo con que se atendió (la ficha puede cambiar después; los impresos de una consulta cerrada no)
@@ -204,6 +234,7 @@ export async function obtenerConsulta(id: string): Promise<ConsultaCompleta | nu
       discapacidadNota: c.discapacidad_nota ?? "",
       riesgos: riesgosConsulta,
       condicion: limpiarCondicion(c.condicion),
+      consultaRapida: c.consulta_rapida === true,
     },
   };
 }

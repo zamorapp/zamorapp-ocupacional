@@ -599,17 +599,19 @@ export function Certificado({ d }: { d: DatosDocumento }) {
 }
 
 // Referencia a especialista: una carta por cada interconsulta indicada en la consulta
-export function Referencia({ d }: { d: DatosDocumento }) {
+export function Referencia({ d, seleccion }: { d: DatosDocumento; seleccion?: Set<number> }) {
   const c = d.datos;
-  const refs = c.interconsultas.filter((x) => x.especialidad.trim());
+  const refs = c.interconsultas.flatMap((r, indice) => r.especialidad?.trim() ? [{ r, indice }] : [])
+    .map((v, i) => ({ ...v, folio: i + 1 }))
+    .filter((v) => !seleccion || seleccion.has(v.indice));
   if (!refs.length) return <Hoja media><p>Esta consulta no tiene referencias indicadas.</p></Hoja>;
   const sv = c.signos;
   return (
     <>
-      {refs.map((r, i) => (
-        <Hoja key={i}>
+      {refs.map(({ r, folio }) => (
+        <Hoja key={folio}>
           <Membrete d={d} />
-          <Titulo d={d} prefijo={`RF${i + 1}`} sub={r.especialidad}>Referencia médica</Titulo>
+          <Titulo d={d} prefijo={`RF${folio}`} sub={r.especialidad}>Referencia médica</Titulo>
           <DatosPaciente d={d} completo={false} />
           {/* El saludo nombra al especialista del registro cuando se eligió (Cesar, 19-nov): «Especialista en …» */}
           {r.especialista?.nombre ? (
