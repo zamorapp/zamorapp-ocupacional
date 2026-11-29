@@ -305,7 +305,7 @@ export function Firmas({ children, compacto }: { children: React.ReactNode; comp
   return <div className={`mt-auto flex flex-wrap items-end justify-between gap-5 break-inside-avoid ${compacto ? "pt-2" : "pt-5"}`}>{children}</div>;
 }
 
-export function Pie({ d, derecha, compacto }: { d: { impreso: { por: string; el: string; revision?: number; mostrarRevision?: boolean } }; derecha?: string; compacto?: boolean }) {
+export function Pie({ d, derecha, compacto }: { d: { impreso: { por: string; el: string; revision?: number; mostrarRevision?: boolean; historica?: boolean } }; derecha?: string; compacto?: boolean }) {
   // Oculto por defecto (pedido de Cesar, 12-nov): solo sale si se marca «Aviso de revisión» al imprimir
   const revision = d.impreso.mostrarRevision ? d.impreso.revision ?? 1 : 1;
   return (
@@ -313,7 +313,8 @@ export function Pie({ d, derecha, compacto }: { d: { impreso: { por: string; el:
       <span>
         Impreso por {d.impreso.por} · <FechaImpreso el={d.impreso.el} />
         {/* Una consulta corregida invalida los impresos de su revisión anterior */}
-        {revision > 1 && <> · <b className="text-[#15201e]">Revisión {revision}: reemplaza los impresos anteriores</b></>}
+        {d.impreso.historica ? <> · <b className="text-[#15201e]">Versión firmada {revision} del historial</b></>
+          : revision > 1 && <> · <b className="text-[#15201e]">Revisión {revision}: reemplaza los impresos anteriores</b></>}
       </span>
       {derecha && <span>{derecha}</span>}
     </footer>

@@ -3,6 +3,7 @@ import { supabaseConfigurado } from "@/lib/config";
 import { crearClienteServidor } from "@/lib/supabase/server";
 import { ETIQUETA_APTITUD, type Aptitud } from "@/lib/pacientes";
 import { hoyCaracas } from "@/lib/fecha";
+import type { ResultadoLaboral } from "@/lib/condicion";
 
 // Línea de tiempo del trabajador (ficha del paciente, Cesar 14-nov). Solo FECHA, TIPO y RESULTADO de cada cosa:
 // nunca diagnósticos, CIE-10, descripción del accidente ni nada clínico, así sirve igual al médico y a RR. HH.
@@ -32,13 +33,20 @@ const CAUSA: Record<string, string> = {
 const ENTE: Record<string, string> = { servicio_medico: "servicio médico", ivss: "IVSS", particular: "médico particular" };
 const GRAVEDAD: Record<string, string> = { leve: "Leve", moderado: "Moderado", grave: "Grave", mortal: "Mortal" };
 
-export type ConsultaParaTiempo = { id: string; fecha: string; motivo: string; tipo: string; aptitud: Aptitud | null; demo: boolean };
+export type ConsultaParaTiempo = { id: string; fecha: string; motivo: string; tipo: string; aptitud: Aptitud | null; resultadoLaboral?: ResultadoLaboral | null; demo: boolean };
 
 // Consultas: con aptitud cuentan como examen (preventivo); sin aptitud, como consulta
 export function marcasDeConsultas(consultas: ConsultaParaTiempo[]): MarcaTiempo[] {
-  return consultas.map((c) => c.aptitud
-    ? { carril: "examen" as const, fecha: c.fecha, titulo: c.motivo || c.tipo, resultado: ETIQUETA_APTITUD[c.aptitud], nivel: NIVEL_APTITUD[c.aptitud], href: c.demo ? undefined : `/atencion/${c.id}` }
-    : { carril: "consulta" as const, fecha: c.fecha, titulo: c.motivo || "Consulta", resultado: c.tipo, nivel: "ok" as const, href: c.demo ? undefined : `/atencion/${c.id}` });
+  return consultas.map((c) => {
+    const marca = {
+      carril: c.aptitud ? "examen" as const : "consulta" as const, fecha: c.fecha,
+      titulo: c.motivo || "Consulta", href: c.demo ? undefined : `/atencion/${c.id}`,
+    };
+    if (c.resultadoLaboral === "no_puede_trabajar") return { ...marca, resultado: "No puede continuar en su trabajo", nivel: "alerta" };
+    if (c.aptitud && c.aptitud !== "elegible") return { ...marca, resultado: ETIQUETA_APTITUD[c.aptitud], nivel: NIVEL_APTITUD[c.aptitud] };
+    if (c.resultadoLaboral === "con_limitaciones") return { ...marca, resultado: "Con limitaciones laborales", nivel: "aviso" };
+    return { ...marca, resultado: c.aptitud ? ETIQUETA_APTITUD[c.aptitud] : c.tipo, nivel: "ok" };
+  });
 }
 
 export async function lineaDeTiempo(trabajadorId: string, clinico: boolean, rol: string | null, consultas: ConsultaParaTiempo[]): Promise<MarcaTiempo[]> {

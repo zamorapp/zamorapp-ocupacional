@@ -9,10 +9,14 @@ import type { DatosConsulta } from "@/lib/consultas-tipos";
 export const DOCS_TRABAJADOR = {
   recipe: { nombre: "récipe e indicaciones", corto: "Tratamiento (récipe)", clinico: true },
   "informe-trabajador": { nombre: "informe médico", corto: "Informe médico", clinico: true },
+  informe: { nombre: "informe completo de consulta", corto: "Informe completo de consulta", clinico: true },
+  preoperatoria: { nombre: "evaluación preoperatoria", corto: "Evaluación preoperatoria", clinico: true },
   constancia: { nombre: "constancia de aptitud", corto: "Constancia de aptitud", clinico: true },
   atencion: { nombre: "constancia de atención médica", corto: "Constancia de atención", clinico: true },
+  certificado: { nombre: "certificado de salud", corto: "Certificado de salud", clinico: true },
   reposo: { nombre: "reposo médico", corto: "Reposo médico", clinico: true },
   orden: { nombre: "orden de exámenes", corto: "Orden de exámenes", clinico: true },
+  oam: { nombre: "orden de atención médica ocupacional", corto: "Orden de atención ocupacional", clinico: true },
   referencia: { nombre: "referencia médica", corto: "Referencia", clinico: true },
   libre: { nombre: "informe médico personalizado", corto: "Informe médico personalizado", clinico: true },
   "recomendaciones-laborales": { nombre: "recomendaciones y limitaciones laborales", corto: "Recomendaciones y limitaciones laborales", clinico: true },
@@ -23,6 +27,33 @@ export const DOCS_TRABAJADOR = {
 } as const;
 export type DocTrabajador = keyof typeof DOCS_TRABAJADOR;
 export const esDocTrabajador = (t: string): t is DocTrabajador => Object.hasOwn(DOCS_TRABAJADOR, t);
+export const GRUPOS_DOCUMENTOS = [
+  { titulo: "Órdenes, exámenes y referencias", documentos: ["orden", "referencia", "oam", "preoperatoria"] },
+  { titulo: "Tratamiento y seguimiento", documentos: ["recipe", "control-ta"] },
+  { titulo: "Informes, constancias y reposos", documentos: ["informe-trabajador", "informe", "libre", "atencion", "constancia", "certificado", "reposo"] },
+  { titulo: "Recomendaciones y medidas ocupacionales", documentos: ["recomendaciones-laborales", "reubicacion"] },
+  { titulo: "Alimentación y bienestar", documentos: ["dieta", "bienestar"] },
+] as const satisfies readonly { titulo: string; documentos: readonly DocTrabajador[] }[];
+
+export function numeroVersion(v: string | undefined): number | undefined {
+  return typeof v === "string" && /^[1-9]\d{0,8}$/.test(v) ? Number(v) : undefined;
+}
+
+export type TipoSeleccion = "referencia" | "orden";
+export type DocumentoSeleccionable = { indice: number; nombre: string; detalle?: string | null };
+export function opcionesPorDocumento(d: Pick<DatosConsulta, "interconsultas" | "paraclinicos">): Record<TipoSeleccion, DocumentoSeleccionable[]> {
+  return {
+    referencia: d.interconsultas.flatMap((r, indice) => r.especialidad?.trim()
+      ? [{ indice, nombre: r.especialista?.nombre ? `${r.especialidad} · ${r.especialista.nombre}` : r.especialidad, detalle: r.motivo }]
+      : []),
+    orden: d.paraclinicos.map((e, indice) => ({ indice, nombre: e.nombre, detalle: e.grupo })),
+  };
+}
+
+export function seleccionImpresion(valor: string | undefined): Set<number> | null {
+  if (typeof valor !== "string" || valor.length > 4000 || !/^\d{1,6}(,\d{1,6})*$/.test(valor)) return null;
+  return new Set(valor.split(",").map(Number));
+}
 
 export function recomendacionesLaborales(d: Pick<DatosConsulta, "aptitud" | "recomendacionesTrabajador" | "reubicacion">) {
   const recomendaciones = [...new Set([d.recomendacionesTrabajador.trim(), d.aptitud.observacion.trim()].filter(Boolean))];
@@ -91,7 +122,8 @@ export function textoWhatsApp(saludo: string, enlace: string, frase?: string) {
 }
 // Opciones que el médico eligió en cada hoja de esta consulta (esquemas de dieta, temas, cambios ?c=…): la página de
 // impresión las recuerda en este navegador para que, al enviar varios documentos juntos, cada uno salga como lo dejó.
-export const claveOpciones = (consultaId: string, tipo: string) => `zamorapp:hoja:${consultaId}:${tipo}`;
+export const claveOpciones = (consultaId: string, tipo: string, version?: number | null) =>
+  `zamorapp:hoja:${consultaId}:${tipo}${version ? `:${version}` : ""}`;
 
 export type EnlaceEnviado = {
   id: string;

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Accessibility, AlertTriangle, BellRing, Check, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, CopyPlus, FlaskConical, HardHat, Loader2, Lock, MoreHorizontal, Pencil, Phone, Plus, Printer, RotateCcw, Ruler, Save, Trash2, Wand2, WifiOff, CloudOff } from "lucide-react";
+import { Accessibility, AlertTriangle, BellRing, Check, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, CopyPlus, FlaskConical, HardHat, Loader2, Lock, MoreHorizontal, Pencil, Phone, Plus, Printer, RotateCcw, Ruler, Save, Trash2, Wand2, CloudOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -1232,6 +1232,14 @@ export function EditorConsulta({ inicial, trabajador, medico, firmadaEnSame = nu
                     <option value="derivada">Derivada</option>
                   </select>
                 </div>
+                <label className="flex items-start gap-2 self-start rounded-lg border px-3 py-2 text-sm sm:col-span-2">
+                  <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={d.consultaRapida === true}
+                    onChange={(e) => set("consultaRapida", e.target.checked)} />
+                  <span>
+                    <span className="block font-medium">Consulta rápida sin cobro</span>
+                    <span className="block text-xs text-muted-foreground">Queda en la historia y en la vigilancia. Se excluye de la relación administrativa y la facturación.</span>
+                  </span>
+                </label>
                 {/* Consulta externa o especializada: la especialidad entra al informe de vigilancia, como en el SAME */}
                 {(["EXT", "ESP"].includes(motivo?.codigo ?? "") || d.especialidad) && (
                   <div>

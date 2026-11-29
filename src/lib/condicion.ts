@@ -60,6 +60,18 @@ export function limpiarCondicion(c: unknown): Condicion {
 
 export const tieneCondicion = (c: Condicion | undefined | null) => Boolean(c && Object.values(c).some((v) => v?.trim()));
 
+export type ResultadoLaboral = "con_limitaciones" | "no_puede_trabajar";
+
+/** Resume lo registrado en Condición, aunque la consulta no tenga un certificado de aptitud. */
+export function resultadoLaboral(condicion: unknown, limitaciones?: string[] | null, medidas?: string | null): ResultadoLaboral | null {
+  const { trabajo, funciones } = limpiarCondicion(condicion);
+  if (/^no puede (continuar|seguir)/i.test(trabajo ?? "") || /^no puede cumplir/i.test(funciones ?? "")) return "no_puede_trabajar";
+  if (/\bcon (limitacion|restricci)/i.test(funciones ?? "") ||
+      (Array.isArray(limitaciones) && limitaciones.some((l) => typeof l === "string" && l.trim())) ||
+      medidas?.trim()) return "con_limitaciones";
+  return null;
+}
+
 /** Frases para los impresos: las respuestas (con punto final) y, al final, el detalle escrito */
 export function frasesCondicion(c: Condicion | undefined | null): string[] {
   if (!c) return [];

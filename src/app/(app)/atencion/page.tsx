@@ -58,11 +58,12 @@ export default async function Atencion({ searchParams }: { searchParams: Promise
   const desde = sumarDias(hoy, -30);
   // «Ver 30 días» desde Últimos atendidos (Inicio): las consultas de todas las empresas, sin la empresa activa
   const todas = verEmpresas === "todas";
+  const rapidas = verParam === "rapidas" && sesion.clinico && sesion.rol !== "enfermeria";
   // «Consultas abiertas» y «Por firmar» del Inicio: la lista exacta que cuenta la tarjeta (misma regla que inicio_conteos)
   const ver = verParam && verParam in FILTROS_INICIO ? FILTROS_INICIO[verParam as keyof typeof FILTROS_INICIO] : null;
   const listaConsultas = () => ver
     ? listarConsultas({ estados: [ver.estado], sinImportadas: true, todas: true, limite: 500, medicoId: soloMias(sesion) ? sesion.usuarioId : undefined })
-    : listarConsultas({ desde, todas });
+    : listarConsultas({ desde, todas, rapidas });
   const [consultas, citas, listas, solicitudes, org, , , empresas, activa] = await Promise.all([
     sesion.demo ? [] : listaConsultas(),
     sesion.demo ? [] : listarCitas(dia),
@@ -161,7 +162,12 @@ export default async function Atencion({ searchParams }: { searchParams: Promise
       {/* Consultas recientes */}
       <section id="consultas" className="scroll-mt-20 space-y-3">
         <div className="flex flex-wrap items-baseline gap-x-3">
-          <h2 className="text-lg font-semibold">{ver ? `${ver.titulo} (${consultas.length})` : "Consultas de los últimos 30 días"}</h2>
+          <h2 className="text-lg font-semibold">{ver ? `${ver.titulo} (${consultas.length})` : rapidas ? "Consultas rápidas · últimos 30 días" : "Consultas de los últimos 30 días"}</h2>
+          {!ver && sesion.clinico && sesion.rol !== "enfermeria" && (
+            <Link href={rapidas ? "/atencion#consultas" : "/atencion?ver=rapidas#consultas"} className="text-sm text-primary hover:underline">
+              {rapidas ? "Ver todas las consultas" : "Ver consultas rápidas"}
+            </Link>
+          )}
           {ver && <span className="text-sm text-muted-foreground">{ver.detalle}{consultas.length >= 500 ? " · se muestran las 500 más recientes" : ""}</span>}
           {ver && <Link href="/atencion#consultas" className="text-sm text-primary hover:underline">Ver las de 30 días</Link>}
           {!ver && activa && (todas
@@ -173,7 +179,7 @@ export default async function Atencion({ searchParams }: { searchParams: Promise
           {consultas.length === 0 ? (
             <div className="grid place-items-center gap-2 py-12 text-center text-muted-foreground">
               <ClipboardList className="size-8" />
-              {ver ? ver.vacio : "Aún no hay consultas. Atiende desde la cola, con Nueva consulta o desde la ficha de un paciente."}
+              {ver ? ver.vacio : rapidas ? "No hay consultas rápidas en este período." : "Aún no hay consultas. Atiende desde la cola, con Nueva consulta o desde la ficha de un paciente."}
             </div>
           ) : (
             <Table>
@@ -200,6 +206,7 @@ export default async function Atencion({ searchParams }: { searchParams: Promise
                     <TableCell className="hidden md:table-cell">
                       {c.motivo ?? <span className="text-muted-foreground">Sin motivo</span>}
                       <div className="text-xs capitalize text-muted-foreground">{c.tipo}</div>
+                      {c.consultaRapida && <span className="text-xs font-medium text-primary">Consulta rápida sin cobro</span>}
                     </TableCell>
                     <TableCell className="hidden lg:table-cell">
                       {c.aptitud ? (

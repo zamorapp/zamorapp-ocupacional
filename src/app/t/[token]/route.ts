@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { DOCS_TRABAJADOR, esDocTrabajador } from "@/lib/whatsapp-trabajador";
+import { DOCS_TRABAJADOR, GRUPOS_DOCUMENTOS, esDocTrabajador } from "@/lib/whatsapp-trabajador";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +19,7 @@ const pagina = (titulo: string, cuerpo: string, estado = 200) =>
 :root{color-scheme:light dark;--f:#f6f8f8;--t:#1d2a2c;--s:#5b6b6d;--b:#d7dfe0;--c:#fff;--p:#0b6b62;--a:#9a3412}
 @media (prefers-color-scheme:dark){:root{--f:#0f1718;--t:#e6eeee;--s:#9fb0b2;--b:#2a3a3c;--c:#162224;--p:#4fc3b4;--a:#fdba74}}
 *{box-sizing:border-box}body{font-family:system-ui,sans-serif;margin:0;padding:16px;background:var(--f);color:var(--t);min-height:100dvh;display:grid;place-items:center}
-main{width:100%;max-width:440px}h1{font-size:20px;margin:0 0 4px}p{color:var(--s);margin:0 0 16px;line-height:1.45}
+main{width:100%;max-width:440px}h1{font-size:20px;margin:0 0 4px}h2{font-size:14px;margin:14px 0 6px}p{color:var(--s);margin:0 0 16px;line-height:1.45}
 .doc{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;margin:0 0 10px;border:1px solid var(--b);border-radius:12px;background:var(--c);color:var(--t);font:inherit;font-size:16px;text-align:left;cursor:pointer}
 .doc:hover{border-color:var(--p)}.doc span{flex:1}.doc small{color:var(--s)}.doc[disabled]{opacity:.55;cursor:not-allowed}
 label{display:block;font-weight:600;margin:0 0 6px}input{width:100%;height:48px;font-size:22px;letter-spacing:.4em;text-align:center;border:1px solid var(--b);border-radius:10px;background:var(--c);color:var(--t);margin:0 0 6px}
@@ -57,13 +57,17 @@ function lista(filas: Fila[], error = "") {
   const { servicio, telefono_servicio, bloqueado } = filas[0];
   if (!vigentes.length) return noDisponible(servicio, telefono_servicio);
   const cedula = vigentes.some((f) => f.pide_cedula);
-  const botones = vigentes
-    .map((f) => {
-      const d = DOCS_TRABAJADOR[f.documento as keyof typeof DOCS_TRABAJADOR];
+  const porTipo = new Map(vigentes.map((f) => [f.documento, f]));
+  const botones = GRUPOS_DOCUMENTOS.map(({ titulo, documentos }) => {
+    const grupo = documentos.flatMap((tipo) => {
+      const f = porTipo.get(tipo);
+      if (!f) return [];
+      const d = DOCS_TRABAJADOR[tipo];
       const off = f.pide_cedula && bloqueado;
-      return `<button class="doc" name="documento" value="${html(f.documento)}"${off ? " disabled" : ""}><span>${html(d.corto)}${f.pide_cedula ? "<br><small>pide tu cédula</small>" : ""}</span>&#8595;</button>`;
-    })
-    .join("");
+      return [`<button class="doc" name="documento" value="${html(tipo)}"${off ? " disabled" : ""}><span>${html(d.corto)}${f.pide_cedula ? "<br><small>pide tu cédula</small>" : ""}</span>&#8595;</button>`];
+    });
+    return grupo.length ? `<h2>${html(titulo)}</h2>${grupo.join("")}` : "";
+  }).join("");
   const campo = cedula
     ? bloqueado
       ? `<p class="error">Se escribió mal la cédula 5 veces. Pídele al servicio que te lo envíe de nuevo${telefono_servicio ? ` (${html(telefono_servicio)})` : ""}.</p>${llamar(telefono_servicio)}`

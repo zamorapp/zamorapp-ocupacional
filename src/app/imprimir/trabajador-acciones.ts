@@ -1,12 +1,15 @@
 "use server";
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { copiaDeUrl, faltantesRecipe, obtenerDocumento, opcionesDeUrl } from "@/lib/documentos";
+import { copiaDeUrl, faltantesRecipe, obtenerDocumento, opcionesDeUrl, type DatosDocumento } from "@/lib/documentos";
 import { REQUIERE_INTERNET_WHATSAPP, subirAhora } from "@/lib/envios";
 import { ESCRITORIO } from "@/lib/escritorio-actualizar";
 import { ahora } from "@/lib/fecha";
+import { ETIQUETA_ESTADO_CONSULTA, type EstadoConsulta } from "@/lib/consultas-tipos";
+import { todas } from "@/lib/paginar";
 import { pdfDeRutas } from "@/lib/pdf-servidor";
 import { obtenerSesion } from "@/lib/sesion";
+import { esRolEmpresa } from "@/lib/sesion-roles";
 import { crearClienteServidor } from "@/lib/supabase/server";
 import {
   consultaSegura,
@@ -16,10 +19,13 @@ import {
   inicioFrases,
   LISTA_FRASES,
   mensajeTrabajador,
+  opcionesPorDocumento,
   recomendacionesLaborales,
   telefonoTrabajador,
   textoWhatsApp,
   type DocTrabajador,
+  type DocumentoSeleccionable,
+  type TipoSeleccion,
   type Frase,
   type EnlaceEnviado,
   type EnvioTrabajador,
@@ -34,17 +40,30 @@ const hex = (b: Buffer) => "\\x" + b.toString("hex");
 const MAX_PDF = 5 * 1024 * 1024;
 
 type Trabajador = { id: string; nombres: string; apellidos: string; telefono: string | null };
-type Consulta = { id: string; org_id: string; estado: string; trabajador_id: string; trabajadores: Trabajador | null };
+type Consulta = { id: string; org_id: string; estado: string; revision: number; trabajador_id: string; trabajadores: Trabajador | null };
+
+export type ConsultaParaEnvio = { id: string; fecha: string; hora: string; motivo: string; estado: string };
+
+export async function consultasWhatsAppTrabajador(trabajadorId: string): Promise<ConsultaParaEnvio[]> {
+  const sesion = await obtenerSesion();
+  if (sesion.demo || !sesion.clinico || sesion.rol === "enfermeria" || esRolEmpresa(sesion.rol) || !/^[0-9a-f-]{36}$/i.test(trabajadorId)) return [];
+  const supabase = await crearClienteServidor();
+  const filas = await todas<{ id: string; fecha: string; hora_inicio: string; estado: EstadoConsulta; motivo: { nombre: string } | null }>((desde, hasta) =>
+    supabase.from("consultas").select("id, fecha, hora_inicio, estado, motivo:lista_items(nombre)", { count: "exact" })
+      .eq("trabajador_id", trabajadorId).order("fecha", { ascending: false }).order("hora_inicio", { ascending: false }).order("id").range(desde, hasta));
+  const hora = new Intl.DateTimeFormat("es-VE", { hour: "2-digit", minute: "2-digit", timeZone: "America/Caracas" });
+  return filas.map((c) => ({ id: c.id, fecha: c.fecha, hora: hora.format(new Date(c.hora_inicio)), motivo: c.motivo?.nombre ?? "Sin motivo", estado: ETIQUETA_ESTADO_CONSULTA[c.estado] }));
+}
 
 async function cargar(consultaId: string) {
   const sesion = await obtenerSesion();
   if (sesion.demo || !sesion.orgId) return { error: "No disponible en modo demo." } as const;
-  if (!sesion.clinico) return { error: "Solo el personal de salud envía documentos al trabajador." } as const;
+  if (!sesion.clinico || sesion.rol === "enfermeria" || esRolEmpresa(sesion.rol)) return { error: "Solo el personal médico envía documentos al trabajador." } as const;
   if (!/^[0-9a-f-]{36}$/i.test(consultaId)) return { error: "Consulta no válida." } as const;
   const supabase = await crearClienteServidor();
   const { data } = await supabase
     .from("consultas")
-    .select("id, org_id, estado, trabajador_id, trabajadores(id, nombres, apellidos, telefono)")
+    .select("id, org_id, estado, revision, trabajador_id, trabajadores(id, nombres, apellidos, telefono)")
     .eq("id", consultaId)
     .maybeSingle();
   const consulta = data as unknown as Consulta | null;
@@ -53,9 +72,7 @@ async function cargar(consultaId: string) {
 }
 
 // Qué documentos tienen contenido en esta consulta (los que no, se muestran desactivados con el motivo)
-async function disponibles(consultaId: string): Promise<Partial<Record<DocTrabajador, string>>> {
-  const base = await obtenerDocumento(consultaId);
-  if (!base) return {};
+function disponibles(base: DatosDocumento): Partial<Record<DocTrabajador, string>> {
   const d = base.datos;
   const faltan: Partial<Record<DocTrabajador, string>> = {};
   if (!d.tratamiento.length && !d.indicaciones.trim()) faltan.recipe = "sin tratamiento";
@@ -64,6 +81,7 @@ async function disponibles(consultaId: string): Promise<Partial<Record<DocTrabaj
   if (!d.reposo.activo) faltan.reposo = "sin reposo";
   if (!d.paraclinicos.length) faltan.orden = "sin exámenes";
   if (!d.interconsultas.some((x) => x.especialidad?.trim())) faltan.referencia = "sin referencia";
+  if (!/preoper/i.test(base.motivo?.nombre ?? d.motivoTexto)) faltan.preoperatoria = "la consulta no es preoperatoria";
   if (!d.informeLibre.cuerpo.trim()) faltan.libre = "sin informe personalizado";
   if (!d.reubicacion.activa) faltan.reubicacion = "sin reubicación indicada";
   if (!recomendacionesLaborales(d).tieneContenido) faltan["recomendaciones-laborales"] = "sin medidas ni recomendaciones registradas";
@@ -89,23 +107,33 @@ async function frasesQueTocan(supabase: Awaited<ReturnType<typeof crearClienteSe
   });
 }
 
+export type VersionParaEnvio = { revision: number; firmadaEn: string; anterior: boolean };
 export type DatosWhatsAppTrabajador =
-  | { telefono: string | null; nombre: string; firmada: boolean; noDisponibles: Partial<Record<DocTrabajador, string>>; envios: EnvioTrabajador[]; frases: Frase[] }
+  | { telefono: string | null; nombre: string; firmada: boolean; revision: number | null; anterior: boolean; enCorreccion: boolean; fecha: string; versiones: VersionParaEnvio[]; noDisponibles: Partial<Record<DocTrabajador, string>>; opciones: Record<TipoSeleccion, DocumentoSeleccionable[]>; envios: EnvioTrabajador[]; frases: Frase[] }
   | { error: string };
 
-export async function datosWhatsAppTrabajador(consultaId: string): Promise<DatosWhatsAppTrabajador> {
+export async function datosWhatsAppTrabajador(consultaId: string, solicitada?: number | null): Promise<DatosWhatsAppTrabajador> {
   const c = await cargar(consultaId);
   if ("error" in c) return { error: c.error! };
-  const [{ data }, noDisponibles, frases] = await Promise.all([
+  const [{ data }, archivo, frases] = await Promise.all([
     c.supabase
       .from("enlaces_trabajador")
       .select("id, paquete, documento, telefono, con_cambios, creado_en, vence, revocado_en, enlaces_trabajador_aperturas(exito)")
       .eq("consulta_id", consultaId)
       .order("creado_en", { ascending: false })
       .limit(60),
-    disponibles(consultaId),
+    c.supabase.from("consultas_versiones").select("revision, firmada_en").eq("consulta_id", consultaId)
+      .not("firmada_en", "is", null).order("revision", { ascending: false }).limit(30),
     frasesQueTocan(c.supabase, c.consulta.org_id).catch(() => [] as Frase[]),
   ]);
+  if (archivo.error) return { error: "No se pudieron leer las versiones firmadas. Vuelve a intentarlo." };
+  const versiones: VersionParaEnvio[] = (archivo.data ?? []).map((v) => ({ revision: v.revision, firmadaEn: v.firmada_en, anterior: true }));
+  if (c.consulta.estado === "firmada") versiones.unshift({ revision: c.consulta.revision, firmadaEn: "", anterior: false });
+  const revision = solicitada === undefined ? (versiones[0]?.revision ?? null) : solicitada;
+  const version = versiones.find((v) => v.revision === revision);
+  if (revision !== null && !version) return { error: "No se encontró esa versión firmada." };
+  const base = await obtenerDocumento(consultaId, revision ?? undefined);
+  if (!base) return { error: "No se pudo leer la consulta o su versión firmada." };
   const docs: EnlaceEnviado[] = (data ?? []).map((e) => {
     const ap = (e.enlaces_trabajador_aperturas as unknown as { exito: boolean }[] | null) ?? [];
     return {
@@ -131,8 +159,14 @@ export async function datosWhatsAppTrabajador(consultaId: string): Promise<Datos
   return {
     telefono: telefonoTrabajador(c.trabajador.telefono),
     nombre: `${c.trabajador.nombres} ${c.trabajador.apellidos}`,
-    firmada: c.consulta.estado === "firmada",
-    noDisponibles,
+    firmada: base.datos.estado === "firmada",
+    revision: base.datos.estado === "firmada" ? base.datos.revision : null,
+    anterior: version?.anterior === true,
+    enCorreccion: c.consulta.estado !== "firmada",
+    fecha: base.datos.fecha,
+    versiones,
+    noDisponibles: disponibles(base),
+    opciones: opcionesPorDocumento(base.datos),
     envios: [...envios.values()].slice(0, 10),
     frases,
   };
@@ -140,7 +174,8 @@ export async function datosWhatsAppTrabajador(consultaId: string): Promise<Datos
 
 export type EntradaWhatsAppTrabajador = {
   consultaId: string;
-  documentos: { tipo: string; busqueda: string }[];
+  revision?: number | null;
+  documentos: { tipo: string; busqueda: string; seleccion?: number[] }[];
   telefono: string;
   guardarTelefono: boolean;
   mensaje?: string;
@@ -149,19 +184,31 @@ export type EntradaWhatsAppTrabajador = {
 export type ResultadoWhatsAppTrabajador = { ok: true; whatsapp: string; aviso?: string } | { ok: false; mensaje: string };
 
 export async function enviarAlTrabajador(e: EntradaWhatsAppTrabajador): Promise<ResultadoWhatsAppTrabajador> {
-  const elegidos = [...new Map(e.documentos.filter((d) => esDocTrabajador(d.tipo)).map((d) => [d.tipo as DocTrabajador, d.busqueda])).entries()];
+  const elegidos = [...new Map(e.documentos.filter((d) => esDocTrabajador(d.tipo)).map((d) => [d.tipo as DocTrabajador, d])).entries()];
   if (!elegidos.length) return { ok: false, mensaje: "Marca al menos un documento." };
   const telefono = telefonoTrabajador(e.telefono);
   if (!telefono) return { ok: false, mensaje: "Revisa el número. Ejemplos: 0414-1234567 o +57 300 1234567." };
   const c = await cargar(e.consultaId);
   if ("error" in c) return { ok: false, mensaje: c.error! };
   const { sesion, supabase, consulta, trabajador } = c;
-  if (consulta.estado !== "firmada" && elegidos.some(([t]) => DOCS_TRABAJADOR[t].clinico))
+  if (e.revision != null && (!Number.isInteger(e.revision) || e.revision < 1 || e.revision > 999999999))
+    return { ok: false, mensaje: "Versión de consulta no válida." };
+  const base = await obtenerDocumento(consulta.id, e.revision ?? undefined);
+  if (!base) return { ok: false, mensaje: "No se pudo leer la versión seleccionada. Vuelve a abrir el envío." };
+  if (base.datos.estado !== "firmada" && elegidos.some(([t]) => DOCS_TRABAJADOR[t].clinico))
     return { ok: false, mensaje: "Firma la consulta antes de enviar documentos médicos. Las hojas de tensión, dieta y bienestar sí salen sin firmar." };
-  const faltan = await disponibles(consulta.id);
+  const faltan = disponibles(base);
   const sinContenido = elegidos.filter(([t]) => faltan[t]);
   if (sinContenido.length)
     return { ok: false, mensaje: `Quita ${sinContenido.map(([t]) => `${DOCS_TRABAJADOR[t].corto} (${faltan[t]})`).join(", ")}.` };
+  const opcionesDocumento = opcionesPorDocumento(base.datos);
+  for (const [tipo, { seleccion }] of elegidos) {
+    if (seleccion === undefined) continue;
+    if ((tipo !== "orden" && tipo !== "referencia") || !Array.isArray(seleccion) || !seleccion.length ||
+        seleccion.length > opcionesDocumento[tipo].length || seleccion.some((i) => !opcionesDocumento[tipo].some((o) => o.indice === i))) {
+      return { ok: false, mensaje: "La selección de referencias o exámenes ya no coincide con esta consulta. Revisa los documentos." };
+    }
+  }
 
   // Escritorio: el enlace vive en la nube y apunta a la consulta y al trabajador; primero se suben si están solo en la PC
   if (ESCRITORIO) {
@@ -170,9 +217,11 @@ export async function enviarAlTrabajador(e: EntradaWhatsAppTrabajador): Promise<
     if (esperando.length) return { ok: false, mensaje: "La consulta todavía no llegó a la nube. Espera un momento y vuelve a enviarlo." };
   }
 
-  const rutas = elegidos.map(([tipo, busqueda]) => {
+  const rutas = elegidos.map(([tipo, { busqueda, seleccion }]) => {
     const opciones = new URLSearchParams(consultaSegura(busqueda));
+    if (base.datos.estado === "firmada") opciones.set("version", String(base.datos.revision));
     if (tipo === "orden") opciones.set("consulta", "1");
+    if (seleccion) opciones.set("items", [...new Set(seleccion)].join(","));
     return `/imprimir/${tipo}/${consulta.id}${opciones.size ? "?" + opciones.toString() : ""}`;
   });
   let pdfs: Buffer[];

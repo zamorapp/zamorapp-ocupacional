@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
-import { CheckCircle2, Eye, KeyRound, Loader2, MessageCircle, RefreshCw, Smartphone, Sparkles, X, XCircle } from "lucide-react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { CheckCircle2, Eye, KeyRound, Link2, Loader2, MessageCircle, RefreshCw, Smartphone, Sparkles, X, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -13,6 +13,7 @@ import {
   claveOpciones,
   DIAS_ENLACE_TRABAJADOR,
   DOCS_TRABAJADOR,
+  GRUPOS_DOCUMENTOS,
   MAX_FRASE,
   mensajeTrabajador,
   mostrarTelefono,
@@ -20,21 +21,31 @@ import {
   textoFrase,
   type DocTrabajador,
   type EnvioTrabajador,
+  type TipoSeleccion,
 } from "@/lib/whatsapp-trabajador";
-import { anularEnvioTrabajador, datosWhatsAppTrabajador, enviarAlTrabajador, type DatosWhatsAppTrabajador, type ResultadoWhatsAppTrabajador } from "./trabajador-acciones";
+import { anularEnvioTrabajador, consultasWhatsAppTrabajador, datosWhatsAppTrabajador, enviarAlTrabajador, type ConsultaParaEnvio, type DatosWhatsAppTrabajador, type ResultadoWhatsAppTrabajador } from "./trabajador-acciones";
 
 const fechaCorta = (iso: string) =>
   new Intl.DateTimeFormat("es-VE", { day: "2-digit", month: "2-digit", hour: "numeric", minute: "2-digit", timeZone: "America/Caracas" }).format(new Date(iso));
 const TODOS = Object.keys(DOCS_TRABAJADOR) as DocTrabajador[];
+const fechaConsulta = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
 const leer = (k: string) => { try { return localStorage.getItem(k) ?? ""; } catch { return ""; } };
 const guardarLocal = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* sin almacenamiento: sale con lo predeterminado */ } };
 
 // «WhatsApp al trabajador» en la barra de un documento personal: el médico marca qué documentos de la consulta puede
 // descargar el trabajador y le llega UN enlace de 7 días con esos documentos. Cada hoja sale como la dejó en pantalla.
-export function EnviarTrabajador({ consultaId, tipo, servicio, fechaConsulta }: { consultaId: string; tipo?: DocTrabajador; servicio: string; fechaConsulta?: string }) {
+export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, consultas, consultarHistorial, onPreparar }: {
+  consultaId?: string; tipo?: DocTrabajador; servicio: string; version?: number; consultas?: ConsultaParaEnvio[]; consultarHistorial?: string; onPreparar?: () => void;
+}) {
+  const [elegida, elegir] = useState(consultas?.[0]?.id ?? "");
+  const [historial, setHistorial] = useState<ConsultaParaEnvio[] | null>(null);
+  const [errorHistorial, setErrorHistorial] = useState(false);
+  const consultaId = fija ?? elegida;
   const [abierto, setAbierto] = useState(false);
   const [datos, setDatos] = useState<DatosWhatsAppTrabajador | null>(null);
   const [marcados, setMarcados] = useState<Set<DocTrabajador>>(() => new Set(tipo ? [tipo] : []));
+  const [selecciones, setSelecciones] = useState<Partial<Record<TipoSeleccion, number[]>>>({});
+  const lectura = useRef(0);
   const [telefono, setTelefono] = useState("");
   const [guardar, setGuardar] = useState(false);
   const [revisar, setRevisar] = useState(false); // el aviso del celular sale al salir del campo o al enviar, no mientras escribe
@@ -49,29 +60,36 @@ export function EnviarTrabajador({ consultaId, tipo, servicio, fechaConsulta }: 
 
   // Esta hoja recuerda sus opciones (esquemas, temas, cambios) para cuando se envíe junto con otras
   useEffect(() => {
-    if (!tipo) return;
-    const guardarAhora = () => guardarLocal(claveOpciones(consultaId, tipo), window.location.search);
+    if (!tipo || !consultaId) return;
+    const guardarAhora = () => guardarLocal(claveOpciones(consultaId, tipo, version), window.location.search);
     guardarAhora();
     window.addEventListener("popstate", guardarAhora);
     const t = setInterval(guardarAhora, 2000); // las opciones cambian la URL con router.replace (sin popstate)
     return () => { window.removeEventListener("popstate", guardarAhora); clearInterval(t); };
-  }, [consultaId, tipo]);
+  }, [consultaId, tipo, version]);
 
   const listo = datos && !("error" in datos) ? datos : null;
-  const lista = [...marcados].filter((d) => listo && !listo.noDisponibles[d] && (listo.firmada || !DOCS_TRABAJADOR[d].clinico));
+  const lista = [...marcados].filter((d) => listo && !listo.noDisponibles[d] && (listo.firmada || !DOCS_TRABAJADOR[d].clinico) &&
+    ((d !== "referencia" && d !== "orden") || (selecciones[d]?.length ?? listo.opciones[d].length) > 0));
   useEffect(() => {
     if (listo && !editado) setMensaje(mensajeTrabajador(listo.nombre, servicio, TODOS.filter((d) => lista.includes(d))));
   }, [listo, editado, servicio, lista.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const recargar = () =>
+  const recargar = (id: string, revision?: number | null) => {
+    if (!id) return;
+    const solicitud = ++lectura.current;
     iniciarCarga(async () => {
-      const d = await datosWhatsAppTrabajador(consultaId);
+      const d = await datosWhatsAppTrabajador(id, revision).catch(() => ({ error: "No se pudieron cargar los documentos. Vuelve a intentarlo." }));
+      if (solicitud !== lectura.current) return;
       setDatos(d);
       if ("error" in d) return;
+      setVistas(new Set(TODOS.filter((t) => (t === tipo && (version === undefined ? !d.anterior : version === d.revision)) ||
+        leer(claveOpciones(id, t, d.anterior ? d.revision : undefined)))));
       setTelefono((t) => t || (d.telefono ? mostrarTelefono(d.telefono) : ""));
       setGuardar((g) => g || !d.telefono);
       setFrase((f) => (f === null ? (d.frases[0] ? textoFrase(d.frases[0]) : "") : f));
     });
+  };
   const otraFrase = () => {
     if (!listo || !listo.frases.length) return;
     const i = (iFrase + 1) % listo.frases.length;
@@ -82,9 +100,21 @@ export function EnviarTrabajador({ consultaId, tipo, servicio, fechaConsulta }: 
     setAbierto(v);
     if (v) {
       setResultado(null);
-      setVistas(new Set(TODOS.filter((d) => d === tipo || leer(claveOpciones(consultaId, d)))));
-      recargar();
+      recargar(consultaId, listo ? listo.revision : version);
+      if (consultarHistorial && !historial) {
+        setErrorHistorial(false);
+        consultasWhatsAppTrabajador(consultarHistorial).then(setHistorial, () => setErrorHistorial(true));
+      }
+    } else {
+      lectura.current++;
     }
+  };
+  const cambiarDocumentos = (id: string, revision?: number | null) => {
+    setDatos(null);
+    setMarcados(new Set());
+    setSelecciones({});
+    setResultado(null);
+    recargar(id, revision);
   };
   const alternar = (d: DocTrabajador) => setMarcados((s) => { const n = new Set(s); if (n.has(d)) n.delete(d); else n.add(d); return n; });
 
@@ -95,17 +125,22 @@ export function EnviarTrabajador({ consultaId, tipo, servicio, fechaConsulta }: 
 
   const mandar = () => {
     setRevisar(true);
-    if (!valido || !lista.length) return;
+    if (!valido || !lista.length || !listo) return;
     iniciar(async () => {
-      const documentos = lista.map((d) => ({ tipo: d, busqueda: d === tipo ? window.location.search : leer(claveOpciones(consultaId, d)) }));
-      const r = await enviarAlTrabajador({ consultaId, documentos, telefono, guardarTelefono: guardar && distinto, mensaje, frase: frase ?? "" });
+      const documentos = lista.map((d) => ({
+        tipo: d,
+        busqueda: d === tipo && (version === undefined ? !listo.anterior : version === listo.revision)
+          ? window.location.search : leer(claveOpciones(consultaId, d, listo.anterior ? listo.revision : undefined)),
+        seleccion: d === "orden" || d === "referencia" ? selecciones[d] : undefined,
+      }));
+      const r = await enviarAlTrabajador({ consultaId, revision: listo.revision, documentos, telefono, guardarTelefono: guardar && distinto, mensaje, frase: frase ?? "" });
       setResultado(r);
       if (r.ok) {
         // El próximo envío trae la frase siguiente
         setFrase(null);
         setIFrase(0);
         window.open(r.whatsapp, "_blank", "noopener,noreferrer");
-        recargar();
+        recargar(consultaId, listo.revision);
       }
     });
   };
@@ -115,42 +150,78 @@ export function EnviarTrabajador({ consultaId, tipo, servicio, fechaConsulta }: 
     iniciar(async () => {
       const r = await anularEnvioTrabajador(e.paquete);
       if (!r.ok) setResultado({ ok: false, mensaje: r.mensaje ?? "No se pudo anular." });
-      recargar();
+      recargar(consultaId, listo?.revision);
     });
   };
 
   return (
     <Dialog open={abierto} onOpenChange={abrir} hayCambios={resultado?.ok ? false : undefined}>
       <DialogTrigger asChild>
-        <Button variant="outline" data-accion="whatsapp-trabajador" aria-label={tipo ? "WhatsApp al trabajador" : "Enviar documentos al paciente"} title={tipo ? "WhatsApp al trabajador" : "Enviar documentos al paciente"}>
-          <MessageCircle /> {tipo ? <span className="hidden sm:inline">WhatsApp al trabajador</span> : "Enviar documentos al paciente"}
+        <Button variant="outline" data-accion="whatsapp-trabajador" aria-label="Enviar documentos al paciente" title="Enviar documentos al paciente">
+          <MessageCircle /> {tipo ? <span className="hidden sm:inline">Enviar documentos al paciente</span> : "Enviar documentos al paciente"}
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Enviar al trabajador por WhatsApp</DialogTitle>
+          <DialogTitle>Enviar documentos al paciente</DialogTitle>
           <DialogDescription>
-            {listo ? <>A {listo.nombre}. {fechaConsulta && <>Documentos de la consulta del {fechaConsulta}. </>}Marca lo que puede descargar: le llega un solo enlace que dura {DIAS_ENLACE_TRABAJADOR} días y solo abre esos documentos.</> : "Preparando…"}
+            {listo ? <>A {listo.nombre}. Consulta del {fechaConsulta(listo.fecha)}. Marca los documentos que podrá descargar durante {DIAS_ENLACE_TRABAJADOR} días.</> : "Elige los documentos que quieres compartir por WhatsApp."}
           </DialogDescription>
         </DialogHeader>
-        {!datos && cargando ? (
+        {onPreparar && <Button type="button" variant="outline" className="h-auto min-h-10 justify-start whitespace-normal text-left"
+          disabled={enviando} onClick={() => { abrir(false); onPreparar(); }}>
+          <Link2 /> Preparar una orden o recomendaciones nuevas, o pedir resultados
+        </Button>}
+        {Boolean(consultas?.length) && (
+          <label className="grid gap-1.5 text-sm font-medium">
+            Consulta
+            <select value={consultaId} disabled={enviando} className="min-h-11 w-full rounded-md border bg-background px-3"
+              onChange={(e) => { elegir(e.target.value); cambiarDocumentos(e.target.value); }}>
+              {(historial ?? consultas)?.map((c) => <option key={c.id} value={c.id}>{fechaConsulta(c.fecha)} · {c.hora} · {c.motivo} · {c.estado}</option>)}
+            </select>
+          </label>
+        )}
+        {errorHistorial && <p className="text-xs text-aviso-texto">No se pudo cargar el historial completo. Vuelve a abrir el envío para reintentar.</p>}
+        {!consultaId ? (
+          <p className="text-sm text-muted-foreground">Todavía no hay consultas registradas.</p>
+        ) : !datos && cargando ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status"><Loader2 className="size-4 animate-spin" /> Cargando…</p>
         ) : datos && "error" in datos ? (
           <p className="rounded-md bg-alerta/10 px-3 py-2 text-sm text-alerta-texto" role="alert">{datos.error}</p>
         ) : listo ? (
           <div className="grid gap-4">
+            {listo.versiones.length > 0 && (listo.enCorreccion || listo.versiones.length > 1) && (
+              <label className="grid gap-1.5 text-sm font-medium">
+                Versión de la consulta
+                <select value={listo.revision ?? ""} disabled={enviando} className="min-h-11 w-full rounded-md border bg-background px-3"
+                  onChange={(e) => cambiarDocumentos(consultaId, e.target.value ? Number(e.target.value) : null)}>
+                  {listo.enCorreccion && <option value="">Versión en curso</option>}
+                  {listo.versiones.map((v) => <option key={v.revision} value={v.revision}>Versión {v.revision} firmada{v.anterior ? ` · historial · ${fechaCorta(v.firmadaEn)}` : " · vigente"}</option>)}
+                </select>
+              </label>
+            )}
+            {listo.anterior && <p className="rounded-md bg-aviso/10 px-3 py-2 text-sm text-aviso-texto">Se compartirán los documentos de la versión firmada {listo.revision} del historial.</p>}
             <fieldset>
               <legend className="mb-1.5 text-sm font-medium">Documentos que puede descargar</legend>
-              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                {TODOS.map((d) => {
+              <div className="grid gap-3">
+                {GRUPOS_DOCUMENTOS.map((grupo) => {
+                  const visibles = grupo.documentos.filter((d) => !listo.noDisponibles[d] || d === tipo);
+                  if (!visibles.length) return null;
+                  return <div key={grupo.titulo} className="grid gap-1.5">
+                    <p className="text-sm font-medium">{grupo.titulo}</p>
+                    {visibles.map((d) => {
                   const motivo = listo.noDisponibles[d];
                   const bloqueado = Boolean(motivo) || (DOCS_TRABAJADOR[d].clinico && !listo.firmada);
                   const activo = marcados.has(d) && !motivo;
+                  const desglosable = d === "referencia" || d === "orden" ? d : null;
+                  const opciones = desglosable ? listo.opciones[desglosable] : [];
+                  const elegidos = desglosable ? (selecciones[desglosable] ?? opciones.map((o) => o.indice)) : [];
                   return (
-                    <label key={d} className={cn("flex items-center gap-2 rounded-lg border px-3 py-2 text-sm", bloqueado ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-muted/50", activo && !bloqueado && "border-primary bg-primary/5")}>
-                      <input type="checkbox" className="size-4 accent-primary" checked={activo && !bloqueado} disabled={bloqueado} onChange={() => alternar(d)} />
+                    <div key={d} className="grid gap-1">
+                    <label className={cn("flex items-center gap-2 rounded-lg border px-3 py-2 text-sm", bloqueado ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-muted/50", activo && !bloqueado && "border-primary bg-primary/5")}>
+                      <input type="checkbox" className="size-4 accent-primary" checked={activo && !bloqueado} disabled={bloqueado || enviando} onChange={() => alternar(d)} />
                       <span className="min-w-0 flex-1">
-                        <span className="block break-words">{DOCS_TRABAJADOR[d].corto}</span>
+                        <span className="block break-words">{DOCS_TRABAJADOR[d].corto}{opciones.length > 0 && ` (${opciones.length})`}</span>
                         {motivo || (DOCS_TRABAJADOR[d].clinico && !listo.firmada) ? (
                           <span className="block text-xs text-muted-foreground">{motivo ?? "firma la consulta"}</span>
                         ) : activo && !DOCS_TRABAJADOR[d].clinico && !vistas.has(d) ? (
@@ -159,7 +230,24 @@ export function EnviarTrabajador({ consultaId, tipo, servicio, fechaConsulta }: 
                       </span>
                       {DOCS_TRABAJADOR[d].clinico && !bloqueado && <KeyRound className="size-3.5 shrink-0 text-muted-foreground" aria-label="pide cédula" />}
                     </label>
+                    {activo && !bloqueado && desglosable && (
+                      <fieldset className="ml-5 rounded-lg border px-3 py-2 text-sm" disabled={enviando}>
+                        <legend className="px-1 text-xs text-muted-foreground">{d === "referencia" ? "Referencias" : "Exámenes"} · {elegidos.length} de {opciones.length}</legend>
+                        {opciones.length > 1 && <div className="mb-1 flex gap-3 text-xs">
+                          <button type="button" className="text-primary hover:underline" onClick={() => setSelecciones((s) => ({ ...s, [desglosable]: opciones.map((o) => o.indice) }))}>Seleccionar {d === "referencia" ? "todas" : "todos"}</button>
+                          <button type="button" className="text-primary hover:underline" onClick={() => setSelecciones((s) => ({ ...s, [desglosable]: [] }))}>Quitar selección</button>
+                        </div>}
+                        {opciones.map((o) => <label key={o.indice} className="flex cursor-pointer items-start gap-2 py-1">
+                          <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={elegidos.includes(o.indice)}
+                            onChange={() => setSelecciones((s) => ({ ...s, [desglosable]: elegidos.includes(o.indice) ? elegidos.filter((i) => i !== o.indice) : [...elegidos, o.indice] }))} />
+                          <span className="min-w-0 break-words">{o.nombre}{o.detalle && <span className="block text-xs text-muted-foreground">{o.detalle}</span>}</span>
+                        </label>)}
+                      </fieldset>
+                    )}
+                    </div>
                   );
+                    })}
+                  </div>;
                 })}
               </div>
               <p className="mt-1.5 text-xs text-muted-foreground">

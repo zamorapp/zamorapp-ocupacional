@@ -6,13 +6,13 @@ import { CompletarRecipe } from "../../completar-recipe";
 import { opcionesDe, revisionDeUrl } from "@/lib/documentos-opciones";
 import { OpcionesImpresion } from "../../opciones";
 import { BarraImpresion } from "../../barra";
-import { ConstanciaAtencion } from "../../documentos";
+import { ConstanciaAtencion, Referencia } from "../../documentos";
 import { TIPOS } from "../../tipos";
 import { ControlTension, PlanAlimentacion } from "../../indicaciones";
 import { Bienestar } from "../../bienestar";
 import { OpcionesIndicaciones } from "../../opciones-indicaciones";
 import { clavesPlan, diasTa } from "@/lib/indicaciones-preventivas";
-import { esDocTrabajador } from "@/lib/whatsapp-trabajador";
+import { esDocTrabajador, numeroVersion, opcionesPorDocumento, seleccionImpresion } from "@/lib/whatsapp-trabajador";
 import { obtenerSesion } from "@/lib/sesion";
 import { temasBienestar } from "@/lib/bienestar";
 import { leerCambios } from "@/lib/cambios-hoja";
@@ -21,7 +21,7 @@ import { versionesHojas } from "@/lib/hojas-version-servidor";
 import { crearClienteServidor } from "@/lib/supabase/server";
 
 
-type Props = { params: Promise<{ tipo: string; id: string }>; searchParams: Promise<{ dx?: string; sin?: string; copia?: string; dias?: string; plan?: string; tema?: string; dieta?: string; c?: string; rev?: string; borrador?: string }> };
+type Props = { params: Promise<{ tipo: string; id: string }>; searchParams: Promise<{ dx?: string; sin?: string; copia?: string; dias?: string; plan?: string; tema?: string; dieta?: string; c?: string; rev?: string; borrador?: string; version?: string; items?: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { tipo } = await params;
@@ -42,9 +42,11 @@ export default async function Imprimir({ params, searchParams }: Props) {
   const { dx, sin, copia, dias, plan, tema, dieta, c, rev } = consulta;
   const t = TIPOS[tipo as keyof typeof TIPOS];
   if (!t) notFound();
-  const base = await obtenerDocumento(id);
-  if (!base) notFound();
   const sesion = await obtenerSesion();
+  const version = numeroVersion(consulta.version);
+  if (consulta.version !== undefined && (!version || !sesion.clinico || sesion.demo || sesion.rol === "enfermeria" || consulta.borrador !== undefined || !esDocTrabajador(tipo))) notFound();
+  const base = await obtenerDocumento(id, version);
+  if (!base) notFound();
   if (consulta.borrador !== undefined) {
     if (tipo !== "constancia" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(consulta.borrador) ||
         !sesion.orgId || !sesion.clinico || base.datos.estado !== "firmada" || !base.datos.aptitud.clasificacion) notFound();
@@ -54,11 +56,21 @@ export default async function Imprimir({ params, searchParams }: Props) {
       .eq("revisado_por", sesion.usuarioId).eq("consulta_id", id).eq("consulta_revision", base.datos.revision).maybeSingle();
     if (!data) notFound();
   }
-  const d = { ...base, impreso: { ...base.impreso, mostrarRevision: revisionDeUrl(rev) }, sin: opcionesDeUrl(sin), copia: copiaDeUrl(copia, base.org.ajustes) };
+  let datos = base.datos;
+  let referencias: Set<number> | undefined;
+  if (consulta.items !== undefined) {
+    const items = seleccionImpresion(consulta.items);
+    if (!version || !items || (tipo !== "referencia" && tipo !== "orden")) notFound();
+    const opciones = opcionesPorDocumento(datos)[tipo];
+    if ([...items].some((i) => !opciones.some((o) => o.indice === i))) notFound();
+    if (tipo === "referencia") referencias = items;
+    else datos = { ...datos, paraclinicos: datos.paraclinicos.filter((_, i) => items.has(i)) };
+  }
+  const d = { ...base, datos, impreso: { ...base.impreso, mostrarRevision: version !== undefined || revisionDeUrl(rev) }, sin: opcionesDeUrl(sin), copia: copiaDeUrl(copia, base.org.ajustes) };
   const faltan = tipo === "recipe" ? faltantesRecipe(d) : [];
   // Dieta y bienestar: la versión propia del servicio, con los cambios de esta consulta encima
   const versiones = tipo === "dieta" || tipo === "bienestar" ? await versionesHojas(await crearClienteServidor()) : null;
-  const trabajador = !consulta.borrador && esDocTrabajador(tipo) && sesion.clinico && !sesion.demo ? { consultaId: id, tipo, servicio: d.org.nombre || sesion.organizacion } : null;
+  const trabajador = !consulta.borrador && esDocTrabajador(tipo) && sesion.clinico && !sesion.demo && sesion.rol !== "enfermeria" ? { consultaId: id, tipo, version, servicio: d.org.nombre || sesion.organizacion } : null;
 
   return (
     <div className="min-h-dvh bg-neutral-100 print:bg-white">
@@ -77,6 +89,7 @@ export default async function Imprimir({ params, searchParams }: Props) {
           )}
           {(tipo === "control-ta" || tipo === "dieta" || tipo === "bienestar") && <OpcionesIndicaciones tipo={tipo} />}
           {tipo === "atencion" ? <ConstanciaAtencion d={d} diagnostico={dx === "1"} />
+            : tipo === "referencia" ? <Referencia d={d} seleccion={referencias} />
             : tipo === "control-ta" ? <ControlTension d={d} dias={diasTa(dias)} />
             : tipo === "dieta" ? <PlanAlimentacion d={d} dieta={dieta} planes={clavesPlan(plan)} cambios={conVersion(versiones, { dieta }, leerCambios(c))} />
             : tipo === "bienestar" ? <Bienestar d={d} temas={temasBienestar(tema)} cambios={conVersion(versiones, { temas: temasBienestar(tema) }, leerCambios(c))} />

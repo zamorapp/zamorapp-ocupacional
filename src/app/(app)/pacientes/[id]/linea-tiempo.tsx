@@ -20,7 +20,7 @@ const COLOR = { ok: "bg-ok", aviso: "bg-aviso", alerta: "bg-alerta" } as const;
 // Forma por carril: examen círculo, consulta punto pequeño, accidente triángulo (con clip-path)
 const FORMA: Record<Exclude<CarrilTiempo, "reposo">, string> = {
   examen: "size-4 rounded-full ring-2 ring-card",
-  consulta: "size-2.5 rounded-full bg-muted-foreground",
+  consulta: "size-2.5 rounded-full",
   accidente: "size-4 [clip-path:polygon(50%_0,100%_100%,0_100%)]",
 };
 const DIA = 864e5;
@@ -36,7 +36,7 @@ export function LineaTiempo({ marcas, hoy }: { marcas: MarcaTiempo[]; hoy: strin
   const haceAnios = (n: number) => `${Number(hoy.slice(0, 4)) - n}${hoy.slice(4)}`;
   const [rango, setRango] = useState<Rango>(primera < haceAnios(1) ? "3" : "1");
   const [sel, setSel] = useState<number | null>(() => {
-    const i = marcas.findLastIndex((m) => m.carril === "examen");
+    const i = marcas.findLastIndex((m) => m.carril === "examen" || (m.carril === "consulta" && m.nivel !== "ok"));
     return i >= 0 ? i : marcas.length ? marcas.length - 1 : null;
   });
 
@@ -98,7 +98,8 @@ export function LineaTiempo({ marcas, hoy }: { marcas: MarcaTiempo[]; hoy: strin
                         <button key={i} type="button" aria-pressed={sel === i} aria-label={etiqueta} title={etiqueta} onClick={() => setSel(i)}
                           className="absolute top-1/2 grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full"
                           style={{ left: `${pos(m.fecha)}%` }}>
-                          <span className={cn("block", FORMA[m.carril], m.carril !== "consulta" && COLOR[m.nivel], m.carril === "examen" && m.nivel !== "ok" && "rotate-45 rounded-[3px]", sel === i && "outline-2 outline-offset-2 outline-foreground")} />
+                          <span className={cn("block", FORMA[m.carril], m.carril === "consulta" && m.nivel === "ok" ? "bg-muted-foreground" : COLOR[m.nivel],
+                            m.carril !== "accidente" && m.nivel !== "ok" && "rotate-45 rounded-[3px]", sel === i && "outline-2 outline-offset-2 outline-foreground")} />
                         </button>
                       );
                     })}
