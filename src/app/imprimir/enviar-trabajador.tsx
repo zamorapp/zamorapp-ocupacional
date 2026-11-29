@@ -31,7 +31,7 @@ const guardarLocal = (k: string, v: string) => { try { localStorage.setItem(k, v
 
 // «WhatsApp al trabajador» en la barra de un documento personal: el médico marca qué documentos de la consulta puede
 // descargar el trabajador y le llega UN enlace de 7 días con esos documentos. Cada hoja sale como la dejó en pantalla.
-export function EnviarTrabajador({ consultaId, tipo, servicio }: { consultaId: string; tipo?: DocTrabajador; servicio: string }) {
+export function EnviarTrabajador({ consultaId, tipo, servicio, fechaConsulta }: { consultaId: string; tipo?: DocTrabajador; servicio: string; fechaConsulta?: string }) {
   const [abierto, setAbierto] = useState(false);
   const [datos, setDatos] = useState<DatosWhatsAppTrabajador | null>(null);
   const [marcados, setMarcados] = useState<Set<DocTrabajador>>(() => new Set(tipo ? [tipo] : []));
@@ -130,7 +130,7 @@ export function EnviarTrabajador({ consultaId, tipo, servicio }: { consultaId: s
         <DialogHeader>
           <DialogTitle>Enviar al trabajador por WhatsApp</DialogTitle>
           <DialogDescription>
-            {listo ? <>A {listo.nombre}. Marca lo que puede descargar: le llega un solo enlace que dura {DIAS_ENLACE_TRABAJADOR} días y solo abre esos documentos.</> : "Preparando…"}
+            {listo ? <>A {listo.nombre}. {fechaConsulta && <>Documentos de la consulta del {fechaConsulta}. </>}Marca lo que puede descargar: le llega un solo enlace que dura {DIAS_ENLACE_TRABAJADOR} días y solo abre esos documentos.</> : "Preparando…"}
           </DialogDescription>
         </DialogHeader>
         {!datos && cargando ? (
