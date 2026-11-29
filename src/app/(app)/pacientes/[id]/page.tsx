@@ -27,6 +27,7 @@ import { Adjuntos } from "@/components/app/adjuntos";
 import { EnviarEstudio } from "@/components/app/enviar-estudio";
 import { itemsDeLista, opciones, type Item } from "@/lib/listas";
 import { EnlacePaciente } from "../../atencion/enlace-paciente";
+import { EnviarTrabajador } from "../../../imprimir/enviar-trabajador";
 import { extrasEnlace, resumenPerfiles } from "@/lib/registro-documentos-servidor";
 import { crearClienteServidor } from "@/lib/supabase/server";
 import type { EmpleoAnterior } from "@/lib/historia-laboral";
@@ -69,9 +70,15 @@ export default async function FichaPaciente({ params }: Props) {
   const t = await obtenerTrabajador((await params).id);
   if (!t) notFound();
   const sesion = await obtenerSesion();
+  const consultasGuardadas = sesion.demo ? [] : await listarConsultas({ trabajadorId: t.id, limite: 100 });
+  const puedeEnviarDocumentos = !sesion.demo && sesion.clinico && sesion.rol !== "enfermeria" && !esRolEmpresa(sesion.rol);
+  const ultimaFirmada = puedeEnviarDocumentos
+    ? consultasGuardadas.find((c) => c.estado === "firmada") ??
+      (consultasGuardadas.length === 100 ? (await listarConsultas({ trabajadorId: t.id, estados: ["firmada"], limite: 1 }))[0] : undefined)
+    : undefined;
   const consultas = sesion.demo
     ? (CONSULTAS_DEMO[t.id] ?? []).map((c, i) => ({ id: String(i), demo: true, fecha: c.fecha, motivo: c.motivo, tipo: c.tipo, detalle: c.medico, aptitud: c.aptitud, reposo: false, tratamiento: false }))
-    : (await listarConsultas({ trabajadorId: t.id, limite: 100 })).map((c) => ({ id: c.id, demo: false, fecha: c.fecha, motivo: c.motivo ?? "Sin motivo", tipo: c.tipo, detalle: ETIQUETA_ESTADO_CONSULTA[c.estado], aptitud: c.aptitud, reposo: c.tieneReposo, tratamiento: c.tieneTratamiento }));
+    : consultasGuardadas.map((c) => ({ id: c.id, demo: false, fecha: c.fecha, motivo: c.motivo ?? "Sin motivo", tipo: c.tipo, detalle: ETIQUETA_ESTADO_CONSULTA[c.estado], aptitud: c.aptitud, reposo: c.tieneReposo, tratamiento: c.tieneTratamiento }));
   // Línea de tiempo: solo fecha, tipo y resultado (nada clínico); cada rol con lo que su RLS le deja leer
   const marcasTiempo: MarcaTiempo[] = sesion.demo
     ? [...marcasDeConsultas(consultas), ...(MARCAS_DEMO[t.id] ?? [])].sort((a, b) => a.fecha.localeCompare(b.fecha))
@@ -215,6 +222,10 @@ export default async function FichaPaciente({ params }: Props) {
                     perfiles={resumenPerfiles(listasEnlace.grupo_paraclinicos, listasEnlace.paraclinico)} {...extrasEnlace(listasEnlace.paraclinico, listasEnlace.recomendacion_paciente)}
                     puedeFirmar={sesion.clinico && ["administrador", "gerente_medico", "medico"].includes(sesion.rol ?? "")}
                     para={{ id: t.id, nombre: `${t.nombres} ${t.apellidos}`, telefono: t.telefono, empresaId: t.empresaId ?? null, empresa: t.empresa }} />
+                )}
+                {ultimaFirmada && (
+                  <EnviarTrabajador key={ultimaFirmada.id} consultaId={ultimaFirmada.id} servicio={sesion.organizacion}
+                    fechaConsulta={fecha(ultimaFirmada.fecha)} />
                 )}
                 {sesion.clinico && (
                   <Button variant="outline" asChild className="flex-1 xl:flex-none">

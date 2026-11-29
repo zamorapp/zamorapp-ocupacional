@@ -167,7 +167,7 @@ export function EnlacePaciente({ habilitado, empresas, perfiles = [], examenes =
   return (
     <Dialog open={abierto} onOpenChange={cerrar}>
       <DialogTrigger asChild>
-        <Button variant="outline" disabled={!habilitado}><Link2 /> {para ? "Enviar enlace" : "Enlace al paciente"}</Button>
+        <Button variant="outline" disabled={!habilitado}><Link2 /> {para ? "Enviar enlace al paciente" : "Enlace al paciente"}</Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
         <DialogHeader>

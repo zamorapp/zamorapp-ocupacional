@@ -170,7 +170,11 @@ export async function enviarAlTrabajador(e: EntradaWhatsAppTrabajador): Promise<
     if (esperando.length) return { ok: false, mensaje: "La consulta todavía no llegó a la nube. Espera un momento y vuelve a enviarlo." };
   }
 
-  const rutas = elegidos.map(([t, q]) => `/imprimir/${t}/${consulta.id}${consultaSegura(q)}`);
+  const rutas = elegidos.map(([tipo, busqueda]) => {
+    const opciones = new URLSearchParams(consultaSegura(busqueda));
+    if (tipo === "orden") opciones.set("consulta", "1");
+    return `/imprimir/${tipo}/${consulta.id}${opciones.size ? "?" + opciones.toString() : ""}`;
+  });
   let pdfs: Buffer[];
   try {
     pdfs = await pdfDeRutas(rutas);
