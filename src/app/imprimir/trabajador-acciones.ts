@@ -1,6 +1,8 @@
 "use server";
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { BOTONES_BIENESTAR } from "@/lib/bienestar";
+import { DIETAS, dietaDe } from "@/lib/dietas";
 import { copiaDeUrl, faltantesRecipe, obtenerDocumento, opcionesDeUrl, type DatosDocumento } from "@/lib/documentos";
 import { REQUIERE_INTERNET_WHATSAPP, subirAhora } from "@/lib/envios";
 import { ESCRITORIO } from "@/lib/escritorio-actualizar";
@@ -175,7 +177,7 @@ export async function datosWhatsAppTrabajador(consultaId: string, solicitada?: n
 export type EntradaWhatsAppTrabajador = {
   consultaId: string;
   revision?: number | null;
-  documentos: { tipo: string; busqueda: string; seleccion?: number[] }[];
+  documentos: { tipo: string; busqueda: string; seleccion?: number[]; temas?: string[]; dieta?: string }[];
   telefono: string;
   guardarTelefono: boolean;
   mensaje?: string;
@@ -202,7 +204,13 @@ export async function enviarAlTrabajador(e: EntradaWhatsAppTrabajador): Promise<
   if (sinContenido.length)
     return { ok: false, mensaje: `Quita ${sinContenido.map(([t]) => `${DOCS_TRABAJADOR[t].corto} (${faltan[t]})`).join(", ")}.` };
   const opcionesDocumento = opcionesPorDocumento(base.datos);
-  for (const [tipo, { seleccion }] of elegidos) {
+  for (const [tipo, { seleccion, temas, dieta }] of elegidos) {
+    if (dieta !== undefined && (tipo !== "dieta" || !DIETAS.some((plan) => plan.clave === dieta)))
+      return { ok: false, mensaje: "Elige un plan de alimentación del catálogo." };
+    if (temas !== undefined && (tipo !== "bienestar" || !Array.isArray(temas) || !temas.length ||
+        temas.length > BOTONES_BIENESTAR.length || temas.some((clave) => !BOTONES_BIENESTAR.some((t) => t.clave === clave)))) {
+      return { ok: false, mensaje: "Revisa los temas de bienestar y marca al menos uno." };
+    }
     if (seleccion === undefined) continue;
     if ((tipo !== "orden" && tipo !== "referencia") || !Array.isArray(seleccion) || !seleccion.length ||
         seleccion.length > opcionesDocumento[tipo].length || seleccion.some((i) => !opcionesDocumento[tipo].some((o) => o.indice === i))) {
@@ -217,11 +225,19 @@ export async function enviarAlTrabajador(e: EntradaWhatsAppTrabajador): Promise<
     if (esperando.length) return { ok: false, mensaje: "La consulta todavía no llegó a la nube. Espera un momento y vuelve a enviarlo." };
   }
 
-  const rutas = elegidos.map(([tipo, { busqueda, seleccion }]) => {
+  const rutas = elegidos.map(([tipo, { busqueda, seleccion, temas, dieta }]) => {
     const opciones = new URLSearchParams(consultaSegura(busqueda));
     if (base.datos.estado === "firmada") opciones.set("version", String(base.datos.revision));
     if (tipo === "orden") opciones.set("consulta", "1");
     if (seleccion) opciones.set("items", [...new Set(seleccion)].join(","));
+    if (temas) opciones.set("tema", [...new Set(temas)].join(","));
+    if (dieta) {
+      if (dietaDe(opciones.get("dieta") ?? undefined).clave !== dieta) {
+        opciones.delete("c");
+        opciones.delete("plan");
+      }
+      opciones.set("dieta", dieta);
+    }
     return `/imprimir/${tipo}/${consulta.id}${opciones.size ? "?" + opciones.toString() : ""}`;
   });
   let pdfs: Buffer[];

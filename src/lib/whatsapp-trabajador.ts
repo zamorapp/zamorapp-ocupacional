@@ -23,7 +23,7 @@ export const DOCS_TRABAJADOR = {
   reubicacion: { nombre: "recomendación de reubicación laboral", corto: "Reubicación laboral", clinico: true },
   "control-ta": { nombre: "hoja de control de la tensión arterial", corto: "Control de tensión", clinico: false },
   dieta: { nombre: "plan de alimentación", corto: "Plan de alimentación", clinico: false },
-  bienestar: { nombre: "hoja de bienestar y pausas activas", corto: "Bienestar y pausas activas", clinico: false },
+  bienestar: { nombre: "hoja de recomendaciones de bienestar", corto: "Recomendaciones de bienestar", clinico: false },
 } as const;
 export type DocTrabajador = keyof typeof DOCS_TRABAJADOR;
 export const esDocTrabajador = (t: string): t is DocTrabajador => Object.hasOwn(DOCS_TRABAJADOR, t);

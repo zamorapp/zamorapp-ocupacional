@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Activity, ArrowLeft, ExternalLink, Eye, FlaskConical, Gauge, PencilLine, Salad } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { DIETAS } from "@/lib/dietas";
+import { areasAlimentacion } from "@/lib/dietas";
 import { BOTONES_BIENESTAR } from "@/lib/bienestar";
 import { areasBienestar } from "@/lib/hojas-version";
 import { versionesHojas } from "@/lib/hojas-version-servidor";
@@ -58,7 +58,14 @@ export default async function HojasPaciente() {
         <Card>
           <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><Salad className="size-5 text-primary" /> Recomendaciones nutricionales</CardTitle></CardHeader>
           <CardContent className="grid gap-2">
-            {DIETAS.map((d) => <Hoja key={d.clave} codigo={`dieta-${d.clave}`} nombre={d.boton} detalle={d.titulo} propia={`dieta-${d.clave}` in versiones} />)}
+            {areasAlimentacion().map(({ titulo, dietas }) => (
+              <div key={titulo} className="space-y-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{titulo}</p>
+                <div className="grid gap-2">
+                  {dietas.map((d) => <Hoja key={d.clave} codigo={`dieta-${d.clave}`} nombre={d.boton} detalle={d.titulo} propia={`dieta-${d.clave}` in versiones} />)}
+                </div>
+              </div>
+            ))}
           </CardContent>
         </Card>
         <div className="space-y-4">

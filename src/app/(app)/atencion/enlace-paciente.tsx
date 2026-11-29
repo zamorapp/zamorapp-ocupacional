@@ -11,8 +11,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { DIAS_ENLACE_PACIENTE, edad, ESTADO_CIVIL, estadoEnlace, LATERALIDAD, NIVEL_EDUCATIVO, TURNOS, type Coincidencia, type SolicitudPaciente } from "@/lib/solicitudes-paciente";
-import { DIETAS } from "@/lib/dietas";
-import { BOTONES_BIENESTAR } from "@/lib/bienestar";
+import { areasAlimentacion } from "@/lib/dietas";
+import { SelectorBienestar } from "../../imprimir/selector-bienestar";
 import { DOCS_REGISTRO, MAX_OTROS, MAX_RECOMENDACIONES, partirOtros, type EleccionRegistro } from "@/lib/registro-documentos";
 import { aceptarSolicitudPaciente, crearEnlacePaciente, descartarSolicitudPaciente, deshacerDescarte, type EnlaceNuevo } from "./paciente-enlace-acciones";
 
@@ -125,7 +125,7 @@ export function EnlacePaciente({ habilitado, empresas, perfiles = [], examenes =
   const [diasTa, setDiasTa] = useState<7 | 14>(7);
   const [dieta, setDieta] = useState("general");
   // Temas de bienestar que van en la hoja (al menos uno)
-  const [temas, setTemas] = useState<string[]>(["pausas"]);
+  const [temas, setTemas] = useState<string[]>([]);
   const [firma, setFirma] = useState(true);
   const [conversadas, setConversadas] = useState(false);
   const elegido = perfiles.find((p) => p.id === perfil);
@@ -146,13 +146,14 @@ export function EnlacePaciente({ habilitado, empresas, perfiles = [], examenes =
   const lista = empresas;
   const puedeCompartir = typeof navigator !== "undefined" && "share" in navigator;
 
-  const limpiar = () => { setR(null); setNombre(para?.nombre ?? ""); setTelefono(para?.telefono ?? ""); setCopiado(false); setDocs(SIN_DOCS); setPerfil(""); setSin([]); setSueltos([]); setOtros([]); setRec(""); setMotivo(""); setTemas(["pausas"]); setSoloRegistro(true); };
+  const limpiar = () => { setR(null); setNombre(para?.nombre ?? ""); setTelefono(para?.telefono ?? ""); setCopiado(false); setDocs(SIN_DOCS); setPerfil(""); setSin([]); setSueltos([]); setOtros([]); setRec(""); setMotivo(""); setTemas([]); setSoloRegistro(true); };
   const cerrar = (v: boolean) => {
     if (apertura) apertura.cambiar(v);
     else setAbierto(v);
     if (!v) { limpiar(); setEmpresa(para?.empresaId ?? ""); }
   };
   const crear = () => {
+    if (docs.bienestar && !temas.length) return setR({ ok: false, mensaje: "Marca al menos un tema de bienestar." });
     if (docs.orden && !ordenLista) return setR({ ok: false, mensaje: "Elige un perfil, busca un examen o escribe uno en «Otros» para la orden." });
     if (docs.rec && !rec.trim()) return setR({ ok: false, mensaje: "Escribe las recomendaciones o desmárcalas." });
     const documentos: EleccionRegistro = {
@@ -319,23 +320,13 @@ export function EnlacePaciente({ habilitado, empresas, perfiles = [], examenes =
               </FilaDoc>
               <FilaDoc marcado={docs.dieta} alCambiar={marcar("dieta")} titulo={DOCS_REGISTRO.dieta.nombre}>
                 <select value={dieta} onChange={(e) => setDieta(e.target.value)} aria-label="Tipo de alimentación" className={campo}>
-                  {DIETAS.map((x) => <option key={x.clave} value={x.clave}>{x.boton}</option>)}
+                  {areasAlimentacion().map(({ titulo, dietas }) => <optgroup key={titulo} label={titulo}>
+                    {dietas.map((plan) => <option key={plan.clave} value={plan.clave}>{plan.boton}</option>)}
+                  </optgroup>)}
                 </select>
               </FilaDoc>
               <FilaDoc marcado={docs.bienestar} alCambiar={marcar("bienestar")} titulo={DOCS_REGISTRO.bienestar.nombre}>
-                <div role="group" aria-label="Temas de bienestar" className="flex flex-wrap gap-1.5">
-                  {BOTONES_BIENESTAR.map((t) => {
-                    const activo = temas.includes(t.clave);
-                    const unico = activo && temas.length === 1;
-                    return (
-                      <button key={t.clave} type="button" aria-pressed={activo} disabled={unico || (!activo && temas.length >= 12)} title={unico ? "Debe quedar al menos un tema" : undefined}
-                        onClick={() => setTemas((x) => (activo ? x.filter((k) => k !== t.clave) : [...x, t.clave]))}
-                        className={cn("inline-flex h-8 items-center gap-1 rounded-full border px-3 text-xs", activo ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:border-primary", unico && "cursor-default")}>
-                        {activo && <Check className="size-3" />} {t.boton}
-                      </button>
-                    );
-                  })}
-                </div>
+                <SelectorBienestar temas={temas} cambiar={setTemas} limite={12} />
                 <p className="text-xs text-muted-foreground">Salen con tu versión de cada hoja. <Link href="/atencion/hojas" className="font-medium text-primary underline">Leerlas o editarlas</Link></p>
               </FilaDoc>
               {marcados > 0 && puedeFirmar && (
@@ -358,7 +349,7 @@ export function EnlacePaciente({ habilitado, empresas, perfiles = [], examenes =
                 <a href={previa()} target="_blank" rel="noreferrer"><Eye /> Ver cómo lo verá el paciente <ExternalLink className="size-3.5" aria-hidden /></a>
               </Button>
             )}
-            <Button type="submit" className="w-full" disabled={ocupado}>{ocupado ? <Loader2 className="animate-spin" /> : <Link2 />} {marcados ? `Crear enlace con ${marcados} documento${marcados > 1 ? "s" : ""}` : "Crear enlace"}</Button>
+            <Button type="submit" className="w-full" disabled={ocupado || (docs.bienestar && !temas.length)}>{ocupado ? <Loader2 className="animate-spin" /> : <Link2 />} {marcados ? `Crear enlace con ${marcados} documento${marcados > 1 ? "s" : ""}` : "Crear enlace"}</Button>
           </form>
         )}
       </DialogContent>
