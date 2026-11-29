@@ -52,10 +52,10 @@ exception when others then
 end $$;
 do $$ begin
   insert into public.enlaces_trabajador (org_id,trabajador_id,consulta_id,documento,ruta,telefono,token_hash,enviado_por)
-  values ('10000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-00000000000a','4c000000-0000-0000-0000-00000000000a','informe',
-          '/imprimir/informe/4c000000-0000-0000-0000-00000000000a','584141234567',sha256('r4'),'00000000-0000-0000-0000-0000000000a2');
-  raise notice 'FALLA: documento no permitido';
-exception when others then raise notice 'solo documentos personales permitidos (debe 1): 1';
+  values ('10000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-00000000000a','4c000000-0000-0000-0000-00000000000a','anexos',
+          '/imprimir/anexos/4c000000-0000-0000-0000-00000000000a','584141234567',sha256('r4'),'00000000-0000-0000-0000-0000000000a2');
+  raise exception 'FALLA: documento no permitido';
+exception when check_violation then raise notice 'solo documentos personales permitidos (debe 1): 1';
 end $$;
 
 -- RR. HH. de A: no ve ni crea enlaces del trabajador
