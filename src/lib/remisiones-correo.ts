@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PDFPage } from "pdf-lib";
 import { correoConfigurado, enviarCorreo } from "@/lib/correo";
 
@@ -77,22 +77,31 @@ export function esSolicitudCorreoRemision(valor: unknown): valor is SolicitudCor
 }
 
 export async function enviarCorreoRemision(sesion: SupabaseClient, solicitud: SolicitudCorreoRemision, usuario?: string) {
-  const llave = process.env.ZAMORAPP_PRESTADORES_SERVICE_ROLE;
-  if (process.env.ZAMORAPP_ENVIO_PRESTADORES !== "1" || !llave || !correoConfigurado()) {
+  const llave = process.env.ZAMORAPP_PRESTADORES_LLAVE;
+  const modo = process.env.ZAMORAPP_ENVIO_PRESTADORES;
+  if ((modo !== "1" && modo !== "piloto") || !llave || !correoConfigurado()) {
     return { status: 503, mensaje: "El correo a prestadores aún no está habilitado." };
   }
   const uid = usuario ?? (await sesion.auth.getUser()).data.user?.id;
   if (!uid) return { status: 401, mensaje: "Vuelve a iniciar sesión para enviar la orden." };
+  if (modo === "piloto") {
+    const orgPiloto = process.env.ZAMORAPP_PRESTADORES_ORG_PILOTO;
+    const destinoPiloto = process.env.ZAMORAPP_PRESTADORES_CORREO_PILOTO;
+    if (!orgPiloto || !destinoPiloto || solicitud.destino !== destinoPiloto) {
+      return { status: 403, mensaje: "El correo a prestadores está en prueba para un solo destinatario." };
+    }
+    const { data: consulta } = await sesion.from("consultas").select("org_id").eq("id", solicitud.consulta).maybeSingle();
+    if (consulta?.org_id !== orgPiloto) {
+      return { status: 403, mensaje: "El correo a prestadores está en prueba con consultas ficticias." };
+    }
+  }
   const { data: estado, error } = await sesion.rpc("estado_correo_remisiones", { p_consulta: solicitud.consulta });
   if (error || !Array.isArray(estado) || !estado.some((r) => r.id === solicitud.id && r.destino === solicitud.destino && r.estado === null)) {
     return { status: 409, mensaje: "La orden o el destinatario cambió. Actualiza la página antes de enviar." };
   }
-  const servidor = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, llave, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
   const intento = randomUUID();
-  const { data, error: rechazada } = await servidor.rpc("tomar_correo_remision", {
-    p_id: solicitud.id, p_destino: solicitud.destino, p_intento: intento, p_usuario: uid,
+  const { data, error: rechazada } = await sesion.rpc("tomar_correo_remision", {
+    p_id: solicitud.id, p_destino: solicitud.destino, p_intento: intento, p_llave: llave,
   });
   if (rechazada || !data) return { status: 409, mensaje: "La orden cambió o ya tiene un envío. Actualiza la página." };
 
@@ -111,8 +120,8 @@ export async function enviarCorreoRemision(sesion: SupabaseClient, solicitud: So
   } catch {
     // SMTP puede aceptar el mensaje y perderse la respuesta. La comprobación manual evita duplicarlo.
   }
-  const { data: cerrado } = await servidor.rpc("cerrar_correo_remision", {
-    p_id: solicitud.id, p_intento: intento, p_estado: enviado ? "enviado" : "por_confirmar",
+  const { data: cerrado } = await sesion.rpc("cerrar_correo_remision", {
+    p_id: solicitud.id, p_intento: intento, p_estado: enviado ? "enviado" : "por_confirmar", p_llave: llave,
   });
   if (!enviado || !cerrado) {
     return { status: 502, mensaje: "No se pudo confirmar el envío. Verifica la entrega antes de registrarla manualmente." };

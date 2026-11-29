@@ -66,16 +66,28 @@ language sql stable security invoker set search_path = '' as $$
   where r.consulta_id = p_consulta and (r.estado_correo is not null or c.estado = 'firmada' and c.origen is null and r.enviada_en is null and p.id is not null)
 $$;
 
+-- La base conserva únicamente la huella de la clave del servidor de correo.
+create table clinico.clave_correo_remisiones (
+  unica boolean primary key default true check (unica),
+  huella bytea not null check (octet_length(huella) = 32)
+);
+alter table clinico.clave_correo_remisiones enable row level security;
+revoke all on clinico.clave_correo_remisiones from public, anon, authenticated;
+
 -- El canal automático usa exclusivamente la orden registrada y el correo confirmado.
-create function public.tomar_correo_remision(p_id uuid, p_destino text, p_intento uuid, p_usuario uuid)
+create function public.tomar_correo_remision(p_id uuid, p_destino text, p_intento uuid, p_llave text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   r clinico.remisiones_examenes%rowtype;
   orden jsonb;
+  usuario uuid := auth.uid();
 begin
+  if usuario is null or length(coalesce(p_llave, '')) <> 64 or not exists (
+    select from clinico.clave_correo_remisiones where huella = sha256(convert_to(p_llave, 'UTF8'))
+  ) then raise exception 'El servidor de correo no está autorizado.' using errcode = '42501'; end if;
   select rx.* into r from clinico.remisiones_examenes rx
   join clinico.consultas c on c.id = rx.consulta_id and c.org_id = rx.org_id
-  join public.miembros m on m.org_id = rx.org_id and m.usuario_id = p_usuario and m.activo
+  join public.miembros m on m.org_id = rx.org_id and m.usuario_id = usuario and m.activo
   where rx.id = p_id
     and (m.rol in ('gerente_medico', 'medico') or (m.rol = 'administrador' and m.acceso_clinico))
     and (m.empresas_permitidas is null or c.empresa_id = any(m.empresas_permitidas));
@@ -107,18 +119,21 @@ begin
   if orden is null then raise exception 'Cambió el prestador o la consulta aún debe firmarse. Revisa la orden.'; end if;
 
   update clinico.remisiones_examenes set estado_correo = 'enviando', inicio_envio = public.ahora(),
-    solicitante_envio = p_usuario, intento_envio = p_intento, correo_envio = p_destino where id = r.id;
+    solicitante_envio = usuario, intento_envio = p_intento, correo_envio = p_destino where id = r.id;
   return orden;
 end $$;
 
-create function public.cerrar_correo_remision(p_id uuid, p_intento uuid, p_estado text)
+create function public.cerrar_correo_remision(p_id uuid, p_intento uuid, p_estado text, p_llave text)
 returns boolean language plpgsql security definer set search_path = '' as $$
 begin
+  if auth.uid() is null or length(coalesce(p_llave, '')) <> 64 or not exists (
+    select from clinico.clave_correo_remisiones where huella = sha256(convert_to(p_llave, 'UTF8'))
+  ) then return false; end if;
   if p_estado is null or p_estado not in ('enviado', 'por_confirmar') then return false; end if;
   update clinico.remisiones_examenes set estado_correo = p_estado,
     enviada_en = case when p_estado = 'enviado' then public.ahora() end,
     enviada_por = case when p_estado = 'enviado' then solicitante_envio end
-    where id = p_id and intento_envio = p_intento and estado_correo = 'enviando';
+    where id = p_id and intento_envio = p_intento and estado_correo = 'enviando' and solicitante_envio = auth.uid();
   return found;
 end $$;
 
@@ -142,7 +157,7 @@ revoke execute on function public.preparar_remision_directorio(uuid,uuid,uuid,te
   public.estado_correo_remisiones(uuid) from public, anon;
 grant execute on function public.preparar_remision_directorio(uuid,uuid,uuid,text[]),
   public.estado_correo_remisiones(uuid) to authenticated;
-revoke execute on function public.tomar_correo_remision(uuid,text,uuid,uuid), public.cerrar_correo_remision(uuid,uuid,text)
-  from public, anon, authenticated;
-grant execute on function public.tomar_correo_remision(uuid,text,uuid,uuid), public.cerrar_correo_remision(uuid,uuid,text) to service_role;
+revoke execute on function public.tomar_correo_remision(uuid,text,uuid,text), public.cerrar_correo_remision(uuid,uuid,text,text)
+  from public, anon;
+grant execute on function public.tomar_correo_remision(uuid,text,uuid,text), public.cerrar_correo_remision(uuid,uuid,text,text) to authenticated;
 revoke execute on function clinico.proteger_envio_remision() from public, anon, authenticated;
