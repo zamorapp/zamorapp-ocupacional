@@ -22,12 +22,15 @@ create table public.agentes_gestiones (
   unique(llave_id, referencia)
 );
 create index agentes_gestiones_bandeja on public.agentes_gestiones(org_id,titular,estado,creado_en);
+create index agentes_gestiones_empresa on public.agentes_gestiones(empresa_id);
+create index agentes_gestiones_trabajador on public.agentes_gestiones(trabajador_id);
+create index agentes_gestiones_empresa_destino on public.agentes_gestiones(empresa_destino_id);
 alter table public.agentes_gestiones enable row level security;
 revoke all on public.agentes_gestiones from public, anon, authenticated;
 grant select on public.agentes_gestiones to authenticated;
 create policy gestiones_del_titular on public.agentes_gestiones for select to authenticated
  using (titular = (select auth.uid()) and org_id = any ((select public.orgs_con('{administrador}',p_sin_limite=>true))::uuid[])
-   and (not requiere_clinico or public.es_clinico(org_id)));
+   and (not requiere_clinico or org_id = any ((select public.orgs_con('{administrador}', p_clinico => true, p_sin_limite => true))::uuid[])));
 
 create function public.agente_gestion_modulo(k public.agentes_llaves, d jsonb, ensayo boolean, consultar boolean)
 returns jsonb language plpgsql set search_path = '' as $$
