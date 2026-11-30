@@ -231,9 +231,13 @@ begin
     cambiado := regexp_replace(original, 'public\.consultas (c2?)\M',
       '(select q.* from public.consultas q where public.en_ambito_empresa(q.empresa_id,q.trabajador_id,q.fecha,''general'',null)) \1','g');
     cambiado := regexp_replace(cambiado, 'poblacion as \(\s*select \* from trab\M',
-      'poblacion as (select * from (select t.* from trab t where public.en_ambito_empresa(coalesce(p_empresa,(select w.empresa_id from public.trabajadores w where w.id=t.id)),t.id,p_hasta,''general'',null)) t','g');
+      'poblacion as (select * from (select * from trab t where public.en_ambito_empresa(coalesce(p_empresa,(select w.empresa_id from public.trabajadores w where w.id=t.id)),t.id,p_hasta,''general'',null)) t','g');
     cambiado := regexp_replace(cambiado, 'public\.reposos r\M',
       '(select q.* from public.reposos q where public.en_ambito_empresa(coalesce((select v.empresa_id from public.consultas v where v.id=q.consulta_id),(select w.empresa_id from public.trabajadores w where w.id=q.trabajador_id)),q.trabajador_id,q.desde,''general'',null)) r','g');
+    if fn = 'public.reporte_enfermeria(text,uuid,date,date,jsonb)'::regprocedure then
+      cambiado := replace(cambiado, 'where v_tasas and (p_empresa is null or t.empresa_id = p_empresa)',
+        'where v_tasas and (p_empresa is null or t.empresa_id = p_empresa) and public.en_ambito_empresa(t.empresa_id,t.id,p_hasta,''general'',null)');
+    end if;
     if fn = 'public.vigilancia_legal(uuid,date,date)'::regprocedure then
       cambiado := replace(cambiado, 'and t.estado in (''activo'', ''reposo'')',
         'and t.estado in (''activo'', ''reposo'') and public.en_ambito_empresa(t.empresa_id,t.id,p_hasta,''general'',null)');
