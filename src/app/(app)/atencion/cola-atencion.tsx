@@ -80,7 +80,11 @@ export function ColaAtencion({ citas, esHoy, mensaje, pendientes = {}, conAlerta
   const espera = de("en_espera").sort((a, b) => (a.llegada ?? "").localeCompare(b.llegada ?? ""));
   const citados = de("citado");
   const enConsulta = de("en_consulta");
-  const cerradas = de("atendido", "no_asistio", "cancelada");
+  const cierres = [
+    { titulo: "Atendidos", estado: "atendido", etiqueta: "atendido", icono: CheckCircle2, tono: "text-ok-texto", citas: de("atendido") },
+    { titulo: "No asistieron", estado: "no_asistio", etiqueta: "no asistió", icono: UserX, tono: "text-muted-foreground", citas: de("no_asistio") },
+    { titulo: "Canceladas", estado: "cancelada", etiqueta: "cancelada", icono: X, tono: "text-muted-foreground", citas: de("cancelada") },
+  ];
 
   // Tablero: se arrastra de Citados a En espera (llegó) y de En espera a En consulta (abre la consulta). Los botones hacen lo mismo.
   // El resaltado de la columna se marca en el DOM (sin estado) para no volver a pintar la tarjeta que se arrastra
@@ -154,20 +158,19 @@ export function ColaAtencion({ citas, esHoy, mensaje, pendientes = {}, conAlerta
           ))}
         </Columna>
 
-        <Columna titulo="Atendidos" icono={CheckCircle2} n={cerradas.length} tono="text-ok-texto">
-          {cerradas.map((c) => (
-            <Fila
-              key={c.id}
-              c={c}
-              detalle={<span className={cn("font-medium", c.estado === "atendido" ? "text-ok-texto" : "text-muted-foreground")}>
-                {" · "}{{ atendido: "atendido", no_asistio: "no asistió", cancelada: "cancelada" }[c.estado as "atendido"]}
-                <Faltan n={c.consultaId ? pendientes[c.consultaId] : 0} />
-              </span>}
-            >
-              {c.consultaId && <Button size="sm" variant="ghost" asChild><Link href={`/atencion/${c.consultaId}`}>Abrir</Link></Button>}
-            </Fila>
+        <div className="space-y-4">
+          {cierres.filter(grupo => grupo.estado === "atendido" || grupo.citas.length > 0).map(grupo => (
+            <Columna key={grupo.estado} titulo={grupo.titulo} icono={grupo.icono} n={grupo.citas.length} tono={grupo.tono}>
+              {grupo.citas.map(c => (
+                <Fila key={c.id} c={c} detalle={<span className={cn("font-medium", grupo.tono)}>
+                  {" · "}{grupo.etiqueta}<Faltan n={c.consultaId ? pendientes[c.consultaId] : 0} />
+                </span>}>
+                  {c.consultaId && <Button size="sm" variant="ghost" asChild><Link href={`/atencion/${c.consultaId}`}>Abrir</Link></Button>}
+                </Fila>
+              ))}
+            </Columna>
           ))}
-        </Columna>
+        </div>
       </div>
     </div>
     </ConAlerta.Provider>

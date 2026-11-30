@@ -8,6 +8,7 @@ import { ahora, hoyCaracas } from "@/lib/fecha";
 import { supabaseConfigurado } from "@/lib/config";
 import type { ModoPropuesta } from "@/lib/propuesta";
 import { URL_PUBLICA } from "@/lib/invitaciones";
+import { idCitaDeArchivo } from "@/lib/cita-lote-id";
 
 export type Resultado = { ok: boolean; mensaje: string };
 
@@ -55,43 +56,67 @@ export async function cambiarEstadoCita(id: string, estado: EstadoCita): Promise
   return { ok: true, mensaje: "" };
 }
 
-export type FilaCitaLote = { trabajadorId: string; fecha: string; hora: string | null; motivoId: string | null };
+export type FilaCitaLote = { fila: number; trabajadorId: string; fecha: string; hora: string | null; motivoId: string | null };
+export type ResultadoCitasLote = Resultado & { porFila?: Record<number, "Agendada" | "Ya registrada" | "Por verificar" | "Sin procesar"> };
 
-export async function importarCitas(filas: FilaCitaLote[]): Promise<Resultado> {
+export async function importarCitas(filas: FilaCitaLote[], archivo: string): Promise<ResultadoCitasLote> {
   const sesion = await obtenerSesion();
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "Conecta Supabase para registrar citas." };
   if (!filas.length) return { ok: false, mensaje: "No hay filas válidas." };
+  if (!/^[0-9a-f]{64}$/.test(archivo) || filas.some(f => !Number.isSafeInteger(f.fila) || f.fila < 2) || new Set(filas.map(f => f.fila)).size !== filas.length)
+    return { ok: false, mensaje: "Vuelve a seleccionar el archivo para verificar las filas." };
   const supabase = await crearClienteServidor();
   const ids = [...new Set(filas.map((f) => f.trabajadorId))];
-  const { data: trab } = await supabase.from("trabajadores").select("id, empresa_id").in("id", ids);
-  const empresaDe = new Map((trab ?? []).map((t) => [t.id, t.empresa_id]));
-  const registros = filas
-    .filter((f) => empresaDe.has(f.trabajadorId))
-    .map((f) => ({
-      org_id: sesion.orgId!,
-      empresa_id: empresaDe.get(f.trabajadorId)!,
-      trabajador_id: f.trabajadorId,
-      fecha: f.fecha,
-      hora: f.hora,
-      motivo_id: f.motivoId,
-      origen: "lote" as const,
-    }));
-  const { error } = await supabase.from("citas").insert(registros);
-  if (error) return { ok: false, mensaje: error.message };
+  const empresaDe = new Map<string, string>();
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await supabase.from("trabajadores").select("id, empresa_id").eq("org_id", sesion.orgId).in("id", ids.slice(i, i + 100));
+    if (error) return { ok: false, mensaje: "Falló la verificación de pacientes. Reintenta el lote." };
+    for (const t of data ?? []) empresaDe.set(t.id, t.empresa_id);
+  }
+  const faltan = filas.filter(f => !empresaDe.has(f.trabajadorId));
+  if (faltan.length) return { ok: false, mensaje: `No se agendó el lote. Revisa el acceso a los pacientes de las filas ${faltan.map(f => f.fila).join(", ")}.` };
+  const orgId = sesion.orgId;
+  const registros = filas.map(f => ({
+    id: idCitaDeArchivo(orgId, archivo, f.fila, f.trabajadorId, f.fecha, f.hora, f.motivoId),
+    org_id: orgId,
+    empresa_id: empresaDe.get(f.trabajadorId)!,
+    trabajador_id: f.trabajadorId,
+    fecha: f.fecha,
+    hora: f.hora,
+    motivo_id: f.motivoId,
+    origen: "lote" as const,
+  }));
+  const porFila: NonNullable<ResultadoCitasLote["porFila"]> = {};
+  let creadas = 0;
+  for (let i = 0; i < registros.length; i += 100) {
+    const bloque = registros.slice(i, i + 100);
+    const { data, error } = await supabase.from("citas").upsert(bloque, { onConflict: "id", ignoreDuplicates: true }).select("id");
+    if (error || !data) {
+      for (let j = i; j < filas.length; j++) porFila[filas[j].fila] = j < i + bloque.length ? "Por verificar" : "Sin procesar";
+      revalidatePath("/", "layout");
+      return { ok: false, porFila, mensaje: `No se confirmó el bloque desde la fila ${filas[i].fila}. Revisa el detalle y reintenta el mismo archivo.` };
+    }
+    const nuevas = new Set(data.map(c => c.id));
+    creadas += nuevas.size;
+    bloque.forEach((c, j) => { porFila[filas[i + j].fila] = nuevas.has(c.id) ? "Agendada" : "Ya registrada"; });
+  }
   revalidatePath("/", "layout");
-  return { ok: true, mensaje: `${registros.length} citas agendadas.` };
+  return { ok: true, porFila, mensaje: `${creadas} citas agendadas. ${registros.length - creadas} filas ya estaban registradas.` };
 }
 
 // Busca trabajadores por cédula para validar la carga por lote
-export async function trabajadoresPorCedula(cedulas: string[]): Promise<Record<string, { id: string; nombre: string }>> {
-  if (!cedulas.length) return {};
+export async function trabajadoresPorCedula(cedulas: string[]): Promise<{ pacientes: Record<string, { id: string; nombre: string }>; error?: string }> {
+  if (!cedulas.length) return { pacientes: {} };
+  const sesion = await obtenerSesion();
+  if (!sesion.orgId || sesion.demo) return { pacientes: {}, error: "Conecta la organización para verificar los pacientes." };
   const supabase = await crearClienteServidor();
   const salida: Record<string, { id: string; nombre: string }> = {};
-  for (let i = 0; i < cedulas.length; i += 500) {
-    const { data } = await supabase.from("trabajadores").select("id, cedula, nombres, apellidos").in("cedula", cedulas.slice(i, i + 500));
+  for (let i = 0; i < cedulas.length; i += 100) {
+    const { data, error } = await supabase.from("trabajadores").select("id, cedula, nombres, apellidos").eq("org_id", sesion.orgId).in("cedula", cedulas.slice(i, i + 100));
+    if (error) return { pacientes: {}, error: "No se pudo verificar la lista de pacientes. Vuelve a seleccionar el archivo." };
     for (const t of data ?? []) salida[t.cedula] = { id: t.id, nombre: `${t.nombres} ${t.apellidos}` };
   }
-  return salida;
+  return { pacientes: salida };
 }
 
 // ─── Disponibilidad (20261030790000) ───────────────────────
