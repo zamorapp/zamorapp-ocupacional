@@ -87,10 +87,12 @@ async function aptitudes(ids: string[], empresa?: string | null) {
   return mapa;
 }
 
-export async function listarTrabajadores(): Promise<Trabajador[]> {
-  if (!supabaseConfigurado) return TRABAJADORES_DEMO;
+export async function listarTrabajadores(empresaPedida?: string): Promise<Trabajador[]> {
+  if (!supabaseConfigurado) return empresaPedida ? TRABAJADORES_DEMO.filter(t => t.empresaId === empresaPedida) : TRABAJADORES_DEMO;
   const supabase = await crearClienteServidor();
-  const [empresa, empresas] = await Promise.all([empresaActivaId(), listarEmpresas(true)]);
+  const [activa, empresas] = await Promise.all([empresaActivaId(), listarEmpresas(true)]);
+  if (empresaPedida && !empresas.some(e => e.id === empresaPedida)) return [];
+  const empresa = empresaPedida || activa;
   // «Todas las empresas» = todas las ACTIVAS: los trabajadores de una empresa inactiva no salen en la lista (siguen
   // en la base y se encuentran por cédula en el buscador). Si se abrió a propósito una inactiva, se ven los suyos.
   const inactivas = empresas.filter((e) => !e.activa).map((e) => e.id);

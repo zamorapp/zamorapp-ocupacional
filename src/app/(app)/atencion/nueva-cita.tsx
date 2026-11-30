@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState, useTransition } from "react";
+import { useActionState, useEffect, useMemo, useState, useTransition } from "react";
 import { CalendarPlus, Loader2, Search, X } from "lucide-react";
 import { Aviso, Campo, CampoSelect } from "@/components/app/campo";
 import { Button } from "@/components/ui/button";
@@ -8,10 +8,11 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Label } from "@/components/ui/label";
 import { RegistroRapido } from "@/components/app/registro-rapido";
 import { buscarPacientes, type PacienteEncontrado } from "./acciones";
-import { crearCita } from "./citas-acciones";
+import { crearCita, crearCitaEnEmpresa } from "./citas-acciones";
 
 type Props = {
   principal?: boolean;
+  empresaFija?: string;
   habilitado: boolean;
   fecha: string;
   motivos: { id: string; nombre: string; grupo: string | null }[];
@@ -19,7 +20,7 @@ type Props = {
   empresaActiva: string | null;
 };
 
-export function NuevaCita({ principal, habilitado, fecha, motivos, empresas, empresaActiva }: Props) {
+export function NuevaCita({ principal, empresaFija, habilitado, fecha, motivos, empresas, empresaActiva }: Props) {
   const [abierto, setAbierto] = useState(false);
   const [texto, setTexto] = useState("");
   const [resultados, setResultados] = useState<PacienteEncontrado[]>([]);
@@ -28,19 +29,20 @@ export function NuevaCita({ principal, habilitado, fecha, motivos, empresas, emp
   const [buscado, setBuscado] = useState<string | null>(null);
   const [paciente, setPaciente] = useState<PacienteEncontrado | null>(null);
   const [buscando, iniciar] = useTransition();
-  const [estado, accion, enviando] = useActionState(crearCita, null);
+  const guardar = useMemo(() => empresaFija ? crearCitaEnEmpresa.bind(null, empresaFija) : crearCita, [empresaFija]);
+  const [estado, accion, enviando] = useActionState(guardar, null);
   const [porConfirmar, setPorConfirmar] = useState(false);
   const [llego, setLlego] = useState(false);
 
   useEffect(() => {
-    if (paciente) return;
+    if (!abierto || paciente) return;
     const t = setTimeout(() => iniciar(async () => {
-      const r = await buscarPacientes(texto);
+      const r = await buscarPacientes(texto, empresaFija);
       setResultados(r);
       setBuscado(texto);
     }), 250);
     return () => clearTimeout(t);
-  }, [texto, paciente]);
+  }, [abierto, texto, paciente, empresaFija]);
 
   useEffect(() => {
     if (estado?.ok) {

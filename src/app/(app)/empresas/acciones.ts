@@ -24,6 +24,57 @@ async function soloAdministrador() {
   return { sesion } as const;
 }
 
+export async function crearSucursal(empresaId: string, _: Resultado | null, datos: FormData): Promise<Resultado> {
+  const acceso = await soloAdministrador();
+  if ("error" in acceso) return { ok: false, mensaje: acceso.error! };
+  const nombre = texto(datos, "nombre");
+  const direccion = texto(datos, "direccion");
+  if (!nombre || nombre.length > 120 || (direccion && direccion.length > 250)) {
+    return { ok: false, mensaje: "Indica un nombre de hasta 120 caracteres y una dirección de hasta 250." };
+  }
+  const orgId = acceso.sesion.orgId!;
+  const db = await crearClienteServidor();
+  const { data: empresa, error: errorEmpresa } = await db.from("empresas").select("id, activa, gestiona_sucursales").eq("id", empresaId).eq("org_id", orgId).maybeSingle();
+  if (errorEmpresa || !empresa?.activa) return { ok: false, mensaje: "No se encontró una empresa activa a la que tengas acceso." };
+  if (!empresa.gestiona_sucursales) return { ok: false, mensaje: "Activa las sucursales en los datos de la empresa." };
+  const { error } = await db.from("sedes").insert({ org_id: orgId, empresa_id: empresa.id, nombre, direccion });
+  if (error) return { ok: false, mensaje: "No se pudo registrar la sucursal. Revisa los permisos o la conexión." };
+  revalidatePath(`/empresas/${empresaId}`);
+  return { ok: true, mensaje: "Sucursal registrada." };
+}
+
+export async function crearProyecto(empresaId: string, _: Resultado | null, datos: FormData): Promise<Resultado> {
+  const acceso = await soloAdministrador();
+  if ("error" in acceso) return { ok: false, mensaje: acceso.error! };
+  const contrato = texto(datos, "contrato")?.toUpperCase();
+  const nombre = texto(datos, "nombre");
+  const desde = texto(datos, "desde");
+  const hasta = texto(datos, "hasta");
+  if (!contrato || !/^[A-Z0-9][A-Z0-9-]{0,39}$/.test(contrato) || !nombre || nombre.length > 500 || !desde || (hasta && hasta <= desde)) {
+    return { ok: false, mensaje: "Revisa el contrato, el nombre y la vigencia del proyecto." };
+  }
+  const db = await crearClienteServidor();
+  const { error } = await db.from("proyectos_empresa").insert({ org_id: acceso.sesion.orgId, empresa_id: empresaId, contrato, nombre, desde, hasta });
+  if (error) return { ok: false, mensaje: error.code === "23505" ? "Ya hay un proyecto con ese contrato." : "No se pudo registrar el proyecto. Revisa las fechas y la configuración de la empresa." };
+  revalidatePath(`/empresas/${empresaId}`);
+  return { ok: true, mensaje: "Proyecto registrado." };
+}
+
+export async function asignarAmbito(empresaId: string, trabajadorId: string, _: Resultado | null, datos: FormData): Promise<Resultado> {
+  const acceso = await soloAdministrador();
+  if ("error" in acceso) return { ok: false, mensaje: acceso.error! };
+  const desde = texto(datos, "desde");
+  if (!desde) return { ok: false, mensaje: "Indica la fecha de inicio." };
+  const db = await crearClienteServidor();
+  const { error } = await db.rpc("asignar_ambito_empresa", {
+    p_empresa: empresaId, p_trabajador: trabajadorId, p_desde: desde,
+    p_proyecto: texto(datos, "proyecto"), p_sede: texto(datos, "sede"),
+  });
+  if (error) return { ok: false, mensaje: error.code === "22023" ? error.message : "No se pudo registrar la asignación. Revisa el acceso, las fechas y la conexión." };
+  revalidatePath(`/pacientes/${trabajadorId}`);
+  return { ok: true, mensaje: "Asignación registrada." };
+}
+
 // Crea la empresa o, si viene "id", actualiza sus datos
 export async function guardarEmpresa(_: Resultado | null, datos: FormData): Promise<Resultado> {
   const c = await soloAdministrador();
@@ -41,6 +92,8 @@ export async function guardarEmpresa(_: Resultado | null, datos: FormData): Prom
     nil: texto(datos, "nil"),
     actividad_economica: texto(datos, "actividad"),
     proyecto: texto(datos, "proyecto"),
+    gestiona_proyectos: datos.has("gestiona_proyectos"),
+    gestiona_sucursales: datos.has("gestiona_sucursales"),
     estado: texto(datos, "estado"),
     municipio: texto(datos, "municipio"),
     direccion: texto(datos, "direccion"),

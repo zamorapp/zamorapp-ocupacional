@@ -93,10 +93,10 @@ export default async function Atencion({ searchParams }: { searchParams: Promise
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <header className="flex flex-wrap items-center justify-between gap-5 rounded-2xl border bg-linear-to-br from-primary/10 via-card to-card p-4 sm:p-6">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Atención médica</h1>
-          <p className="flex flex-wrap items-center gap-x-3 text-muted-foreground">{ver ? ver.titulo : <>{deHoy} consultas hoy · {abiertas} en curso</>} <RefrescarAlVolver generada={ahora()} /></p>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Atención médica</h1>
+          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">{ver ? ver.titulo : <><span><strong className="text-foreground">{deHoy}</strong> {deHoy === 1 ? "consulta" : "consultas"} hoy</span><span aria-hidden="true">·</span><span><strong className="text-foreground">{abiertas}</strong> en curso</span></>} <RefrescarAlVolver generada={ahora()} /></p>
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           <MasAcciones className="sm:inline-flex">
@@ -112,7 +112,7 @@ export default async function Atencion({ searchParams }: { searchParams: Promise
           <NuevaCita principal={sesion.rol === "recepcion"} habilitado={!sesion.demo} fecha={dia} motivos={listas.motivo_consulta.map((m) => ({ id: m.id, nombre: m.nombre, grupo: m.grupo }))} empresas={opcionesEmpresa} empresaActiva={empresas.some((e) => e.id === activa) ? activa : null} />
           {sesion.rol !== "enfermeria" && <div className="max-sm:order-first max-sm:basis-full max-sm:[&_button]:w-full"><NuevaConsulta secundaria={sesion.rol === "recepcion"} habilitado={!sesion.demo} empresas={opcionesEmpresa} empresaActiva={empresas.some((e) => e.id === activa) ? activa : null} /></div>}
         </div>
-      </div>
+      </header>
 
       {sesion.demo && (
         <div className="flex items-center gap-3 rounded-lg border border-aviso/40 bg-aviso/10 px-4 py-3 text-sm">
@@ -120,21 +120,13 @@ export default async function Atencion({ searchParams }: { searchParams: Promise
         </div>
       )}
 
-      {/* La bandeja del enlace se lee de la nube (en el escritorio no está en la copia: medido 12-nov, 3,5 s en la PC).
-          Llega aparte: la página, el botón «Enlace al paciente» y su ventana no la esperan. */}
-      <Suspense fallback={<BandejaCargando />}>
-        <BandejaEnlace empresas={opcionesEmpresa} motivos={listas.motivo_consulta.map((m) => ({ id: m.id, nombre: m.nombre }))} hoy={hoy} />
-      </Suspense>
-
       <AvisoPospuesta />
 
-      <Solicitudes solicitudes={solicitudes} contactos={contactos} servicio={org.nombre} url={URL_PUBLICA} />
-
       {/* Cola de atención del día */}
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-lg font-semibold">Cola de atención</h2>
-          <div className="ml-2 flex items-center gap-1 rounded-lg border bg-card p-0.5">
+      <section aria-labelledby="titulo-cola" className="space-y-4 rounded-2xl border bg-muted/30 p-3 sm:p-5">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <h2 id="titulo-cola" className="text-xl font-semibold tracking-tight">Cola de atención</h2>
+          <div className="flex items-center gap-1 rounded-lg border bg-card p-0.5">
             <Button variant="ghost" size="icon" className="size-8" asChild><Link href={`/atencion?dia=${sumarDias(dia, -1)}`} aria-label="Día anterior"><ChevronLeft /></Link></Button>
             <span className="px-2 text-sm first-letter:uppercase">{dia === hoy ? "Hoy" : etiquetaDia}</span>
             <Button variant="ghost" size="icon" className="size-8" asChild><Link href={`/atencion?dia=${sumarDias(dia, 1)}`} aria-label="Día siguiente"><ChevronRight /></Link></Button>
@@ -147,11 +139,18 @@ export default async function Atencion({ searchParams }: { searchParams: Promise
                 <EnVivo tabla="citas" orgId={sesion.orgId} />
               </span>
             )}
-            {citas.length} citas
+            {citas.length} {citas.length === 1 ? "cita" : "citas"}
           </span>
         </div>
         <ColaAtencion citas={citas} esHoy={dia === hoy} conAlerta={conAlerta} pendientes={Object.fromEntries(consultas.filter((c) => c.pendientes).map((c) => [c.id, c.pendientes]))} mensaje={{ servicio: org.nombre, plantilla: org.ajustes.mensaje_cita ?? PLANTILLA_CITA }} />
       </section>
+
+      {/* Los enlaces de pacientes se cargan aparte para que la cola no espere la nube en Escritorio. */}
+      <Suspense fallback={<BandejaCargando />}>
+        <BandejaEnlace empresas={opcionesEmpresa} motivos={listas.motivo_consulta.map((m) => ({ id: m.id, nombre: m.nombre }))} hoy={hoy} />
+      </Suspense>
+
+      <Solicitudes solicitudes={solicitudes} contactos={contactos} servicio={org.nombre} url={URL_PUBLICA} />
 
       {/* Consultas recientes */}
       <section id="consultas" className="scroll-mt-20 space-y-3">

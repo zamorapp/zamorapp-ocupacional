@@ -5,6 +5,8 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, BriefcaseBusiness, BellRing, CalendarClock, HeartPulse, Pencil, Printer, ShieldAlert } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { PanelAdministracion } from "@/components/app/panel-administracion";
+import { FormAmbito } from "./form-ambito";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -100,6 +102,24 @@ export default async function FichaPaciente({ params }: Props) {
   const verSalud = sesion.demo || ["administrador", "gerente_medico", "medico", "enfermeria", "recepcion"].includes(sesion.rol ?? "");
   // Notificación de riesgos del puesto (LOPCYMAT art. 56.3)
   const conBase = !sesion.demo && Boolean(sesion.orgId);
+  const ambitos = conBase && sesion.rol === "administrador" && t.empresaId
+    ? await crearClienteServidor().then(async db => {
+        const empresaId = t.empresaId!;
+        const [config, proyectos, sedes, asignaciones] = await Promise.all([
+          db.from("empresas").select("gestiona_proyectos, gestiona_sucursales, es_particular, activa").eq("id",empresaId).maybeSingle(),
+          db.from("proyectos_empresa").select("id, nombre, contrato").eq("empresa_id",empresaId).order("contrato"),
+          db.from("sedes").select("id, nombre").eq("empresa_id",empresaId).eq("activa",true).order("nombre"),
+          db.from("asignaciones_empresa").select("id, desde, hasta, proyectos_empresa(nombre), sedes(nombre)")
+            .eq("trabajador_id",t.id).eq("empresa_id",empresaId).order("desde",{ascending:false}).limit(20),
+        ]);
+        const c = config.data;
+        if (!c?.activa || c.es_particular || (!c.gestiona_proyectos && !c.gestiona_sucursales)) return null;
+        return { empresaId, proyectos: c.gestiona_proyectos ? (proyectos.data ?? []).map(p=>({id:p.id,nombre:`${p.contrato} · ${p.nombre}`})) : [],
+          sedes: c.gestiona_sucursales ? sedes.data ?? [] : [],
+          historial: asignaciones.data as unknown as { id: string; desde: string; hasta: string | null; proyectos_empresa: { nombre: string } | null; sedes: { nombre: string } | null }[] | null,
+          error: Boolean(proyectos.error || sedes.error || asignaciones.error),
+        };
+      }) : null;
   const [{ data: tp }, { data: notifs }, { data: vacs }] = conBase
     ? await crearClienteServidor().then((s) => Promise.all([
         s.from("trabajadores").select("puesto_id, puestos(nombre, evaluado_en), empresas(dias_post_vacacional)").eq("id", t.id).single(),
@@ -162,7 +182,10 @@ export default async function FichaPaciente({ params }: Props) {
               <span className="font-mono">{t.cedula}</span> · Historia {t.historia}{edad(t.fechaNacimiento) !== null && ` · ${edad(t.fechaNacimiento)} años`}{t.sexo && ` · ${t.sexo === "F" ? "Femenino" : "Masculino"}`}
             </p>
             <p className="mt-1 truncate text-sm">
-              {[t.cargo, t.empresa].filter(Boolean).join(" · ")}
+              {t.cargo}{t.cargo && t.empresa && " · "}
+              {t.empresaId && !sesion.demo && !esRolEmpresa(sesion.rol)
+                ? <Link href={`/empresas/${t.empresaId}`} className="underline-offset-2 hover:underline">{t.empresa}</Link>
+                : t.empresa}
               {t.empresaInactiva && <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">Empresa inactiva</span>}
             </p>
           </div>
@@ -175,23 +198,6 @@ export default async function FichaPaciente({ params }: Props) {
             )}
             <span className="text-xs text-muted-foreground">desde {fecha(t.aptitudFecha)}</span>
           </div>
-          {fuera && (
-            <ReingresarTrabajador
-              trabajadorId={t.id}
-              nombre={`${t.nombres} ${t.apellidos}`}
-              estado={t.estado as "inactivo" | "egresado"}
-              salida={t.fechaSalida ?? null}
-              motivo={t.motivoInactivo ?? null}
-              empresaActual={{ id: t.empresaId ?? "", nombre: t.empresa, activa: !t.empresaInactiva }}
-              empresas={empresasActivas}
-              hoy={hoyCaracas()}
-            />
-          )}
-          {pasarA && (
-            <div className="w-full">
-              <PasarAEmpresa trabajadorId={t.id} empresaActual={t.empresa} empresas={pasarA} />
-            </div>
-          )}
           <div className="flex w-full flex-wrap gap-2 xl:w-auto">
             {conBase && puedeEditarFichaPersonal(sesion.rol) && (
               <Button variant="outline" asChild className="flex-1 xl:flex-none">
@@ -239,13 +245,39 @@ export default async function FichaPaciente({ params }: Props) {
                     <Link href={`/imprimir/historia-laboral/${t.id}`} target="_blank"><BriefcaseBusiness /> Historia laboral</Link>
                   </Button>
                 )}
-                {puedeInactivar && <InactivarTrabajador trabajadorId={t.id} nombre={`${t.nombres} ${t.apellidos}`} hoy={hoyCaracas()} />}
-                {!sesion.demo && sesion.clinico && sesion.rol === "administrador" && <EliminarTrabajador trabajadorId={t.id} nombre={`${t.nombres} ${t.apellidos}`} />}
               </>
             )}
           </div>
         </CardContent>
       </Card>
+
+      {(ambitos || fuera || pasarA || (!esRolEmpresa(sesion.rol) && (puedeInactivar || (!sesion.demo && sesion.clinico && sesion.rol === "administrador")))) && (
+        <PanelAdministracion>
+          {ambitos && (ambitos.error ? <p role="alert" className="text-sm text-destructive">No se pudieron cargar los proyectos y las sucursales.</p> : <>
+            <FormAmbito empresaId={ambitos.empresaId} trabajadorId={t.id} proyectos={ambitos.proyectos} sedes={ambitos.sedes} hoy={hoyCaracas()} />
+            {Boolean(ambitos.historial?.length) && <ul className="space-y-1 text-sm">
+              {ambitos.historial?.map(a => <li key={a.id}>
+                {fecha(a.desde)}{a.hasta ? ` hasta antes del ${fecha(a.hasta)}` : " en adelante"} · {a.proyectos_empresa?.nombre ?? "Nómina general"} · {a.sedes?.nombre ?? "Sin sucursal"}
+              </li>)}
+            </ul>}
+          </>)}
+          {fuera && <ReingresarTrabajador
+            trabajadorId={t.id}
+            nombre={`${t.nombres} ${t.apellidos}`}
+            estado={t.estado as "inactivo" | "egresado"}
+            salida={t.fechaSalida ?? null}
+            motivo={t.motivoInactivo ?? null}
+            empresaActual={{ id: t.empresaId ?? "", nombre: t.empresa, activa: !t.empresaInactiva }}
+            empresas={empresasActivas}
+            hoy={hoyCaracas()}
+          />}
+          {pasarA && <PasarAEmpresa trabajadorId={t.id} empresaActual={t.empresa} empresas={pasarA} />}
+          <div className="flex flex-wrap gap-2">
+            {!esRolEmpresa(sesion.rol) && puedeInactivar && <InactivarTrabajador trabajadorId={t.id} nombre={`${t.nombres} ${t.apellidos}`} hoy={hoyCaracas()} />}
+            {!sesion.demo && sesion.clinico && sesion.rol === "administrador" && <EliminarTrabajador trabajadorId={t.id} nombre={`${t.nombres} ${t.apellidos}`} />}
+          </div>
+        </PanelAdministracion>
+      )}
 
       {examenVencido && (
         <div className="flex items-center gap-3 rounded-lg border border-alerta/30 bg-alerta/10 px-4 py-3 text-sm">

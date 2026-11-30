@@ -103,18 +103,18 @@ export function ColaAtencion({ citas, esHoy, mensaje, pendientes = {}, conAlerta
 
   const Columna = ({ titulo, icono: Icono, n, tono, children, destino }: { titulo: string; icono: typeof Clock; n: number; tono: string; children: React.ReactNode; destino?: "en_espera" | "en_consulta" }) => (
     <Card
-      className="gap-0 py-0 transition-shadow data-[sobre=si]:ring-2 data-[sobre=si]:ring-primary"
+      className="gap-0 overflow-hidden py-0 shadow-none transition-shadow data-[sobre=si]:ring-2 data-[sobre=si]:ring-primary"
       onDragOver={destino ? (e) => { e.preventDefault(); marcar(e, true); } : undefined}
       onDragLeave={destino ? (e) => marcar(e, false) : undefined}
       onDrop={destino ? soltar(destino) : undefined}
     >
-      <CardHeader className="flex flex-row items-center gap-2 border-b px-4 py-3">
-        <Icono className={cn("size-4", tono)} />
-        <CardTitle className="text-sm">{titulo}</CardTitle>
-        <span className="ml-auto rounded-full bg-muted px-2 text-xs font-medium tabular-nums">{n}</span>
+      <CardHeader className={cn("flex flex-row items-center gap-3 border-b px-3 py-3 sm:px-4", destino === "en_espera" ? "bg-aviso/12" : destino === "en_consulta" ? "bg-primary/8" : "bg-muted/45")}>
+        <span className={cn("grid size-8 shrink-0 place-items-center rounded-lg border bg-card", tono)}><Icono className="size-4" /></span>
+        <CardTitle className="font-medium leading-tight">{titulo}</CardTitle>
+        <span className={cn("ml-auto shrink-0 text-xl font-semibold tracking-tight tabular-nums", tono)}>{n}</span>
       </CardHeader>
       <CardContent className="px-0">
-        {n === 0 ? <p className="px-4 py-6 text-center text-sm text-muted-foreground">{destino ? "Nadie · suelta aquí" : "Nadie"}</p> : <ul className="divide-y">{children}</ul>}
+        {n === 0 ? <p className="px-4 py-4 text-sm text-muted-foreground">Sin pacientes en esta etapa</p> : <ul className="divide-y">{children}</ul>}
       </CardContent>
     </Card>
   );
