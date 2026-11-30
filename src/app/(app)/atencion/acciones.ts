@@ -114,12 +114,13 @@ export async function agregarAlCatalogo(lista: "diagnostico" | "medicina", nombr
 // a otra empresa) pero sale al final y marcado; para atenderlo hay que pasarlo antes a una empresa activa.
 export type PacienteEncontrado = { id: string; nombre: string; cedula: string; empresa: string; inactiva?: boolean; inactivo?: boolean };
 
-export async function buscarPacientes(texto: string): Promise<PacienteEncontrado[]> {
+export async function buscarPacientes(texto: string, empresaId?: string): Promise<PacienteEncontrado[]> {
   const q = texto.trim().replace(/[%,()]/g, "");
   if (q.length < 2 || (await obtenerSesion()).demo) return [];
   const supabase = await crearClienteServidor();
   const soloNumeros = q.replace(/\D/g, "");
   let consulta = supabase.from("trabajadores").select("id, nombres, apellidos, cedula, estado, empresas(razon_social, activa)").limit(12);
+  if (empresaId) consulta = consulta.eq("empresa_id", empresaId);
   consulta = soloNumeros.length >= 4
     ? consulta.ilike("cedula", `%${soloNumeros}%`)
     : consulta.or(`nombres.ilike.%${q}%,apellidos.ilike.%${q}%`);

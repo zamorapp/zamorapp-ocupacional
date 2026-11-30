@@ -12,6 +12,10 @@ import { claveRiesgo, GRUPOS, nivelRiesgo, riesgoMaximo } from "@/lib/puestos-ti
 import { obtenerSesion } from "@/lib/sesion";
 import { cn } from "@/lib/utils";
 import { FormEmpresa } from "../nueva-empresa";
+import { PanelAdministracion } from "@/components/app/panel-administracion";
+import { FormSucursal } from "./form-sucursal";
+import { NuevaCita } from "../../atencion/nueva-cita";
+import { hoyCaracas } from "@/lib/fecha";
 import { InvitarRrhh } from "../invitar-rrhh";
 import { Dependencias } from "./dependencias";
 import { HorasTrabajadas } from "./horas-trabajadas";
@@ -39,11 +43,16 @@ export const dynamic = "force-dynamic";
 export default async function EmpresaDetalle({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ depurar?: string }> }) {
   const { id } = await params;
   const sesion = await obtenerSesion();
-  const [empresas, estructura, listas, horas] = await Promise.all([listarEmpresas(true), estructuraEmpresa(id), opciones(sesion.orgId, ["agente_riesgo", "turno"]), horasEmpresa(id)]);
+  const [empresas, estructura, listas, horas] = await Promise.all([listarEmpresas(true), estructuraEmpresa(id), opciones(sesion.orgId, ["agente_riesgo", "turno", "motivo_consulta"]), horasEmpresa(id)]);
   const empresa = empresas.find((e) => e.id === id);
   if (!empresa) notFound();
   // El logo se lee aparte para no cargar imágenes en las listas de empresas
-  const logo = sesion.demo ? null : ((await (await crearClienteServidor()).from("empresas").select("logo").eq("id", id).maybeSingle()).data?.logo as string | null) ?? null;
+  const db = sesion.demo ? null : await crearClienteServidor();
+  const [datosLogo, sucursales] = db ? await Promise.all([
+    db.from("empresas").select("logo").eq("id", id).maybeSingle(),
+    db.from("sedes").select("id, nombre, direccion, activa").eq("empresa_id", id).eq("org_id", sesion.orgId!).order("nombre"),
+  ]) : [null, null];
+  const logo = datosLogo?.data?.logo as string | null ?? null;
   const { dependencias, puestos } = estructura;
   const editaPuestos = !sesion.demo && ["administrador", "coordinador_sst", "gerente_medico"].includes(sesion.rol ?? "");
   const esAdmin = !sesion.demo && sesion.rol === "administrador";
@@ -58,6 +67,9 @@ export default async function EmpresaDetalle({ params, searchParams }: { params:
   const editaProgramas = !sesion.demo && ROLES_PROGRAMAS.includes(sesion.rol ?? "");
   const depura = !sesion.demo && Boolean(sesion.orgId) && (sesion.clinico || sesion.rol === "administrador");
   const revision = depura ? await revisionDepuracion(id) : null;
+  const abrirDepuracion = (await searchParams).depurar === "1";
+  const puedeAgendar = !sesion.demo && empresa.activa && !empresa.esParticular &&
+    ["administrador", "gerente_medico", "medico", "enfermeria", "recepcion", "coordinador_sst"].includes(sesion.rol ?? "");
   const sinValorar = puestos.filter((p) => Object.values(p.riesgos).some((l) => (l ?? []).length) && !riesgoMaximo(p)).length;
 
   return (
@@ -66,7 +78,7 @@ export default async function EmpresaDetalle({ params, searchParams }: { params:
         <ArrowLeft className="size-4" /> Empresas
       </Link>
 
-      <div className="flex flex-wrap items-start gap-4">
+      <header className="flex flex-wrap items-start gap-4 rounded-2xl border bg-linear-to-br from-primary/10 via-card to-card p-4 sm:p-6">
         <span className="grid size-12 place-items-center rounded-xl bg-primary/10 text-primary"><Building2 className="size-6" /></span>
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-semibold tracking-tight">{empresa.razonSocial}</h1>
@@ -77,19 +89,40 @@ export default async function EmpresaDetalle({ params, searchParams }: { params:
         </div>
         {/* En el teléfono los botones van debajo del título, a todo el ancho (no le quitan espacio al nombre) */}
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:justify-end">
+          {puedeAgendar && <NuevaCita principal habilitado fecha={hoyCaracas()} empresaActiva={id} empresaFija={id}
+            empresas={[{ id, nombre: empresa.razonSocial }]}
+            motivos={listas.motivo_consulta.map(m => ({ id: m.id, nombre: m.nombre, grupo: m.grupo }))} />}
+          <Button variant="outline" asChild><Link href={`/pacientes?nomina=${id}`}><Users /> Ver trabajadores</Link></Button>
+          <Button variant="outline" asChild><a href="#programas">Programas de vigilancia</a></Button>
           {!sesion.demo && !empresa.esParticular && ROLES_VIGILANCIA_PROYECTOS.includes(sesion.rol ?? "") && (
             <Button variant="outline" asChild><Link href={`/empresas/${id}/vigilancia-proyectos`} prefetch={false}>Vigilancia por proyecto</Link></Button>
           )}
+        </div>
+      </header>
+
+      {db && !empresa.esParticular && (
+        <Card>
+          <CardHeader><CardTitle>Sucursales</CardTitle></CardHeader>
+          <CardContent>
+            {sucursales?.error ? <p role="alert" className="text-sm text-destructive">No se pudieron cargar las sucursales.</p> :
+              sucursales?.data?.length ? <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {sucursales.data.map(sede => <li key={sede.id} className="rounded-lg border p-3">
+                  <p className="font-medium">{sede.nombre}{!sede.activa && <span className="ml-2 text-xs text-muted-foreground">Inactiva</span>}</p>
+                  {sede.direccion && <p className="text-sm text-muted-foreground">{sede.direccion}</p>}
+                </li>)}
+              </ul> : <p className="text-sm text-muted-foreground">Aún no hay sucursales registradas.</p>}
+          </CardContent>
+        </Card>
+      )}
+
+      {(esAdmin || depura || veEnvioAuto) && <PanelAdministracion abrir={depura && abrirDepuracion}>
+        <div className="flex flex-wrap gap-2">
           {esAdmin && <InvitarRrhh empresaId={id} empresa={empresa.razonSocial} contactos={contactosWa} />}
-          {depura && <BotonDepurarNomina empresaId={id} empresa={empresa.razonSocial} enNomina={empresa.trabajadores} revision={revision} contactos={contactosWa} abrir={(await searchParams).depurar === "1"} />}
+          {depura && <BotonDepurarNomina empresaId={id} empresa={empresa.razonSocial} enNomina={empresa.trabajadores} revision={revision} contactos={contactosWa} abrir={abrirDepuracion} />}
           {esAdmin && <FormEmpresa habilitado empresa={empresa} dependencias={dependencias.map((d) => d.nombre)} />}
         </div>
-      </div>
-
-      {revision && <DepurarNomina key={`${revision.id}-${revision.actualizado_en}-${revision.estado}-${revision.abierto_en}`} empresaId={id} revision={revision} />}
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[22rem_minmax(0,1fr)]">
-        <div className="space-y-6">
+        {esAdmin && empresa.activa && !empresa.esParticular && <FormSucursal empresaId={id} />}
+        {esAdmin && (
           <Card className="h-fit">
             <CardHeader><CardTitle className="text-base">Logo para los informes</CardTitle></CardHeader>
             <CardContent>
@@ -101,6 +134,7 @@ export default async function EmpresaDetalle({ params, searchParams }: { params:
               />
             </CardContent>
           </Card>
+        )}
           {veEnvioAuto && (
             <Card className="h-fit">
               <CardHeader><CardTitle className="text-base">Constancias automáticas a RR. HH.</CardTitle></CardHeader>
@@ -110,6 +144,11 @@ export default async function EmpresaDetalle({ params, searchParams }: { params:
               </CardContent>
             </Card>
           )}
+        {revision && <DepurarNomina key={`${revision.id}-${revision.actualizado_en}-${revision.estado}-${revision.abierto_en}`} empresaId={id} revision={revision} />}
+      </PanelAdministracion>}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[22rem_minmax(0,1fr)]">
+        <div className="space-y-6">
           <Card className="h-fit">
             <CardHeader><CardTitle className="text-base">Dependencias o departamentos</CardTitle></CardHeader>
             <CardContent><Dependencias empresaId={id} dependencias={dependencias} editable={esAdmin} /></CardContent>

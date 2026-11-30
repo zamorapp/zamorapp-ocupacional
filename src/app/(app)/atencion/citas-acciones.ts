@@ -15,6 +15,15 @@ export type Resultado = { ok: boolean; mensaje: string };
 const texto = (d: FormData, k: string) => String(d.get(k) ?? "").trim() || null;
 
 export async function crearCita(_: Resultado | null, datos: FormData): Promise<Resultado> {
+  return guardarCita(datos);
+}
+
+export async function crearCitaEnEmpresa(empresaId: string, _: Resultado | null, datos: FormData): Promise<Resultado> {
+  if (!empresaId) return { ok: false, mensaje: "No se indicó la empresa de la cita." };
+  return guardarCita(datos, empresaId);
+}
+
+async function guardarCita(datos: FormData, empresaId?: string): Promise<Resultado> {
   const sesion = await obtenerSesion();
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "Conecta Supabase para registrar citas." };
   const trabajadorId = texto(datos, "trabajador_id");
@@ -25,6 +34,7 @@ export async function crearCita(_: Resultado | null, datos: FormData): Promise<R
   const supabase = await crearClienteServidor();
   const { data: t } = await supabase.from("trabajadores").select("empresa_id").eq("id", trabajadorId).single();
   if (!t) return { ok: false, mensaje: "Paciente no encontrado." };
+  if (empresaId && t.empresa_id !== empresaId) return { ok: false, mensaje: "El paciente ya no pertenece a esta empresa. Vuelve a buscarlo." };
   // "Llegó ahora": entra directo a la cola de espera
   const llegoYa = datos.get("en_espera") === "on";
   // Provisional (espera el sí de la empresa): sale en «Citas por confirmar» hasta confirmarla o eliminarla

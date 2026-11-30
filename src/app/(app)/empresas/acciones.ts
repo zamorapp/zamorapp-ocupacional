@@ -24,6 +24,24 @@ async function soloAdministrador() {
   return { sesion } as const;
 }
 
+export async function crearSucursal(empresaId: string, _: Resultado | null, datos: FormData): Promise<Resultado> {
+  const acceso = await soloAdministrador();
+  if ("error" in acceso) return { ok: false, mensaje: acceso.error! };
+  const nombre = texto(datos, "nombre");
+  const direccion = texto(datos, "direccion");
+  if (!nombre || nombre.length > 120 || (direccion && direccion.length > 250)) {
+    return { ok: false, mensaje: "Indica un nombre de hasta 120 caracteres y una dirección de hasta 250." };
+  }
+  const orgId = acceso.sesion.orgId!;
+  const db = await crearClienteServidor();
+  const { data: empresa, error: errorEmpresa } = await db.from("empresas").select("id, activa").eq("id", empresaId).eq("org_id", orgId).maybeSingle();
+  if (errorEmpresa || !empresa?.activa) return { ok: false, mensaje: "No se encontró una empresa activa a la que tengas acceso." };
+  const { error } = await db.from("sedes").insert({ org_id: orgId, empresa_id: empresa.id, nombre, direccion });
+  if (error) return { ok: false, mensaje: "No se pudo registrar la sucursal. Revisa los permisos o la conexión." };
+  revalidatePath(`/empresas/${empresaId}`);
+  return { ok: true, mensaje: "Sucursal registrada." };
+}
+
 // Crea la empresa o, si viene "id", actualiza sus datos
 export async function guardarEmpresa(_: Resultado | null, datos: FormData): Promise<Resultado> {
   const c = await soloAdministrador();

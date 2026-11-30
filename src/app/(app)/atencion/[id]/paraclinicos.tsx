@@ -250,80 +250,10 @@ export function ParaclinicosDigitales({ paraclinicos, onChange, modo, catalogo, 
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div className="grid min-w-0 grid-cols-1 gap-3">
-          {archivos && archivosEditables && (
-            <>
-              <div
-                onDragOver={(e) => alPasar(e, "zona")}
-                onDragLeave={() => setSobre(null)}
-                onDrop={(e) => alSoltar(e)}
-                className={cn("grid justify-items-center gap-3 rounded-xl border-[1.5px] border-dashed bg-accent/50 p-4 text-center transition", sobre === "zona" ? "border-primary bg-accent" : "border-input")}
-              >
-                {ocupado ? <Loader2 className="size-7 animate-spin text-primary" /> : <Upload className="size-7 text-primary" />}
-                <div>
-                  <b className="font-semibold">Suelta aquí los resultados</b>
-                  <div className="text-xs text-muted-foreground">PDF o fotos, varios a la vez. Luego arrástralos al examen que corresponde.</div>
-                </div>
-                <div className="flex flex-wrap justify-center gap-2">
-                  <input ref={entrada} type="file" multiple accept={TIPOS_ADJUNTO} className="hidden" onChange={(e) => {
-                    const archivosElegidos = Array.from(e.currentTarget.files ?? []);
-                    e.currentTarget.value = "";
-                    void subir(archivosElegidos, examenDestino.current);
-                  }} />
-                  <input ref={camara} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => subir(e.target.files)} />
-                  <Button type="button" variant="outline" size="sm" disabled={ocupado} onClick={() => elegirArchivo()}><Upload /> Elegir archivos</Button>
-                  <Button type="button" variant="outline" size="sm" disabled={ocupado} onClick={() => camara.current?.click()}><Camera /> Tomar foto</Button>
-                </div>
-                <p className="text-xs text-muted-foreground">«Tomar foto» abre la cámara en el teléfono o la tablet. Del escáner: guarda el PDF y suéltalo aquí. Hasta 10 MB; las fotos se comprimen y pierden los datos de ubicación.</p>
-              </div>
-
-              <Card className="gap-2 px-3 py-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold">Archivos pendientes de asignar</h3>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {sinAsignar.length ? sinAsignar.map((a) => (
-                    <button
-                      key={a.id}
-                      type="button"
-                      draggable
-                      onDragStart={(e) => e.dataTransfer.setData(ARRASTRE, a.id)}
-                      onClick={() => { setElegido(elegido === a.id ? null : a.id); setVer(a.id); }}
-                      aria-pressed={elegido === a.id}
-                      className={cn("inline-flex max-w-full cursor-grab items-center gap-1.5 rounded-lg border bg-card px-2 py-1 text-xs", elegido === a.id && "border-primary ring-2 ring-primary/25")}
-                    >
-                      {esPdf(a) ? <FileText className="size-4 shrink-0 text-primary" /> : <FileImage className="size-4 shrink-0 text-primary" />}
-                      <span className="truncate">{a.nombre}</span>
-                    </button>
-                  )) : <span className="text-xs text-muted-foreground">{deConsulta.length ? "Todo está ligado a su examen." : "Aún no hay archivos en esta consulta."}</span>}
-                </div>
-                {elegido && (paraclinicos.length > 0
-                  ? <select aria-label="Asignar archivo al examen" className="min-h-10 rounded-md border bg-background px-2 text-sm" value=""
-                      onChange={(e) => { if (e.target.value) void ligar(elegido, e.target.value); }}>
-                      <option value="">Asignar archivo al examen…</option>
-                      {paraclinicos.map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-                    </select>
-                  : <p className="text-sm text-muted-foreground">Agrega un examen para asignarle el archivo.</p>)}
-              </Card>
-            </>
-          )}
-          {ofrecido && archivosEditables && (
-            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
-              <ScanText className="size-4 shrink-0 text-primary" />
-              <span className="min-w-0 flex-1">¿Leer los resultados de «{ofrecido.nombre}» y registrarlos?</span>
-              <Button size="sm" className="h-7" onClick={() => leer(ofrecido)}>Leer resultados</Button>
-              <Button size="sm" variant="ghost" className="h-7" onClick={() => setOfrecer(null)}>Ahora no</Button>
-            </div>
-          )}
-          {borrado && (
-            <FranjaDeshacerLocal texto={`Se borró «${borrado.adjunto.nombre}». Queda 30 días en la papelera de la ficha del paciente.`} ocupado={ocupado}
-              onDeshacer={deshacerBorrado} onCerrar={() => setBorrado(null)} />
-          )}
-          {error && <p role="alert" className="rounded-lg bg-alerta/10 px-3 py-2 text-sm text-alerta-texto">{error}</p>}
-
-          <Card className="gap-0 overflow-hidden py-0">
-            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-              <h2 className="font-semibold">Solicitados ({paraclinicos.length})</h2>
-              {modo === "editar" && <Button type="button" size="sm" variant="outline" onClick={agregarExamen}>Agregar examen</Button>}
+          <Card className="gap-0 overflow-hidden border-primary/25 py-0">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-primary/8 px-4 py-4">
+              <h2 className="text-base font-semibold">Solicitados ({paraclinicos.length})</h2>
+              {modo === "editar" && <Button type="button" size="sm" onClick={agregarExamen}>Agregar examen</Button>}
             </div>
             {paraclinicos.length === 0 && <p className="border-t px-4 py-6 text-center text-sm text-muted-foreground">No hay exámenes solicitados.</p>}
             {grupos.map(([grupo, items]) => (
@@ -456,6 +386,76 @@ export function ParaclinicosDigitales({ paraclinicos, onChange, modo, catalogo, 
               </div>
             ))}
           </Card>
+          {archivos && archivosEditables && (
+            <>
+              <div
+                onDragOver={(e) => alPasar(e, "zona")}
+                onDragLeave={() => setSobre(null)}
+                onDrop={(e) => alSoltar(e)}
+                className={cn("grid justify-items-center gap-3 rounded-xl border-[1.5px] border-dashed bg-accent/50 p-4 text-center transition", sobre === "zona" ? "border-primary bg-accent" : "border-input")}
+              >
+                {ocupado ? <Loader2 className="size-7 animate-spin text-primary" /> : <Upload className="size-7 text-primary" />}
+                <div>
+                  <b className="font-semibold">Suelta aquí los resultados</b>
+                  <div className="text-xs text-muted-foreground">PDF o fotos, varios a la vez. Luego arrástralos al examen que corresponde.</div>
+                </div>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <input ref={entrada} type="file" multiple accept={TIPOS_ADJUNTO} className="hidden" onChange={(e) => {
+                    const archivosElegidos = Array.from(e.currentTarget.files ?? []);
+                    e.currentTarget.value = "";
+                    void subir(archivosElegidos, examenDestino.current);
+                  }} />
+                  <input ref={camara} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => subir(e.target.files)} />
+                  <Button type="button" variant="outline" size="sm" disabled={ocupado} onClick={() => elegirArchivo()}><Upload /> Elegir archivos</Button>
+                  <Button type="button" variant="outline" size="sm" disabled={ocupado} onClick={() => camara.current?.click()}><Camera /> Tomar foto</Button>
+                </div>
+                <p className="text-xs text-muted-foreground">«Tomar foto» abre la cámara en el teléfono o la tablet. Del escáner: guarda el PDF y suéltalo aquí. Hasta 10 MB; las fotos se comprimen y pierden los datos de ubicación.</p>
+              </div>
+
+              <Card className="gap-2 px-3 py-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">Archivos pendientes de asignar</h3>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {sinAsignar.length ? sinAsignar.map((a) => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      draggable
+                      onDragStart={(e) => e.dataTransfer.setData(ARRASTRE, a.id)}
+                      onClick={() => { setElegido(elegido === a.id ? null : a.id); setVer(a.id); }}
+                      aria-pressed={elegido === a.id}
+                      className={cn("inline-flex max-w-full cursor-grab items-center gap-1.5 rounded-lg border bg-card px-2 py-1 text-xs", elegido === a.id && "border-primary ring-2 ring-primary/25")}
+                    >
+                      {esPdf(a) ? <FileText className="size-4 shrink-0 text-primary" /> : <FileImage className="size-4 shrink-0 text-primary" />}
+                      <span className="truncate">{a.nombre}</span>
+                    </button>
+                  )) : <span className="text-xs text-muted-foreground">{deConsulta.length ? "Todo está ligado a su examen." : "Aún no hay archivos en esta consulta."}</span>}
+                </div>
+                {elegido && (paraclinicos.length > 0
+                  ? <select aria-label="Asignar archivo al examen" className="min-h-10 rounded-md border bg-background px-2 text-sm" value=""
+                      onChange={(e) => { if (e.target.value) void ligar(elegido, e.target.value); }}>
+                      <option value="">Asignar archivo al examen…</option>
+                      {paraclinicos.map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+                    </select>
+                  : <p className="text-sm text-muted-foreground">Agrega un examen para asignarle el archivo.</p>)}
+              </Card>
+            </>
+          )}
+          {ofrecido && archivosEditables && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
+              <ScanText className="size-4 shrink-0 text-primary" />
+              <span className="min-w-0 flex-1">¿Leer los resultados de «{ofrecido.nombre}» y registrarlos?</span>
+              <Button size="sm" className="h-7" onClick={() => leer(ofrecido)}>Leer resultados</Button>
+              <Button size="sm" variant="ghost" className="h-7" onClick={() => setOfrecer(null)}>Ahora no</Button>
+            </div>
+          )}
+          {borrado && (
+            <FranjaDeshacerLocal texto={`Se borró «${borrado.adjunto.nombre}». Queda 30 días en la papelera de la ficha del paciente.`} ocupado={ocupado}
+              onDeshacer={deshacerBorrado} onCerrar={() => setBorrado(null)} />
+          )}
+          {error && <p role="alert" className="rounded-lg bg-alerta/10 px-3 py-2 text-sm text-alerta-texto">{error}</p>}
+
           {modo === "lectura" && paraclinicos.length > 0 && (
             <p className="text-xs text-muted-foreground">La consulta está firmada: para cambiar un resultado o sus archivos usa «Corregir». Un resultado nuevo sin consulta se sube en la ficha del paciente.</p>
           )}

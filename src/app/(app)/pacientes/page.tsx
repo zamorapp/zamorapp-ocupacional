@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { empresaActivaId } from "@/lib/empresa-activa";
 import { listarEmpresas } from "@/lib/empresas";
 import { cargosPorEmpresa } from "@/lib/puestos";
@@ -11,17 +12,23 @@ import { DepurarTrabajadores } from "./depurar-trabajadores";
 
 export const metadata: Metadata = { title: "Pacientes" };
 
-export default async function Pacientes({ searchParams }: { searchParams: Promise<{ q?: string; nuevo?: string; empresa?: string; nombres?: string; apellidos?: string; cargo?: string }> }) {
-  const [{ q, nuevo, empresa: empresaPedida, nombres, apellidos, cargo }, sesion, trabajadores, empresas, tipos, activa, cargos] = await Promise.all([
-    searchParams,
+export default async function Pacientes({ searchParams }: { searchParams: Promise<{ q?: string; nuevo?: string; empresa?: string; nomina?: string; nombres?: string; apellidos?: string; cargo?: string }> }) {
+  const { q, nuevo, empresa: empresaPedida, nomina, nombres, apellidos, cargo } = await searchParams;
+  const [sesion, trabajadores, empresas, tipos, activa, cargos] = await Promise.all([
     obtenerSesion(),
-    listarTrabajadores(),
-    listarEmpresas(),
+    listarTrabajadores(nomina),
+    listarEmpresas(Boolean(nomina)),
     listarTiposPaciente(),
     empresaActivaId(),
     cargosPorEmpresa(),
   ]);
+  const empresaNomina = empresas.find(e => e.id === nomina);
   return (
+    <>
+    {empresaNomina && <div className="mx-auto mb-4 flex max-w-7xl flex-wrap items-center gap-3 text-sm">
+      <Link href={`/empresas/${empresaNomina.id}`} className="text-primary hover:underline">Volver a {empresaNomina.razonSocial}</Link>
+      <Link href="/pacientes" className="text-muted-foreground hover:underline">Ver listado general</Link>
+    </div>}
     <ListaPacientes
       trabajadores={trabajadores}
       busquedaInicial={q ?? ""}
@@ -31,8 +38,8 @@ export default async function Pacientes({ searchParams }: { searchParams: Promis
       nuevo={empresaSoloLectura(sesion.rol) ? null : (
         <NuevoPaciente
           habilitado={!sesion.demo && empresas.length > 0}
-          empresas={empresas.map((e) => ({ id: e.id, nombre: e.razonSocial }))}
-          empresaInicial={empresas.find((e) => e.id === empresaPedida)?.id ?? empresas.find((e) => e.id === activa)?.id ?? empresas[0]?.id ?? ""}
+          empresas={empresas.filter(e => e.activa).map((e) => ({ id: e.id, nombre: e.razonSocial }))}
+          empresaInicial={empresas.find((e) => e.activa && e.id === (nomina ?? empresaPedida))?.id ?? empresas.find((e) => e.activa && e.id === activa)?.id ?? empresas.find(e => e.activa)?.id ?? ""}
           tipos={tipos}
           cargos={cargos}
           // ?nuevo=1: llega abierto con los datos que mandó RR. HH. (depuración de nómina)
@@ -40,5 +47,6 @@ export default async function Pacientes({ searchParams }: { searchParams: Promis
         />
       )}
     />
+    </>
   );
 }

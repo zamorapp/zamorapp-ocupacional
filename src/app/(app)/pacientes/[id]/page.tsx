@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, BriefcaseBusiness, BellRing, CalendarClock, HeartPulse, Pencil, Printer, ShieldAlert } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { PanelAdministracion } from "@/components/app/panel-administracion";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -162,7 +163,10 @@ export default async function FichaPaciente({ params }: Props) {
               <span className="font-mono">{t.cedula}</span> · Historia {t.historia}{edad(t.fechaNacimiento) !== null && ` · ${edad(t.fechaNacimiento)} años`}{t.sexo && ` · ${t.sexo === "F" ? "Femenino" : "Masculino"}`}
             </p>
             <p className="mt-1 truncate text-sm">
-              {[t.cargo, t.empresa].filter(Boolean).join(" · ")}
+              {t.cargo}{t.cargo && t.empresa && " · "}
+              {t.empresaId && !sesion.demo && !esRolEmpresa(sesion.rol)
+                ? <Link href={`/empresas/${t.empresaId}`} className="underline-offset-2 hover:underline">{t.empresa}</Link>
+                : t.empresa}
               {t.empresaInactiva && <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">Empresa inactiva</span>}
             </p>
           </div>
@@ -175,23 +179,6 @@ export default async function FichaPaciente({ params }: Props) {
             )}
             <span className="text-xs text-muted-foreground">desde {fecha(t.aptitudFecha)}</span>
           </div>
-          {fuera && (
-            <ReingresarTrabajador
-              trabajadorId={t.id}
-              nombre={`${t.nombres} ${t.apellidos}`}
-              estado={t.estado as "inactivo" | "egresado"}
-              salida={t.fechaSalida ?? null}
-              motivo={t.motivoInactivo ?? null}
-              empresaActual={{ id: t.empresaId ?? "", nombre: t.empresa, activa: !t.empresaInactiva }}
-              empresas={empresasActivas}
-              hoy={hoyCaracas()}
-            />
-          )}
-          {pasarA && (
-            <div className="w-full">
-              <PasarAEmpresa trabajadorId={t.id} empresaActual={t.empresa} empresas={pasarA} />
-            </div>
-          )}
           <div className="flex w-full flex-wrap gap-2 xl:w-auto">
             {conBase && puedeEditarFichaPersonal(sesion.rol) && (
               <Button variant="outline" asChild className="flex-1 xl:flex-none">
@@ -239,13 +226,31 @@ export default async function FichaPaciente({ params }: Props) {
                     <Link href={`/imprimir/historia-laboral/${t.id}`} target="_blank"><BriefcaseBusiness /> Historia laboral</Link>
                   </Button>
                 )}
-                {puedeInactivar && <InactivarTrabajador trabajadorId={t.id} nombre={`${t.nombres} ${t.apellidos}`} hoy={hoyCaracas()} />}
-                {!sesion.demo && sesion.clinico && sesion.rol === "administrador" && <EliminarTrabajador trabajadorId={t.id} nombre={`${t.nombres} ${t.apellidos}`} />}
               </>
             )}
           </div>
         </CardContent>
       </Card>
+
+      {(fuera || pasarA || (!esRolEmpresa(sesion.rol) && (puedeInactivar || (!sesion.demo && sesion.clinico && sesion.rol === "administrador")))) && (
+        <PanelAdministracion>
+          {fuera && <ReingresarTrabajador
+            trabajadorId={t.id}
+            nombre={`${t.nombres} ${t.apellidos}`}
+            estado={t.estado as "inactivo" | "egresado"}
+            salida={t.fechaSalida ?? null}
+            motivo={t.motivoInactivo ?? null}
+            empresaActual={{ id: t.empresaId ?? "", nombre: t.empresa, activa: !t.empresaInactiva }}
+            empresas={empresasActivas}
+            hoy={hoyCaracas()}
+          />}
+          {pasarA && <PasarAEmpresa trabajadorId={t.id} empresaActual={t.empresa} empresas={pasarA} />}
+          <div className="flex flex-wrap gap-2">
+            {!esRolEmpresa(sesion.rol) && puedeInactivar && <InactivarTrabajador trabajadorId={t.id} nombre={`${t.nombres} ${t.apellidos}`} hoy={hoyCaracas()} />}
+            {!sesion.demo && sesion.clinico && sesion.rol === "administrador" && <EliminarTrabajador trabajadorId={t.id} nombre={`${t.nombres} ${t.apellidos}`} />}
+          </div>
+        </PanelAdministracion>
+      )}
 
       {examenVencido && (
         <div className="flex items-center gap-3 rounded-lg border border-alerta/30 bg-alerta/10 px-4 py-3 text-sm">
