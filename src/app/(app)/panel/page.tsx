@@ -26,6 +26,7 @@ import { OfertaAvisosCelular } from "@/components/app/avisos-celular";
 import { ultimosAtendidos } from "@/lib/ultimos-atendidos";
 import { contarBorradores, revisaBorradores } from "@/lib/agentes/borradores";
 import { contarCambiosCitas, revisaCambiosCitas } from "@/lib/agentes/cambios-citas";
+import { crearClienteServidor } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Inicio" };
 export const dynamic = "force-dynamic";
@@ -192,11 +193,13 @@ async function Tareas({ sesion }: { sesion: Sesion }) {
 }
 
 async function BorradoresAgente({ sesion }: { sesion: Awaited<ReturnType<typeof obtenerSesion>> }) {
-  const [documentos, citas] = await Promise.all([
+  const [documentos, citas, gestiones] = await Promise.all([
     revisaBorradores(sesion) ? contarBorradores() : 0,
     revisaCambiosCitas(sesion) ? contarCambiosCitas(sesion) : 0,
+    revisaCambiosCitas(sesion) ? crearClienteServidor().then(db => db.from("agentes_gestiones")
+      .select("id",{head:true,count:"exact"}).eq("org_id",sesion.orgId!).eq("estado","pendiente")) : null,
   ]);
-  const n = documentos + citas;
+  const n = documentos + citas + (gestiones?.count ?? 0);
   if (!n) return null;
   return (
     <Link href="/borradores" data-tarjeta="borradores-agente"
@@ -205,7 +208,7 @@ async function BorradoresAgente({ sesion }: { sesion: Awaited<ReturnType<typeof 
       <span className="text-3xl font-semibold tabular-nums">{n}</span>
       <span className="min-w-0 flex-1">
         <span className="block font-medium">Borradores del agente</span>
-        <span className="block text-xs text-muted-foreground">Documentos y cambios de agenda por revisar</span>
+        <span className="block text-xs text-muted-foreground">Documentos, agenda y gestiones por revisar</span>
       </span>
       <ArrowRight className="size-4 text-muted-foreground transition group-hover:translate-x-0.5" />
     </Link>
