@@ -69,4 +69,16 @@ select 'la referencia de la revisión firmada entrega el PDF (debe 1): ' || coun
 from public.abrir_enlace_trabajador(repeat('prueba287',5),'referencia','7410') where contenido_base64 is not null;
 select 'un documento no marcado no se entrega (debe 0): ' || count(*)
 from public.abrir_enlace_trabajador(repeat('prueba287',5),'constancia','7410') where contenido_base64 is not null;
+select 'acuse con cédula errada se rechaza (debe 0): '||count(*)
+from public.entregar_documento_trabajador(repeat('prueba287',5),'referencia','0000','confirmar') where error is null;
+select 'acuse expreso sin devolver PDF (debe 1): '||count(*)
+from public.entregar_documento_trabajador(repeat('prueba287',5),'referencia','7410','confirmar') where error is null and contenido_base64 is null;
+select 'PDF servido a petición (debe 1): '||count(*)
+from public.entregar_documento_trabajador(repeat('prueba287',5),'referencia','7410','descargar') where error is null and contenido_base64 is not null;
+reset role;
+select 'ambas marcas solo en el documento elegido (debe 1): '||count(*)
+from public.acuses_documentos_trabajador where recibido_en is not null and pdf_entregado_en is not null;
+set local role authenticated;
+set local request.jwt.claim.sub = '28700000-0000-0000-0000-000000000002';
+select 'RR. HH. no puede leer el acuse clínico (debe 0): '||count(*) from public.acuses_documentos_trabajador;
 rollback;

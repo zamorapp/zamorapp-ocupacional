@@ -9,6 +9,8 @@ export type Empresa = {
   id: string;
   razonSocial: string;
   proyecto: string | null;
+  gestionaProyectos?: boolean;
+  gestionaSucursales?: boolean;
   rif: string;
   nil: string | null;
   actividad: string | null;
@@ -118,7 +120,7 @@ async function consultarEmpresas(): Promise<Empresa[]> {
   const [{ data, error }, { data: conteos, error: errorConteo }] = await Promise.all([
     supabase
       .from("empresas")
-      .select("id, razon_social, proyecto, rif, nil, actividad_economica, estado, municipio, parroquia, sector, direccion, telefono, correo, servicio_sst_tipo, servicio_sst_fecha_registro, psst_fecha_registro, activa, ignorar_alerta_legal, mes_inicio_gestion, periodicidad_meses, dias_aviso_examen, dias_post_vacacional, avisos_apagados")
+      .select("id, razon_social, proyecto, gestiona_proyectos, gestiona_sucursales, rif, nil, actividad_economica, estado, municipio, parroquia, sector, direccion, telefono, correo, servicio_sst_tipo, servicio_sst_fecha_registro, psst_fecha_registro, activa, ignorar_alerta_legal, mes_inicio_gestion, periodicidad_meses, dias_aviso_examen, dias_post_vacacional, avisos_apagados")
       .order("razon_social"),
     supabase.rpc("trabajadores_por_empresa"),
   ]);
@@ -130,6 +132,8 @@ async function consultarEmpresas(): Promise<Empresa[]> {
     id: e.id,
     razonSocial: e.razon_social,
     proyecto: e.proyecto,
+    gestionaProyectos: e.gestiona_proyectos,
+    gestionaSucursales: e.gestiona_sucursales,
     rif: e.rif,
     nil: e.nil,
     actividad: e.actividad_economica,

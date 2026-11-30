@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { FormEmpresa } from "../nueva-empresa";
 import { PanelAdministracion } from "@/components/app/panel-administracion";
 import { FormSucursal } from "./form-sucursal";
+import { FormProyecto } from "./form-proyecto";
 import { NuevaCita } from "../../atencion/nueva-cita";
 import { hoyCaracas } from "@/lib/fecha";
 import { InvitarRrhh } from "../invitar-rrhh";
@@ -48,10 +49,11 @@ export default async function EmpresaDetalle({ params, searchParams }: { params:
   if (!empresa) notFound();
   // El logo se lee aparte para no cargar imágenes en las listas de empresas
   const db = sesion.demo ? null : await crearClienteServidor();
-  const [datosLogo, sucursales] = db ? await Promise.all([
+  const [datosLogo, sucursales, proyectos] = db ? await Promise.all([
     db.from("empresas").select("logo").eq("id", id).maybeSingle(),
     db.from("sedes").select("id, nombre, direccion, activa").eq("empresa_id", id).eq("org_id", sesion.orgId!).order("nombre"),
-  ]) : [null, null];
+    db.from("proyectos_empresa").select("id, contrato, nombre, desde, hasta").eq("empresa_id", id).eq("org_id", sesion.orgId!).order("contrato"),
+  ]) : [null, null, null];
   const logo = datosLogo?.data?.logo as string | null ?? null;
   const { dependencias, puestos } = estructura;
   const editaPuestos = !sesion.demo && ["administrador", "coordinador_sst", "gerente_medico"].includes(sesion.rol ?? "");
@@ -94,13 +96,16 @@ export default async function EmpresaDetalle({ params, searchParams }: { params:
             motivos={listas.motivo_consulta.map(m => ({ id: m.id, nombre: m.nombre, grupo: m.grupo }))} />}
           <Button variant="outline" asChild><Link href={`/pacientes?nomina=${id}`}><Users /> Ver trabajadores</Link></Button>
           <Button variant="outline" asChild><a href="#programas">Programas de vigilancia</a></Button>
+          {db && sesion.clinico && !empresa.esParticular && ROLES_VIGILANCIA_PROYECTOS.includes(sesion.rol ?? "") && (
+            <Button variant="outline" asChild><Link href={`/empresas/${id}/indicadores`}>Indicadores generales</Link></Button>
+          )}
           {!sesion.demo && !empresa.esParticular && ROLES_VIGILANCIA_PROYECTOS.includes(sesion.rol ?? "") && (
             <Button variant="outline" asChild><Link href={`/empresas/${id}/vigilancia-proyectos`} prefetch={false}>Vigilancia por proyecto</Link></Button>
           )}
         </div>
       </header>
 
-      {db && !empresa.esParticular && (
+      {db && !empresa.esParticular && (empresa.gestionaSucursales || Boolean(sucursales?.data?.length)) && (
         <Card>
           <CardHeader><CardTitle>Sucursales</CardTitle></CardHeader>
           <CardContent>
@@ -109,8 +114,32 @@ export default async function EmpresaDetalle({ params, searchParams }: { params:
                 {sucursales.data.map(sede => <li key={sede.id} className="rounded-lg border p-3">
                   <p className="font-medium">{sede.nombre}{!sede.activa && <span className="ml-2 text-xs text-muted-foreground">Inactiva</span>}</p>
                   {sede.direccion && <p className="text-sm text-muted-foreground">{sede.direccion}</p>}
+                  {ROLES_VIGILANCIA_PROYECTOS.includes(sesion.rol ?? "") &&
+                    <Link className="text-sm text-primary hover:underline" href={`/empresas/${id}/indicadores?ambito=sucursal&unidad=${sede.id}`}>Ver indicadores</Link>}
                 </li>)}
               </ul> : <p className="text-sm text-muted-foreground">Aún no hay sucursales registradas.</p>}
+          </CardContent>
+        </Card>
+      )}
+
+      {db && !empresa.esParticular && (empresa.gestionaProyectos || Boolean(proyectos?.data?.length)) && (
+        <Card>
+          <CardHeader><CardTitle>Proyectos por contrato</CardTitle></CardHeader>
+          <CardContent className="space-y-3">
+            {proyectos?.error ? <p role="alert" className="text-sm text-destructive">No se pudieron cargar los proyectos.</p> :
+              proyectos?.data?.length ? <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {proyectos.data.map(p => <li key={p.id} className="space-y-1 rounded-lg border p-3">
+                  <p className="text-sm text-muted-foreground">Contrato {p.contrato}</p>
+                  <p className="font-medium">{p.nombre}</p>
+                  {ROLES_VIGILANCIA_PROYECTOS.includes(sesion.rol ?? "") &&
+                    <div className="flex flex-wrap gap-3 text-sm text-primary">
+                      {sesion.clinico && <Link className="hover:underline" href={`/empresas/${id}/indicadores?ambito=proyecto&unidad=${p.id}`}>Ver indicadores</Link>}
+                      <Link className="hover:underline" href={`/empresas/${id}/vigilancia-proyectos#contrato-${encodeURIComponent(p.contrato)}`}>Borradores del contrato</Link>
+                    </div>}
+                </li>)}
+              </ul> : <p className="text-sm text-muted-foreground">Aún no hay proyectos registrados.</p>}
+            {ROLES_VIGILANCIA_PROYECTOS.includes(sesion.rol ?? "") &&
+              <Button variant="outline" asChild><Link href={`/empresas/${id}/indicadores?ambito=consolidado`}>Consolidado de proyectos</Link></Button>}
           </CardContent>
         </Card>
       )}
@@ -121,7 +150,8 @@ export default async function EmpresaDetalle({ params, searchParams }: { params:
           {depura && <BotonDepurarNomina empresaId={id} empresa={empresa.razonSocial} enNomina={empresa.trabajadores} revision={revision} contactos={contactosWa} abrir={abrirDepuracion} />}
           {esAdmin && <FormEmpresa habilitado empresa={empresa} dependencias={dependencias.map((d) => d.nombre)} />}
         </div>
-        {esAdmin && empresa.activa && !empresa.esParticular && <FormSucursal empresaId={id} />}
+        {esAdmin && empresa.activa && !empresa.esParticular && empresa.gestionaSucursales && <FormSucursal empresaId={id} />}
+        {esAdmin && empresa.activa && !empresa.esParticular && empresa.gestionaProyectos && <FormProyecto empresaId={id} />}
         {esAdmin && (
           <Card className="h-fit">
             <CardHeader><CardTitle className="text-base">Logo para los informes</CardTitle></CardHeader>

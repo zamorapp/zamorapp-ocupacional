@@ -50,6 +50,7 @@ export const AREAS_BIENESTAR: { titulo: string; claves: string[] }[] = [
   { titulo: "Dolor y articulaciones", claves: ["pausas", "lumbalgia", "cuello", "escoliosis", "hombro", "codo", "muneca", "rodilla", "pie", "hernias", "venas"] },
   { titulo: "Neurología, mareos y equilibrio", claves: ["equilibrio", "vppb", "meniere", "neuritis", "desmayo", "mppp", "cinetosis", "vertigo-trabajo"] },
   { titulo: "Heridas y piel", claves: ["heridas", "quemaduras"] },
+  { titulo: "Respiratorio y alergias", claves: ["viral-respiratorio", "rinitis-alergica", "polvo-quimicos"] },
   { titulo: "Salud mental", claves: ["higiene", "estres", "ansiedad", "animo", "meditacion", "emocional", "sobrecarga", "acoso"] },
   { titulo: "Sueño", claves: ["sueno", "insomnio"] },
   { titulo: "Estilo de vida", claves: ["vida-sana"] },

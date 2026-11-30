@@ -51,7 +51,7 @@ export default async function VigilanciaProyectos({ params }: { params: Promise<
       {errorLista && <p role="alert" className="text-sm text-destructive">No se pudo cargar la lista completa. Revisa la conexión y recarga la página.</p>}
       {!errorLista && contratos.size === 0 && <p className="text-sm text-muted-foreground">Todavía no hay borradores por contrato.</p>}
       {[...contratos].map(([contrato, archivos]) => (
-        <Card key={contrato}>
+        <Card key={contrato} id={`contrato-${contrato}`} className="scroll-mt-20">
           <CardHeader><CardTitle>Contrato {contrato}</CardTitle></CardHeader>
           <CardContent>
             <ul className="divide-y">

@@ -22,6 +22,7 @@ const pagina = (titulo: string, cuerpo: string, estado = 200) =>
 main{width:100%;max-width:440px}h1{font-size:20px;margin:0 0 4px}h2{font-size:14px;margin:14px 0 6px}p{color:var(--s);margin:0 0 16px;line-height:1.45}
 .doc{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;margin:0 0 10px;border:1px solid var(--b);border-radius:12px;background:var(--c);color:var(--t);font:inherit;font-size:16px;text-align:left;cursor:pointer}
 .doc:hover{border-color:var(--p)}.doc span{flex:1}.doc small{color:var(--s)}.doc[disabled]{opacity:.55;cursor:not-allowed}
+.doc button{font:inherit;font-size:14px;min-height:42px;padding:5px 8px;border:1px solid var(--b);border-radius:8px;background:var(--f);color:var(--p);cursor:pointer;margin:2px 0}.doc button:disabled{opacity:.5;cursor:not-allowed}
 label{display:block;font-weight:600;margin:0 0 6px}input{width:100%;height:48px;font-size:22px;letter-spacing:.4em;text-align:center;border:1px solid var(--b);border-radius:10px;background:var(--c);color:var(--t);margin:0 0 6px}
 .nota{font-size:13px;margin:0 0 16px}.marca{color:var(--p);font-weight:700;font-size:14px;margin:0 0 8px}.error{color:var(--a);font-weight:600}a{color:var(--p)}
 </style></head><body><main>${cuerpo}</main></body></html>`,
@@ -52,7 +53,7 @@ async function listar(token: string) {
   return (data as Fila[] | null) ?? [];
 }
 
-function lista(filas: Fila[], error = "") {
+function lista(filas: Fila[], error = "", confirmacion = "") {
   const vigentes = filas.filter((f) => f.vigente && esDocTrabajador(f.documento));
   const { servicio, telefono_servicio, bloqueado } = filas[0];
   if (!vigentes.length) return noDisponible(servicio, telefono_servicio);
@@ -64,7 +65,7 @@ function lista(filas: Fila[], error = "") {
       if (!f) return [];
       const d = DOCS_TRABAJADOR[tipo];
       const off = f.pide_cedula && bloqueado;
-      return [`<button class="doc" name="documento" value="${html(tipo)}"${off ? " disabled" : ""}><span>${html(d.corto)}${f.pide_cedula ? "<br><small>pide tu cédula</small>" : ""}</span>&#8595;</button>`];
+      return [`<div class="doc"><span>${html(d.corto)}${f.pide_cedula ? "<br><small>pide tu cédula</small>" : ""}</span><div><button name="accion" value="descargar:${html(tipo)}"${off ? " disabled" : ""}>Descargar PDF</button><br><button name="accion" value="confirmar:${html(tipo)}"${off ? " disabled" : ""}>Confirmo que lo recibí</button></div></div>`];
     });
     return grupo.length ? `<h2>${html(titulo)}</h2>${grupo.join("")}` : "";
   }).join("");
@@ -75,7 +76,7 @@ function lista(filas: Fila[], error = "") {
     : "";
   return pagina(
     "Tus documentos",
-    `${servicio ? `<p class="marca">&#10010; ${html(servicio)}</p>` : ""}<h1>Tus documentos</h1><p>${servicio ? `De ${html(servicio)}. ` : ""}Toca cada uno para abrirlo y guárdalo en tu teléfono. El enlace dura 7 días.</p>${error ? `<p class="error" role="alert">${html(error)}</p>` : ""}<form method="post">${campo}${botones}</form>`,
+    `${servicio ? `<p class="marca">&#10010; ${html(servicio)}</p>` : ""}<h1>Tus documentos</h1><p>${servicio ? `De ${html(servicio)}. ` : ""}Descarga cada PDF y confirma que lo recibiste. El enlace dura 7 días.</p>${error ? `<p class="error" role="alert">${html(error)}</p>` : ""}${confirmacion ? `<p class="marca" role="status">${html(confirmacion)}</p>` : ""}<form method="post">${campo}${botones}</form>`,
   );
 }
 
@@ -91,19 +92,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
   const filas = await listar(token);
   if (!filas?.length) return noDisponible();
   const form = await request.formData().catch(() => null);
-  const documento = String(form?.get("documento") ?? "");
+  const [accion, documento, extra] = String(form?.get("accion") ?? "").split(":");
   const cedula = String(form?.get("cedula") ?? "").slice(0, 20);
-  if (!esDocTrabajador(documento)) return lista(filas, "Elige un documento.");
-  const { data } = await cliente()!.rpc("abrir_enlace_trabajador", {
+  if (extra !== undefined || !esDocTrabajador(documento) || !["descargar", "confirmar"].includes(accion)) return lista(filas, "Elige un documento.");
+  const { data } = await cliente()!.rpc("entregar_documento_trabajador", {
     p_token: token,
     p_documento: documento,
     p_cedula: cedula || null,
-    p_agente: request.headers.get("user-agent"),
+    p_accion: accion,
   });
   const r = (data as { nombre: string | null; contenido_base64: string | null; error: string | null }[] | null)?.[0];
+  if (accion === "confirmar" && r?.nombre && !r.error) return lista(filas, "", "Registramos que recibiste el documento.");
   if (r?.contenido_base64 && r.nombre)
     return new Response(Buffer.from(r.contenido_base64, "base64"), {
-      headers: { ...CABECERAS, "Content-Type": "application/pdf", "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(r.nombre)}` },
+      headers: { ...CABECERAS, "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(r.nombre)}` },
     });
   const nuevas = (await listar(token)) ?? filas;
   if (r?.error === "cedula") return lista(nuevas, cedula ? "La cédula no coincide. Revisa los 4 últimos dígitos." : "Escribe los 4 últimos dígitos de tu cédula.");

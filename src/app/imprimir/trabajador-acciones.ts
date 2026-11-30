@@ -120,7 +120,7 @@ export async function datosWhatsAppTrabajador(consultaId: string, solicitada?: n
   const [{ data }, archivo, frases] = await Promise.all([
     c.supabase
       .from("enlaces_trabajador")
-      .select("id, paquete, documento, telefono, con_cambios, creado_en, vence, revocado_en, enlaces_trabajador_aperturas(exito)")
+      .select("id, paquete, documento, telefono, con_cambios, creado_en, vence, revocado_en, enlaces_trabajador_aperturas(exito), acuses_documentos_trabajador(recibido_en, pdf_entregado_en)")
       .eq("consulta_id", consultaId)
       .order("creado_en", { ascending: false })
       .limit(60),
@@ -138,6 +138,7 @@ export async function datosWhatsAppTrabajador(consultaId: string, solicitada?: n
   if (!base) return { error: "No se pudo leer la consulta o su versión firmada." };
   const docs: EnlaceEnviado[] = (data ?? []).map((e) => {
     const ap = (e.enlaces_trabajador_aperturas as unknown as { exito: boolean }[] | null) ?? [];
+    const acuse = e.acuses_documentos_trabajador as unknown as { recibido_en: string | null; pdf_entregado_en: string | null } | null;
     return {
       id: e.id,
       paquete: e.paquete,
@@ -149,6 +150,8 @@ export async function datosWhatsAppTrabajador(consultaId: string, solicitada?: n
       conCambios: Boolean(e.con_cambios),
       aperturas: ap.filter((a) => a.exito).length,
       fallos: ap.filter((a) => !a.exito).length,
+      recibidoEn: acuse?.recibido_en ?? null,
+      pdfEntregadoEn: acuse?.pdf_entregado_en ?? null,
     };
   });
   const envios = new Map<string, EnvioTrabajador>();

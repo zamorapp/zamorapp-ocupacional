@@ -161,6 +161,11 @@ export function FormEmpresa({ habilitado, empresa, dependencias = [] }: { habili
           <Campo id="actividad" etiqueta="Actividad económica" defaultValue={e?.actividad ?? ""} className="sm:col-span-2" />
           <Campo id="sector" etiqueta="Sector económico" defaultValue={e?.sector ?? ""} />
           <Campo id="proyecto" etiqueta="Proyecto u obra (opcional)" placeholder="Sale en la constancia y el informe de sus trabajadores" defaultValue={e?.proyecto ?? ""} className="sm:col-span-2" />
+          <fieldset className="grid grid-cols-1 gap-2 rounded-xl border p-3 sm:col-span-2 sm:grid-cols-2">
+            <legend className="px-1 text-sm font-medium">Estructura de la empresa</legend>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="gestiona_proyectos" defaultChecked={e?.gestionaProyectos} /> Gestiona proyectos por contrato</label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="gestiona_sucursales" defaultChecked={e?.gestionaSucursales} /> Tiene sucursales</label>
+          </fieldset>
           </div>
           <div data-paso="1" hidden={paso !== 1} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Campo id="estado" etiqueta="Estado" defaultValue={e?.estado ?? ""} />

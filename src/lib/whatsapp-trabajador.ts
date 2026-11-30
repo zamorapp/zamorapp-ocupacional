@@ -126,6 +126,8 @@ export const claveOpciones = (consultaId: string, tipo: string, version?: number
   `zamorapp:hoja:${consultaId}:${tipo}${version ? `:${version}` : ""}`;
 
 export type EnlaceEnviado = {
+  recibidoEn: string | null;
+  pdfEntregadoEn: string | null;
   id: string;
   paquete: string | null;
   documento: DocTrabajador;

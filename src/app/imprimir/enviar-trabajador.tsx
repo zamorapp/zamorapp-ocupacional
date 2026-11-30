@@ -348,7 +348,7 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
                     const fallos = e.docs.reduce((n, x) => n + x.fallos, 0);
                     return (
                       <li key={e.paquete} className="flex items-start gap-2 px-3 py-2">
-                        <span className="min-w-0 flex-1">
+                        <div className="min-w-0 flex-1">
                           <span className={cn("block", anulado && "text-muted-foreground line-through")}>
                             {e.docs.map((x) => DOCS_TRABAJADOR[x.documento]?.corto ?? x.documento).join(" · ")}
                             {e.docs.some((x) => x.conCambios) && <span className="text-xs text-muted-foreground"> · con cambios</span>}
@@ -358,7 +358,20 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
                             {anulado ? "anulado" : vencido ? "vencido" : abiertos ? <span className="inline-flex items-center gap-1 text-ok-texto"><Eye className="size-3" /> abierto {abiertos} {abiertos === 1 ? "vez" : "veces"}</span> : "sin abrir"}
                             {fallos > 0 && <span className="text-aviso-texto"> · {fallos} cédula{fallos === 1 ? "" : "s"} errada{fallos === 1 ? "" : "s"}{fallos >= 5 ? " (bloqueado: reenvíalo)" : ""}</span>}
                           </span>
-                        </span>
+                          <ul className="mt-2 space-y-1 text-xs">
+                            {e.docs.map(x => <li key={x.id}>
+                              <span className="font-medium">{DOCS_TRABAJADOR[x.documento]?.corto ?? x.documento}</span>
+                              <span className="block text-muted-foreground">
+                                {x.recibidoEn ? `Recibido confirmado ${fechaCorta(x.recibidoEn)}` : "Acuse pendiente"}
+                                {" · "}
+                                {x.pdfEntregadoEn ? `PDF entregado ${fechaCorta(x.pdfEntregadoEn)}` : "Descarga pendiente"}
+                              </span>
+                            </li>)}
+                          </ul>
+                          {e.docs.some(x => x.recibidoEn || x.pdfEntregadoEn) && <a
+                            className="mt-2 inline-block text-primary underline underline-offset-2"
+                            href={`/imprimir/acuse/${e.paquete}`} target="_blank" rel="noopener">Ver constancia de entrega</a>}
+                        </div>
                         {!anulado && !vencido && <Button size="sm" variant="ghost" disabled={enviando} onClick={() => anular(e)}>Anular</Button>}
                       </li>
                     );

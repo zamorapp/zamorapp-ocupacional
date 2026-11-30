@@ -28,6 +28,7 @@
     "public.correos_propuestas_por_enviar(p_clave text)",
     "public.correos_recordatorio_citas(p_clave text)",
     "public.depurar_nomina(p_empresa uuid, p_desde date, p_aplicar boolean)",
+    "public.entregar_documento_trabajador(p_token text, p_documento text, p_cedula text, p_accion text)",
     "public.descarga_cerrada_registro(p_token text)",
     "public.dias_equipo_confianza()",
     "public.documentos_registro_paciente(p_token text)",
