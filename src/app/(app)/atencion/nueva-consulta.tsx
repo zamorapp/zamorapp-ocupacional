@@ -8,10 +8,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { RegistroRapido } from "@/components/app/registro-rapido";
 import { buscarPacientes, iniciarConsulta, type PacienteEncontrado } from "./acciones";
 
-type Props = { habilitado: boolean; empresas: { id: string; nombre: string }[]; empresaActiva: string | null };
+type Props = { secundaria?: boolean; habilitado: boolean; empresas: { id: string; nombre: string }[]; empresaActiva: string | null };
 
 // Si el paciente no está registrado, se registra aquí mismo y se abre su consulta (sin pasar por Pacientes)
-export function NuevaConsulta({ habilitado, empresas, empresaActiva }: Props) {
+export function NuevaConsulta({ secundaria, habilitado, empresas, empresaActiva }: Props) {
   const router = useRouter();
   const [abierto, setAbierto] = useState(false);
   const [texto, setTexto] = useState("");
@@ -35,7 +35,7 @@ export function NuevaConsulta({ habilitado, empresas, empresaActiva }: Props) {
   return (
     <Dialog open={abierto} onOpenChange={setAbierto}>
       <DialogTrigger asChild>
-        <Button size="lg" disabled={!habilitado}><ClipboardPlus /> Nueva consulta</Button>
+        <Button variant={secundaria ? "outline" : "default"} disabled={!habilitado}><ClipboardPlus /> Nueva consulta</Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>

@@ -414,6 +414,37 @@ async function enLocalReplica(sql, params = []) {
 }
 const enNube = (sql, params) => enBase(NUBE_DB, sql, params);
 
+test("agenda por lote en la copia: un reintento conserva la cita y dos operadores no pisan el estado", { skip: omitir || !postgrestReal, timeout: 60_000 }, async () => {
+  await replicaObj.ciclo();
+  const medico = await pedir("/auth/v1/token?grant_type=password", { metodo: "POST", cuerpo: { email: "meda@x", password: "clave-med" } });
+  assert.equal(medico.status, 200);
+  const id = "b91fad38-6e3a-8ba4-8e96-c04684a33339";
+  const fecha = "2026-12-07";
+  const cuerpo = [{ id, fecha, org_id: "10000000-0000-0000-0000-000000000001", empresa_id: "20000000-0000-0000-0000-00000000000a", trabajador_id: TRAB, origen: "lote" }];
+  const ruta = "/rest/v1/citas?on_conflict=id&select=id";
+  const cabeceras = { Prefer: "resolution=ignore-duplicates,return=representation" };
+  nube.estado.caida = true;
+  try {
+    await nubeObj.comprobar();
+    const insertar = () => pedir(ruta, { metodo: "POST", token: tokenAdmin, cuerpo, cabeceras });
+    assert.deepEqual((await insertar()).json, [{ id }]);
+    assert.deepEqual((await insertar()).json, []);
+    const cambiar = (estado, token) => pedir(`/rest/v1/citas?id=eq.${id}&estado=eq.citado&fecha=eq.${fecha}&hora=is.null&select=id`,
+      { metodo: "PATCH", token, cuerpo: { estado }, cabeceras: { Prefer: "return=representation" } });
+    const cambios = await Promise.all([cambiar("cancelada", tokenAdmin), cambiar("no_asistio", medico.json.access_token)]);
+    for (const r of cambios) assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.deepEqual(cambios.map(r => r.json.length).sort(), [0, 1]);
+    const esperada = cambios[0].json.length ? "cancelada" : "no_asistio";
+    nube.estado.caida = false;
+    await nubeObj.comprobar();
+    await bandejaObj.subir();
+    assert.deepEqual(await enNube("select estado from public.citas where id=$1", [id]), [{ estado: esperada }]);
+  } finally {
+    nube.estado.caida = false;
+    await nubeObj.comprobar();
+  }
+});
+
 test("guardar en la PC: la base local responde al instante, queda en la bandeja y sube a la nube con la sesión del autor", { skip: omitir || !postgrestReal, timeout: 60_000 }, async () => {
   nube.estado.rest = [];
   const r = await pedir(`/rest/v1/trabajadores?id=eq.${TRAB}`, { metodo: "PATCH", token: tokenAdmin, cuerpo: { telefono: "0414-0000001" } });

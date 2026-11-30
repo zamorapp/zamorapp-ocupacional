@@ -8,7 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { leerCSV } from "@/lib/importar";
 import { cn } from "@/lib/utils";
-import { importarCitas, trabajadoresPorCedula } from "../citas-acciones";
+import { importarCitas, trabajadoresPorCedula, type ResultadoCitasLote } from "../citas-acciones";
 
 type Motivo = { id: string; nombre: string; codigo: string | null };
 type Fila = { fila: number; cedula: string; paciente: string; trabajadorId: string | null; fecha: string; hora: string | null; motivo: string; motivoId: string | null; errores: string[] };
@@ -22,18 +22,22 @@ function aTexto(v: unknown) {
 }
 
 function fechaISO(v: string) {
-  if (/^\d{4}-\d{2}-\d{2}/.test(v)) return v.slice(0, 10);
   const m = v.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
-  return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : null;
+  const fecha = m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : v.match(/^(\d{4}-\d{2}-\d{2})(?:T[\d:.]+Z)?$/)?.[1];
+  if (!fecha) return null;
+  const dia = new Date(fecha + "T00:00:00Z");
+  const [anio, mes, numero] = fecha.split("-").map(Number);
+  return dia.getUTCFullYear() === anio && dia.getUTCMonth() + 1 === mes && dia.getUTCDate() === numero ? fecha : null;
 }
 
 function horaHHMM(v: string) {
   if (!v) return null;
   const iso = v.match(/T(\d{2}):(\d{2})/); // hora que Excel entrega como fecha
   if (iso) return `${iso[1]}:${iso[2]}`;
-  const m = v.match(/^(\d{1,2})[:.](\d{2})\s*(am|pm|a\.m\.|p\.m\.)?/i);
+  const m = v.match(/^(\d{1,2})[:.](\d{2})\s*(am|pm|a\.m\.|p\.m\.)?$/i);
   if (!m) return null;
   let h = Number(m[1]);
+  if (m[3] && (h < 1 || h > 12)) return null;
   if (m[3]?.toLowerCase().startsWith("p") && h < 12) h += 12;
   if (m[3]?.toLowerCase().startsWith("a") && h === 12) h = 0;
   return `${String(h).padStart(2, "0")}:${m[2]}`;
@@ -55,8 +59,9 @@ export function ImportadorCitas({ motivos }: { motivos: Motivo[] }) {
   const entrada = useRef<HTMLInputElement>(null);
   const [filas, setFilas] = useState<Fila[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [resultado, setResultado] = useState<{ ok: boolean; mensaje: string } | null>(null);
+  const [resultado, setResultado] = useState<ResultadoCitasLote | null>(null);
   const [archivo, setArchivo] = useState<string | null>(null);
+  const [huella, setHuella] = useState("");
   const [leyendo, iniciarLectura] = useTransition();
   const [guardando, iniciarGuardado] = useTransition();
 
@@ -70,8 +75,11 @@ export function ImportadorCitas({ motivos }: { motivos: Motivo[] }) {
       setError(null);
       setResultado(null);
       setArchivo(f.name);
+      setFilas([]);
+      setHuella("");
       try {
-        const celdas: unknown[][] = /\.csv$/i.test(f.name) ? leerCSV(await f.text()) : await (await import("read-excel-file")).default(f);
+        const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", await f.arrayBuffer()));
+        const celdas: unknown[][] = /\.csv$/i.test(f.name) ? leerCSV(await f.text(), true) : await (await import("read-excel-file")).default(f);
         const cab = (celdas[0] ?? []).map((c) => sinAcentos(aTexto(c)));
         const idx = Object.fromEntries(Object.entries(COLUMNAS).map(([k, alias]) => [k, cab.findIndex((h) => alias.includes(h))])) as Record<keyof typeof COLUMNAS, number>;
         if (idx.cedula < 0 || idx.fecha < 0) {
@@ -79,11 +87,14 @@ export function ImportadorCitas({ motivos }: { motivos: Motivo[] }) {
           setError("El archivo debe tener al menos las columnas CEDULA y FECHA.");
           return;
         }
-        const crudas = celdas.slice(1).filter((r) => r.some((c) => aTexto(c)));
-        const cedulas = crudas.map((r) => cedulaNormal(aTexto(r[idx.cedula]))).filter(Boolean) as string[];
-        const encontrados = await trabajadoresPorCedula([...new Set(cedulas)]);
+        const crudas = celdas.slice(1).map((r, i) => ({ r, fila: i + 2 })).filter(({ r }) => r.some((c) => aTexto(c)));
+        const cedulas = crudas.map(({ r }) => cedulaNormal(aTexto(r[idx.cedula]))).filter(Boolean) as string[];
+        const { pacientes: encontrados, error: errorPacientes } = await trabajadoresPorCedula([...new Set(cedulas)]);
+        if (errorPacientes) { setError(errorPacientes); return; }
+        setHuella(Array.from(hash, b => b.toString(16).padStart(2, "0")).join(""));
+        const vistas = new Map<string, number>();
         setFilas(
-          crudas.map((r, i) => {
+          crudas.map(({ r, fila }) => {
             const errores: string[] = [];
             const ced = cedulaNormal(aTexto(r[idx.cedula]));
             const t = ced ? encontrados[ced] : undefined;
@@ -94,13 +105,22 @@ export function ImportadorCitas({ motivos }: { motivos: Motivo[] }) {
             const motivoTxt = idx.motivo >= 0 ? aTexto(r[idx.motivo]) : "";
             const motivo = motivoTxt ? buscarMotivo(motivoTxt) : undefined;
             if (motivoTxt && !motivo) errores.push(`Motivo desconocido: ${motivoTxt}`);
+            const horaTxt = idx.hora >= 0 ? aTexto(r[idx.hora]) : "";
+            const hora = horaHHMM(horaTxt);
+            if (horaTxt && (!hora || !/^([01]\d|2[0-3]):[0-5]\d$/.test(hora))) errores.push("Hora inválida");
+            if (!errores.length) {
+              const clave = JSON.stringify([t?.id, fecha, hora, motivo?.id]);
+              const primera = vistas.get(clave);
+              if (primera !== undefined) errores.push(`Cita repetida de la fila ${primera}`);
+              else vistas.set(clave, fila);
+            }
             return {
-              fila: i + 2,
+              fila,
               cedula: ced ?? aTexto(r[idx.cedula]),
               paciente: t?.nombre ?? "",
               trabajadorId: t?.id ?? null,
               fecha: fecha ?? aTexto(r[idx.fecha]),
-              hora: idx.hora >= 0 ? horaHHMM(aTexto(r[idx.hora])) : null,
+              hora,
               motivo: motivo?.nombre ?? motivoTxt,
               motivoId: motivo?.id ?? null,
               errores,
@@ -120,6 +140,7 @@ export function ImportadorCitas({ motivos }: { motivos: Motivo[] }) {
         <CardContent className="flex flex-wrap items-center gap-4">
           <button
             type="button"
+            disabled={leyendo || guardando}
             onClick={() => entrada.current?.click()}
             className="flex h-24 flex-1 items-center justify-center gap-3 rounded-xl border-2 border-dashed transition hover:border-primary/50 hover:bg-muted/40"
           >
@@ -151,8 +172,14 @@ export function ImportadorCitas({ motivos }: { motivos: Motivo[] }) {
             {filas.length > validas.length && <span className="rounded-full bg-alerta/15 px-2.5 py-0.5 text-xs font-medium text-alerta-texto">{filas.length - validas.length} con errores</span>}
             <Button
               className="ml-auto"
-              disabled={!validas.length || guardando || resultado?.ok}
-              onClick={() => iniciarGuardado(async () => setResultado(await importarCitas(validas.map((f) => ({ trabajadorId: f.trabajadorId!, fecha: f.fecha, hora: f.hora, motivoId: f.motivoId })))))}
+              disabled={!validas.length || !huella || leyendo || guardando || resultado?.ok}
+              onClick={() => iniciarGuardado(async () => {
+                try {
+                  setResultado(await importarCitas(validas.map(f => ({ fila: f.fila, trabajadorId: f.trabajadorId!, fecha: f.fecha, hora: f.hora, motivoId: f.motivoId })), huella));
+                } catch {
+                  setResultado({ ok: false, mensaje: "Se perdió la respuesta. Puedes reintentar el mismo archivo." });
+                }
+              })}
             >
               {guardando && <Loader2 className="animate-spin" />} Agendar {validas.length} citas
             </Button>
@@ -173,7 +200,7 @@ export function ImportadorCitas({ motivos }: { motivos: Motivo[] }) {
                   <TableCell>{/^\d{4}-/.test(f.fecha) ? f.fecha.split("-").reverse().join("/") : f.fecha}</TableCell>
                   <TableCell>{f.hora ?? "—"}</TableCell>
                   <TableCell>{f.motivo || "—"}</TableCell>
-                  <TableCell className="pr-5">{f.errores.length ? <span className="text-sm text-alerta-texto">{f.errores.join(" · ")}</span> : <CheckCircle2 className="size-4 text-ok-texto" />}</TableCell>
+                  <TableCell className="pr-5">{f.errores.length ? <span className="text-sm text-alerta-texto">{f.errores.join(" · ")}</span> : resultado?.porFila?.[f.fila] ?? <CheckCircle2 className="size-4 text-ok-texto" />}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

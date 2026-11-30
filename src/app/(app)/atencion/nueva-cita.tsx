@@ -11,6 +11,7 @@ import { buscarPacientes, type PacienteEncontrado } from "./acciones";
 import { crearCita } from "./citas-acciones";
 
 type Props = {
+  principal?: boolean;
   habilitado: boolean;
   fecha: string;
   motivos: { id: string; nombre: string; grupo: string | null }[];
@@ -18,7 +19,7 @@ type Props = {
   empresaActiva: string | null;
 };
 
-export function NuevaCita({ habilitado, fecha, motivos, empresas, empresaActiva }: Props) {
+export function NuevaCita({ principal, habilitado, fecha, motivos, empresas, empresaActiva }: Props) {
   const [abierto, setAbierto] = useState(false);
   const [texto, setTexto] = useState("");
   const [resultados, setResultados] = useState<PacienteEncontrado[]>([]);
@@ -54,7 +55,7 @@ export function NuevaCita({ habilitado, fecha, motivos, empresas, empresaActiva 
   return (
     <Dialog open={abierto} onOpenChange={setAbierto}>
       <DialogTrigger asChild>
-        <Button variant="outline" disabled={!habilitado}><CalendarPlus /> Agendar</Button>
+        <Button variant={principal ? "default" : "outline"} disabled={!habilitado}><CalendarPlus /> Agendar</Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>

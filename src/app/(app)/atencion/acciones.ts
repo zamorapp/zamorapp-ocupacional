@@ -340,28 +340,47 @@ export async function iniciarConsulta(trabajadorId: string, motivoId?: string, c
   redirect(`/atencion/${data.id}${extra?.distancia ? "?distancia=1" : ""}`);
 }
 
-// «Siguiente paciente»: toma al primero que espera hoy y le abre la consulta en un clic. La cita se aparta primero
-// (en_espera → en_consulta solo si nadie la tomó) para que dos médicos no abran dos consultas al mismo paciente.
+async function tomarCitaEnEspera(citaId: string, trabajadorId: string, motivoId?: string): Promise<Resultado | null> {
+  const supabase = await crearClienteServidor();
+  const { data, error } = await supabase.from("citas").update({ estado: "en_consulta" })
+    .eq("id", citaId).eq("trabajador_id", trabajadorId).eq("estado", "en_espera").select("id, consulta_id");
+  if (error) return { ok: false, mensaje: "No se pudo tomar la cita. Revisa los permisos o la conexión." };
+  const tomada = data?.[0];
+  if (!tomada) return null;
+  const devolver = () => {
+    const cambio = supabase.from("citas").update({ estado: "en_espera" }).eq("id", citaId).eq("estado", "en_consulta");
+    return tomada.consulta_id ? cambio.eq("consulta_id", tomada.consulta_id) : cambio.is("consulta_id", null);
+  };
+  try {
+    const resultado = await iniciarConsulta(trabajadorId, motivoId, citaId);
+    await devolver();
+    return resultado;
+  } catch (e) {
+    if (isRedirectError(e)) throw e;
+    await devolver();
+    return { ok: false, mensaje: "No se pudo abrir la consulta. Revisa la cola." };
+  }
+}
+
+export async function atenderCitaEnEspera(citaId: string, trabajadorId: string, motivoId?: string): Promise<Resultado> {
+  const sesion = await obtenerSesion();
+  if (!sesion.orgId || !sesion.clinico || sesion.rol === "enfermeria") return { ok: false, mensaje: "La consulta la abre el médico con acceso clínico." };
+  const resultado = await tomarCitaEnEspera(citaId, trabajadorId, motivoId);
+  if (resultado) return resultado;
+  revalidatePath("/atencion");
+  return { ok: false, mensaje: "La cita ya cambió. Revisa la cola actualizada." };
+}
+
+// «Siguiente paciente» comparte la toma de cita con el botón de la cola.
 export async function atenderSiguiente(): Promise<Resultado> {
   const sesion = await obtenerSesion();
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "Conecta Supabase para registrar consultas." };
   if (!sesion.clinico) return { ok: false, mensaje: "Tu usuario no tiene acceso clínico. Pide al administrador que te lo active en Usuarios." };
-  const supabase = await crearClienteServidor();
   for (let intento = 0; intento < 3; intento++) {
     const s = await siguienteEnEspera();
     if (!s) return { ok: false, mensaje: "No hay nadie en espera." };
-    const { data: tomada } = await supabase.from("citas").update({ estado: "en_consulta" }).eq("id", s.citaId).eq("estado", "en_espera").select("id");
-    if (!tomada?.length) continue; // otro médico la tomó en ese instante: se busca el siguiente
-    const devolver = () => supabase.from("citas").update({ estado: "en_espera" }).eq("id", s.citaId).eq("estado", "en_consulta").is("consulta_id", null);
-    try {
-      const r = await iniciarConsulta(s.trabajadorId, s.motivoId ?? undefined, s.citaId); // si abre, redirige
-      await devolver();
-      return r;
-    } catch (e) {
-      if (isRedirectError(e)) throw e; // la consulta se abrió
-      await devolver();
-      return { ok: false, mensaje: (e as Error).message || "No se pudo abrir la consulta." };
-    }
+    const resultado = await tomarCitaEnEspera(s.citaId, s.trabajadorId, s.motivoId ?? undefined);
+    if (resultado) return resultado;
   }
   return { ok: false, mensaje: "La cola cambió mientras tanto. Vuelve a intentarlo." };
 }

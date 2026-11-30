@@ -98,14 +98,8 @@ export default async function Atencion({ searchParams }: { searchParams: Promise
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Atención médica</h1>
           <p className="flex flex-wrap items-center gap-x-3 text-muted-foreground">{ver ? ver.titulo : <>{deHoy} consultas hoy · {abiertas} en curso</>} <RefrescarAlVolver generada={ahora()} /></p>
         </div>
-        {/* Celular: «Nueva consulta» primero y a todo el ancho; lo secundario va en «Más acciones» */}
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-          <Button variant="outline" className="max-sm:hidden" asChild><Link href="/configuracion/horario"><CalendarCog /> Disponibilidad</Link></Button>
-          <Button variant="outline" className="max-sm:hidden" asChild><Link href="/atencion/citas-lote"><FileSpreadsheet /> Citas por lote</Link></Button>
-          <Button variant="outline" className="max-sm:hidden" asChild><Link href="/atencion/hojas"><BookOpen /> Hojas para el paciente</Link></Button>
-          {!sesion.demo && <Button variant="outline" className="max-sm:hidden" asChild><Link href="/atencion/enlaces"><History /> Historial de enlaces</Link></Button>}
-          {sesion.clinico && sesion.rol !== "enfermeria" && !sesion.demo && <Button variant="outline" className="max-sm:hidden" asChild><Link href="/atencion/resultados-lote"><ScanText /> Resultados por lote</Link></Button>}
-          <MasAcciones>
+          <MasAcciones className="sm:inline-flex">
             <DropdownMenuItem asChild><Link href="/configuracion/horario"><CalendarCog /> Disponibilidad</Link></DropdownMenuItem>
             <DropdownMenuItem asChild><Link href="/atencion/citas-lote"><FileSpreadsheet /> Citas por lote</Link></DropdownMenuItem>
             {sesion.clinico && sesion.rol !== "enfermeria" && !sesion.demo && <DropdownMenuItem asChild><Link href="/atencion/resultados-lote"><ScanText /> Resultados por lote</Link></DropdownMenuItem>}
@@ -115,8 +109,8 @@ export default async function Atencion({ searchParams }: { searchParams: Promise
           <EnlacePaciente habilitado={!sesion.demo} empresas={opcionesEmpresa} motivos={listas.motivo_consulta.map((m) => ({ id: m.id, nombre: m.nombre }))}
             perfiles={resumenPerfiles(listas.grupo_paraclinicos, listas.paraclinico)} {...extrasEnlace(listas.paraclinico, listas.recomendacion_paciente)}
             puedeFirmar={sesion.clinico && ["administrador", "gerente_medico", "medico"].includes(sesion.rol ?? "")} />
-          <NuevaCita habilitado={!sesion.demo} fecha={dia} motivos={listas.motivo_consulta.map((m) => ({ id: m.id, nombre: m.nombre, grupo: m.grupo }))} empresas={opcionesEmpresa} empresaActiva={empresas.some((e) => e.id === activa) ? activa : null} />
-          {sesion.rol !== "enfermeria" && <div className="max-sm:order-first max-sm:basis-full max-sm:[&_button]:w-full"><NuevaConsulta habilitado={!sesion.demo} empresas={opcionesEmpresa} empresaActiva={empresas.some((e) => e.id === activa) ? activa : null} /></div>}
+          <NuevaCita principal={sesion.rol === "recepcion"} habilitado={!sesion.demo} fecha={dia} motivos={listas.motivo_consulta.map((m) => ({ id: m.id, nombre: m.nombre, grupo: m.grupo }))} empresas={opcionesEmpresa} empresaActiva={empresas.some((e) => e.id === activa) ? activa : null} />
+          {sesion.rol !== "enfermeria" && <div className="max-sm:order-first max-sm:basis-full max-sm:[&_button]:w-full"><NuevaConsulta secundaria={sesion.rol === "recepcion"} habilitado={!sesion.demo} empresas={opcionesEmpresa} empresaActiva={empresas.some((e) => e.id === activa) ? activa : null} /></div>}
         </div>
       </div>
 

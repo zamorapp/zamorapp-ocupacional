@@ -14,6 +14,7 @@ export type Cita = {
   id: string;
   fecha: string;
   hora: string | null;
+  horaExacta?: string | null;
   estado: EstadoCita;
   llegada: string | null;
   trabajadorId: string;
@@ -91,6 +92,7 @@ export async function listarCitas(desde: string, hasta = desde): Promise<Cita[]>
     id: c.id,
     fecha: c.fecha,
     hora: c.hora?.slice(0, 5) ?? null,
+    horaExacta: c.hora,
     estado: c.estado,
     llegada: c.llegada,
     trabajadorId: c.trabajador_id,

@@ -28,6 +28,7 @@ type Props = {
   onChange: (p: Paraclinico[]) => void;
   modo: ModoParaclinicos;
   catalogo: Item[];
+  agregarExamen: () => void;
   sexo: string | null;
   archivos: { orgId: string; trabajadorId: string; consultaId: string; lista: Adjunto[] } | null;
   // Antes de ligar un archivo, los exámenes nuevos tienen que estar guardados en la consulta (lo exige la base)
@@ -44,7 +45,7 @@ const tamano = (b: number) => (b > 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)
 const esPdf = (a: Adjunto) => a.tipo_mime === "application/pdf";
 
 /** Paraclínicos de la consulta: resultados con semáforo, archivos ligados a cada examen y visor. */
-export function ParaclinicosDigitales({ paraclinicos, onChange, modo, catalogo, sexo, archivos, asegurarGuardado, resultados, paciente }: Props) {
+export function ParaclinicosDigitales({ paraclinicos, onChange, modo, catalogo, agregarExamen, sexo, archivos, asegurarGuardado, resultados, paciente }: Props) {
   const defs = useMemo(() => new Map(catalogo.map((i) => [i.id, defExamen(i.datos, i.nombre, i.grupo)])), [catalogo]);
   const def = useCallback((id: string) => defs.get(id) ?? SIN_DEF, [defs]);
   const editableResultado = modo !== "lectura";
@@ -65,6 +66,7 @@ export function ParaclinicosDigitales({ paraclinicos, onChange, modo, catalogo, 
   const [ofrecer, setOfrecer] = useState<string | null>(null);
   const [porLigar, setPorLigar] = useState<{ adjunto: string; examenes: string[] } | null>(null);
   const entrada = useRef<HTMLInputElement>(null);
+  const examenDestino = useRef<string | undefined>(undefined);
   const camara = useRef<HTMLInputElement>(null);
 
   const deConsulta = lista.filter((a) => archivos && a.consulta_id === archivos.consultaId);
@@ -72,6 +74,10 @@ export function ParaclinicosDigitales({ paraclinicos, onChange, modo, catalogo, 
   const anteriores = lista.filter((a) => !archivos || a.consulta_id !== archivos.consultaId);
   const actual = lista.find((a) => a.id === ver) ?? deConsulta[0] ?? null;
   const conteo = contarResultados(paraclinicos);
+  const elegirArchivo = (examen?: string) => {
+    examenDestino.current = examen;
+    entrada.current?.click();
+  };
 
   // URLs firmadas de 10 minutos (el bucket es privado): una sola llamada para los archivos de la consulta
   const firmar = useCallback(async (aa: Adjunto[]) => {
@@ -107,7 +113,7 @@ export function ParaclinicosDigitales({ paraclinicos, onChange, modo, catalogo, 
   // ── Archivos ──
   const reemplazar = (a: Adjunto) => setLista((l) => l.map((x) => (x.id === a.id ? a : x)));
   const subir = async (files: FileList | File[] | null, examen?: string) => {
-    if (!archivos || !files || !files.length) return;
+    if (!archivos || !archivosEditables || ocupado || !files || !files.length) return;
     setOcupado(true);
     setError(null);
     if (examen && modo === "editar" && !(await asegurarGuardado())) { setOcupado(false); return; }
@@ -138,7 +144,7 @@ export function ParaclinicosDigitales({ paraclinicos, onChange, modo, catalogo, 
   const ligar = async (archivoId: string, examen: string) => {
     const a = lista.find((x) => x.id === archivoId);
     setElegido(null);
-    if (!a || a.examenes.includes(examen)) return;
+    if (!archivosEditables || !a || a.examenes.includes(examen)) return;
     // Un archivo de otra consulta no se liga aquí: se sube de nuevo en esta
     if (a.consulta_id !== archivos?.consultaId) return setError("Ese archivo es de otra consulta: descárgalo y súbelo en esta si corresponde.");
     await cambiarExamenes(a, [...a.examenes, examen]);
@@ -258,9 +264,13 @@ export function ParaclinicosDigitales({ paraclinicos, onChange, modo, catalogo, 
                   <div className="text-xs text-muted-foreground">PDF o fotos, varios a la vez. Luego arrástralos al examen que corresponde.</div>
                 </div>
                 <div className="flex flex-wrap justify-center gap-2">
-                  <input ref={entrada} type="file" multiple accept={TIPOS_ADJUNTO} className="hidden" onChange={(e) => subir(e.target.files)} />
+                  <input ref={entrada} type="file" multiple accept={TIPOS_ADJUNTO} className="hidden" onChange={(e) => {
+                    const archivosElegidos = Array.from(e.currentTarget.files ?? []);
+                    e.currentTarget.value = "";
+                    void subir(archivosElegidos, examenDestino.current);
+                  }} />
                   <input ref={camara} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => subir(e.target.files)} />
-                  <Button type="button" variant="outline" size="sm" disabled={ocupado} onClick={() => entrada.current?.click()}><Upload /> Elegir archivos</Button>
+                  <Button type="button" variant="outline" size="sm" disabled={ocupado} onClick={() => elegirArchivo()}><Upload /> Elegir archivos</Button>
                   <Button type="button" variant="outline" size="sm" disabled={ocupado} onClick={() => camara.current?.click()}><Camera /> Tomar foto</Button>
                 </div>
                 <p className="text-xs text-muted-foreground">«Tomar foto» abre la cámara en el teléfono o la tablet. Del escáner: guarda el PDF y suéltalo aquí. Hasta 10 MB; las fotos se comprimen y pierden los datos de ubicación.</p>
@@ -268,8 +278,7 @@ export function ParaclinicosDigitales({ paraclinicos, onChange, modo, catalogo, 
 
               <Card className="gap-2 px-3 py-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold">Sin asignar</h3>
-                  <span className="text-xs text-muted-foreground">Arrástralos a un examen, o tócalos y luego toca el clip del examen</span>
+                  <h3 className="text-sm font-semibold">Archivos pendientes de asignar</h3>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {sinAsignar.length ? sinAsignar.map((a) => (
@@ -279,6 +288,7 @@ export function ParaclinicosDigitales({ paraclinicos, onChange, modo, catalogo, 
                       draggable
                       onDragStart={(e) => e.dataTransfer.setData(ARRASTRE, a.id)}
                       onClick={() => { setElegido(elegido === a.id ? null : a.id); setVer(a.id); }}
+                      aria-pressed={elegido === a.id}
                       className={cn("inline-flex max-w-full cursor-grab items-center gap-1.5 rounded-lg border bg-card px-2 py-1 text-xs", elegido === a.id && "border-primary ring-2 ring-primary/25")}
                     >
                       {esPdf(a) ? <FileText className="size-4 shrink-0 text-primary" /> : <FileImage className="size-4 shrink-0 text-primary" />}
@@ -286,6 +296,13 @@ export function ParaclinicosDigitales({ paraclinicos, onChange, modo, catalogo, 
                     </button>
                   )) : <span className="text-xs text-muted-foreground">{deConsulta.length ? "Todo está ligado a su examen." : "Aún no hay archivos en esta consulta."}</span>}
                 </div>
+                {elegido && (paraclinicos.length > 0
+                  ? <select aria-label="Asignar archivo al examen" className="min-h-10 rounded-md border bg-background px-2 text-sm" value=""
+                      onChange={(e) => { if (e.target.value) void ligar(elegido, e.target.value); }}>
+                      <option value="">Asignar archivo al examen…</option>
+                      {paraclinicos.map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+                    </select>
+                  : <p className="text-sm text-muted-foreground">Agrega un examen para asignarle el archivo.</p>)}
               </Card>
             </>
           )}
@@ -306,9 +323,9 @@ export function ParaclinicosDigitales({ paraclinicos, onChange, modo, catalogo, 
           <Card className="gap-0 overflow-hidden py-0">
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
               <h2 className="font-semibold">Solicitados ({paraclinicos.length})</h2>
-              <span className="text-xs text-muted-foreground">El color sale del rango del examen. Tócalo para cambiarlo a mano.</span>
+              {modo === "editar" && <Button type="button" size="sm" variant="outline" onClick={agregarExamen}>Agregar examen</Button>}
             </div>
-            {paraclinicos.length === 0 && <p className="border-t px-4 py-6 text-center text-sm text-muted-foreground">Elige exámenes del catálogo.</p>}
+            {paraclinicos.length === 0 && <p className="border-t px-4 py-6 text-center text-sm text-muted-foreground">No hay exámenes solicitados.</p>}
             {grupos.map(([grupo, items]) => (
               <div key={grupo}>
                 <div className="bg-muted px-4 py-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{grupo}</div>
@@ -408,12 +425,12 @@ export function ParaclinicosDigitales({ paraclinicos, onChange, modo, catalogo, 
                         )}
                       </span>
                       <span className="flex items-center gap-1">
-                        {archivos && (
+                        {ligados.length > 0 && (
                           <button
                             type="button"
-                            onClick={() => (elegido && archivosEditables ? void ligar(elegido, p.id) : ligados.length ? setVer(ligados[0].id) : archivosEditables ? setError("Toca primero un archivo de «Sin asignar» o arrástralo a este examen.") : undefined)}
-                            aria-label={ligados.length ? `Ver archivo de ${p.nombre}` : `Ligar archivo a ${p.nombre}`}
-                            className={cn("inline-flex items-center gap-1 rounded-md p-1 text-xs hover:bg-muted", ligados.length || elegido ? "font-semibold text-primary" : "text-muted-foreground")}
+                            onClick={() => setVer(ligados[0].id)}
+                            aria-label={`Ver archivo de ${p.nombre}`}
+                            className="inline-flex items-center gap-1 rounded-md p-1 text-xs font-semibold text-primary hover:bg-muted"
                           >
                             <Paperclip className="size-4" />{ligados.length || ""}
                           </button>
@@ -424,6 +441,10 @@ export function ParaclinicosDigitales({ paraclinicos, onChange, modo, catalogo, 
                           </button>
                         )}
                       </span>
+                      {archivos && archivosEditables && <Button type="button" size="sm" variant="outline" className="col-span-full justify-self-start max-sm:min-h-11"
+                        disabled={ocupado} aria-label={`Adjuntar resultado a ${p.nombre}`} onClick={() => elegirArchivo(p.id)}>
+                        <Paperclip /> Adjuntar resultado
+                      </Button>}
                       {desplegado && tm && (
                         <div className="col-span-full rounded-lg border bg-muted/30 p-3" aria-label={`Valores de ${NOMBRE_MEDICION[tm].toLowerCase()}`}>
                           <PanelMedicion tipo={tm} medicion={p.medicion} editable={editableResultado} onChange={(med) => conMedicion(p, med)} winspiro={paciente.winspiro} completar={paciente.completar} />

@@ -742,11 +742,23 @@ export function EditorConsulta({ inicial, trabajador, medico, firmadaEnSame = nu
       )}
     </Seccion>
   );
+  const catalogoExamenes = useRef<HTMLDetailsElement>(null);
+  const [abrirCatalogo, setAbrirCatalogo] = useState(false);
+  useEffect(() => {
+    const catalogo = catalogoExamenes.current;
+    if (!abrirCatalogo || paso !== "paraclinicos" || !catalogo) return;
+    catalogo.open = true;
+    catalogo.querySelector("summary")?.focus({ preventScroll: true });
+    catalogo.scrollIntoView({ block: "start" });
+    setAbrirCatalogo(false);
+  }, [abrirCatalogo, paso]);
+
   const listaParaclinicos = (
     <ParaclinicosDigitales
       paraclinicos={d.paraclinicos}
       onChange={(p) => set("paraclinicos", p)}
       modo={modoParaclinicos}
+      agregarExamen={() => { setPaso("paraclinicos"); setAbrirCatalogo(true); }}
       catalogo={listas.paraclinico}
       sexo={trabajador.sexo}
       paciente={{
@@ -1378,7 +1390,7 @@ export function EditorConsulta({ inicial, trabajador, medico, firmadaEnSame = nu
               </div>
             )}
             {modoParaclinicos === "editar" && (
-            <details open={d.paraclinicos.length === 0} className="group rounded-xl border bg-card">
+            <details ref={catalogoExamenes} open={d.paraclinicos.length === 0} className="group scroll-mt-56 rounded-xl border bg-card">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-5 py-3 font-semibold">
                 <span className="inline-flex items-center gap-2"><Plus className="size-4" /> Agregar exámenes</span>
                 <span className="text-xs font-normal text-muted-foreground group-open:hidden">Perfiles y catálogo</span>

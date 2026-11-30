@@ -175,8 +175,9 @@ export function validarFilas(filas: unknown[][], cedulasExistentes: Set<string>)
   return { filas: resultado, faltantes: [] };
 }
 
-export function leerCSV(texto: string): string[][] {
-  const lineas = texto.replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.trim());
+export function leerCSV(texto: string, conservarFilas = false): string[][] {
+  const todas = texto.replace(/^﻿/, "").split(/\r?\n/);
+  const lineas = conservarFilas ? todas : todas.filter((l) => l.trim());
   const sep = (lineas[0]?.match(/;/g)?.length ?? 0) > (lineas[0]?.match(/,/g)?.length ?? 0) ? ";" : ",";
   return lineas.map((l) => {
     const celdas: string[] = [];
