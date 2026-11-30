@@ -38,7 +38,15 @@ reset role;
 update public.miembros set acceso_clinico=true where usuario_id='00000000-0000-0000-0000-0000000000a1';
 update public.agentes_llaves set documentos=true,vigilancia=true,cobros=true where nombre='Gestiones 289';
 set local role anon;
-select 'todos los escenarios autorizados en ensayo (debe 30): ' || count(*) from (values
+reset role;
+create temp table casos_gestion as select jsonb_strip_nulls(jsonb_build_object(
+  'operacion',op,'referencia',gen_random_uuid(),'detalle','Texto de prueba',
+  'empresa_id',case when ambito<>'org' then '20000000-0000-0000-0000-00000000000a' end,
+  'trabajador_id',case when ambito in ('traslado','paciente') then '30000000-0000-0000-0000-00000000000a' end,
+  'empresa_destino_id',case when ambito='traslado' then '20000000-0000-0000-0000-00000000000b' end,
+  'contrato',case when ambito='contrato' then 'QA-1' end,
+  'correo_destino',case when op='correo_individual' then 'prueba@example.invalid' end,
+  'documento',case when op='correo_individual' then 'Folio 1' end)) datos from (values
  ('editar_ficha','paciente'),
  ('traslado_empresa','traslado'),
  ('consulta_borrador','paciente'),
@@ -69,15 +77,31 @@ select 'todos los escenarios autorizados en ensayo (debe 30): ' || count(*) from
  ('equipos','org'),
  ('restauracion','org'),
  ('sincronizacion','org')
-) x(op,ambito)
-where public.agente(:'k_llave','proponer_gestion',jsonb_strip_nulls(jsonb_build_object(
-  'operacion',op,'referencia',gen_random_uuid(),'detalle','Texto de prueba',
-  'empresa_id',case when ambito<>'org' then '20000000-0000-0000-0000-00000000000a' end,
-  'trabajador_id',case when ambito in ('traslado','paciente') then '30000000-0000-0000-0000-00000000000a' end,
-  'empresa_destino_id',case when ambito='traslado' then '20000000-0000-0000-0000-00000000000b' end,
-  'contrato',case when ambito='contrato' then 'QA-1' end,
-  'correo_destino',case when op='correo_individual' then 'prueba@example.invalid' end,
-  'documento',case when op='correo_individual' then 'Folio 1' end)),true)->>'ok'='true';
+) x(op,ambito);
+grant select on casos_gestion to anon,authenticated;
+set local role anon;
+select 'todos los escenarios autorizados en ensayo (debe 30): ' || count(*) from casos_gestion
+ where public.agente(:'k_llave','proponer_gestion',datos,true)->'resultado'->>'estado'='ensayo';
+savepoint matriz_aprobacion;
+select 'cada operación comienza pendiente (debe 30): ' || count(*) from casos_gestion
+ where public.agente(:'k_llave','proponer_gestion',datos,false)->'resultado'->>'estado'='pendiente';
+set local role authenticated;
+set local request.jwt.claim.sub='00000000-0000-0000-0000-0000000000a1';
+do $$ declare propuesta uuid; n int := 0; begin
+  for propuesta in select g.id from public.agentes_gestiones g join casos_gestion c on g.referencia=(c.datos->>'referencia')::uuid loop
+    begin
+      perform public.decidir_gestion_agente(propuesta,'completada');
+      raise exception 'Se completó una gestión sin aprobar';
+    exception when serialization_failure then null;
+    end;
+    perform public.decidir_gestion_agente(propuesta,'aprobada');
+    n := n + 1;
+  end loop;
+  if n<>30 then raise exception 'Se esperaban 30 decisiones individuales, hubo %',n; end if;
+end $$;
+select 'una decisión individual por operación (debe 30): ' || count(*) from public.agentes_gestiones g
+ join casos_gestion c on g.referencia=(c.datos->>'referencia')::uuid where g.estado='aprobada' and g.decidido_en is not null;
+rollback to matriz_aprobacion;
 select 'rechaza correo multiple (debe 1): ' || ((public.agente(:'k_llave','proponer_gestion',:'d'::jsonb ||
  '{"operacion":"correo_individual","trabajador_id":"30000000-0000-0000-0000-00000000000a","correo_destino":"a@example.invalid,b@example.invalid","documento":"Folio-1"}',true)->>'ok')='false')::int;
 select public.agente(:'k_llave','proponer_gestion',:'d'::jsonb ||
