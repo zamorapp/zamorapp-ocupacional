@@ -45,14 +45,17 @@ export async function crearCita(_: Resultado | null, datos: FormData): Promise<R
   return { ok: true, mensaje: llegoYa ? "Paciente en la cola de espera." : porConfirmar ? "Cita por confirmar agendada." : "Cita agendada." };
 }
 
-export async function cambiarEstadoCita(id: string, estado: EstadoCita): Promise<Resultado> {
+export async function cambiarEstadoCita(id: string, estado: "en_espera" | "no_asistio" | "cancelada", fecha: string, hora: string | null): Promise<Resultado> {
+  if (!["en_espera", "no_asistio", "cancelada"].includes(estado)) return { ok: false, mensaje: "Elige una acción de la cola." };
   const supabase = await crearClienteServidor();
-  const { error } = await supabase
+  const cambio = supabase
     .from("citas")
     .update({ estado, ...(estado === "en_espera" ? { llegada: new Date(ahora()).toISOString() } : {}) })
-    .eq("id", id);
+    .eq("id", id).eq("estado", "citado").eq("fecha", fecha);
+  const { data, error } = await (hora === null ? cambio.is("hora", null) : cambio.eq("hora", hora)).select("id");
   if (error) return { ok: false, mensaje: error.message };
   revalidatePath("/", "layout");
+  if (!data?.length) return { ok: false, mensaje: "La cita cambió o ya no está disponible. Revisa la cola actualizada." };
   return { ok: true, mensaje: "" };
 }
 
@@ -303,9 +306,10 @@ export async function posponerConsulta(p: { citaId?: string; consultaId?: string
 
   const cuando = `${p.fecha.split("-").reverse().join("/")}${hora ? ` a las ${hora}` : ""}`;
   if (cita) {
-    const { data, error } = await supabase.from("citas")
+    const cambio = supabase.from("citas")
       .update({ fecha: p.fecha, hora, estado: "citado", llegada: null, consulta_id: consulta?.id ?? cita.consulta_id })
-      .eq("id", cita.id).eq("estado", cita.estado).select("id");
+      .eq("id", cita.id).eq("estado", cita.estado).eq("fecha", cita.fecha);
+    const { data, error } = await (cita.hora === null ? cambio.is("hora", null) : cambio.eq("hora", cita.hora)).select("id");
     if (error) return { ok: false, mensaje: error.code === "42501" ? "Tu rol no permite mover citas." : error.message };
     if (!data?.length) return { ok: false, mensaje: "La cita cambió mientras tanto: recarga la página." };
     revalidatePath("/", "layout");

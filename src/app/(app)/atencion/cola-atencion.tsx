@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Cita, EstadoCita } from "@/lib/citas";
 import { cn } from "@/lib/utils";
-import { iniciarConsulta } from "./acciones";
+import { atenderCitaEnEspera } from "./acciones";
 import { cambiarEstadoCita } from "./citas-acciones";
 import { confirmar } from "@/components/app/confirmar";
 import { BotonPosponer } from "./posponer";
@@ -69,10 +69,13 @@ export function ColaAtencion({ citas, esHoy, mensaje, pendientes = {}, conAlerta
     return () => clearInterval(t);
   }, []);
 
-  const estado = (id: string, e: EstadoCita) => iniciar(async () => { const r = await cambiarEstadoCita(id, e); setError(r.ok ? null : r.mensaje); });
+  const estado = (c: Cita, e: "en_espera" | "no_asistio" | "cancelada") => iniciar(async () => {
+    const r = await cambiarEstadoCita(c.id, e, c.fecha, c.horaExacta ?? c.hora);
+    setError(r.ok ? null : r.mensaje);
+  });
   const atender = (c: Cita) =>
     iniciar(async () => {
-      const r = await iniciarConsulta(c.trabajadorId, c.motivoId ?? undefined, c.id);
+      const r = await atenderCitaEnEspera(c.id, c.trabajadorId, c.motivoId ?? undefined);
       if (r && !r.ok) setError(r.mensaje);
     });
 
@@ -94,7 +97,7 @@ export function ColaAtencion({ citas, esHoy, mensaje, pendientes = {}, conAlerta
     marcar(e, false);
     const c = citas.find((x) => x.id === e.dataTransfer.getData("text/cita"));
     if (!c) return;
-    if (destino === "en_espera" && c.estado === "citado" && esHoy) estado(c.id, "en_espera");
+    if (destino === "en_espera" && c.estado === "citado" && esHoy) estado(c, "en_espera");
     if (destino === "en_consulta" && c.estado === "en_espera") atender(c);
   };
 
@@ -124,15 +127,15 @@ export function ColaAtencion({ citas, esHoy, mensaje, pendientes = {}, conAlerta
         <Columna titulo={esHoy ? "Citados para hoy" : "Citados"} icono={CalendarCheck2} n={citados.length} tono="text-primary">
           {citados.map((c) => (
             <Fila key={c.id} c={c} arrastrable={esHoy} detalle={c.consultaId ? <span className="ml-1.5 rounded-full bg-primary/10 px-2 py-px text-[11px] font-semibold whitespace-nowrap text-primary">Borrador guardado</span> : undefined}>
-              {esHoy && <Button size="sm" variant="outline" className="max-sm:min-h-11" onClick={() => estado(c.id, "en_espera")}><UserCheck /> Llegó</Button>}
+              {esHoy && <Button size="sm" className="max-sm:min-h-11" onClick={() => estado(c, "en_espera")}><UserCheck /> Registrar llegada</Button>}
               <BotonWhatsAppCita telefono={c.telefono} trabajadorId={c.trabajadorId} paciente={c.paciente} texto={textoRecordatorio(c)} titulo="Recordar la cita por WhatsApp" />
               {/* Comprobante de cita para el trabajador: fecha, hora, lugar e indicaciones, con el membrete del servicio */}
               <Button size="icon" variant="ghost" className="size-8 max-sm:size-11" asChild title="Comprobante de cita (imprimir o PDF)">
                 <Link href={`/imprimir/cita/${c.id}`} target="_blank" aria-label="Comprobante de cita"><Ticket /></Link>
               </Button>
               <BotonPosponer citaId={c.id} paciente={c.paciente} hora={c.hora} />
-              <Button size="icon" variant="ghost" className="size-8 max-sm:size-11" title="No asistió" aria-label="No asistió" onClick={() => estado(c.id, "no_asistio")}><UserX /></Button>
-              <Button size="icon" variant="ghost" className="size-8 max-sm:size-11" title="Cancelar cita" aria-label="Cancelar cita" onClick={async () => (await confirmar({ titulo: `¿Cancelar la cita de ${c.paciente}?`, accion: "Cancelar cita", cancelar: "Volver", peligro: true })) && estado(c.id, "cancelada")}><X /></Button>
+              <Button size="icon" variant="ghost" className="size-8 max-sm:size-11" title="No asistió" aria-label="No asistió" onClick={() => estado(c, "no_asistio")}><UserX /></Button>
+              <Button size="icon" variant="ghost" className="size-8 max-sm:size-11" title="Cancelar cita" aria-label="Cancelar cita" onClick={async () => (await confirmar({ titulo: `¿Cancelar la cita de ${c.paciente}?`, accion: "Cancelar cita", cancelar: "Volver", peligro: true })) && estado(c, "cancelada")}><X /></Button>
             </Fila>
           ))}
         </Columna>
@@ -152,7 +155,7 @@ export function ColaAtencion({ citas, esHoy, mensaje, pendientes = {}, conAlerta
         <Columna titulo="En consulta" icono={Stethoscope} n={enConsulta.length} tono="text-primary" destino="en_consulta">
           {enConsulta.map((c) => (
             <Fila key={c.id} c={c} detalle={<Faltan n={c.consultaId ? pendientes[c.consultaId] : 0} />}>
-              {c.consultaId && <Button size="sm" variant="ghost" asChild><Link href={`/atencion/${c.consultaId}`}>Abrir</Link></Button>}
+              {c.consultaId && <Button size="sm" className="max-sm:min-h-11" asChild><Link href={`/atencion/${c.consultaId}`}>Continuar atención</Link></Button>}
               <BotonPosponer citaId={c.id} paciente={c.paciente} hora={c.hora} variante="texto" />
             </Fila>
           ))}
