@@ -500,6 +500,7 @@ export const MANUAL: TemaManual[] = [
     resumen: "Un agente de inteligencia artificial puede trabajar en zamorApp por ti: crea empresas, perfiles, presupuestos, trabajadores y citas, y consulta lo mismo. Solo entra cuando tú enciendes una llave, y todo lo que hace queda anotado.",
     pasos: [
       "Entra a Configuración › Puerta para agentes (solo el administrador).",
+      "En Inicio › Borradores del agente › Gestiones por módulo, revisa el contenido, la persona, la empresa y el destino. Aprueba o descarta una propuesta individual. En Aprobadas puedes abrir su módulo, verificar los datos y registrar la gestión realizada. Los correos, firmas, pagos y traslados los realiza el titular en su sesión. La puerta solo comunica al agente el estado de su referencia.",
       "En «Crear una llave» escribe para quién es (Claude, ChatGPT, Gemini…), elige «Solo consultar» o «Consultar y crear», y cuánto dura: 7, 30 o 90 días. Pulsa «Crear llave».",
       "La llave se ve solo esa vez: no la pegues en un chat ni la mandes por WhatsApp. Pulsa «Copiar dirección del conector»: es larga, termina en un código que empieza por «zk_» y sirve para Claude y para cualquier agente que pida una sola dirección.",
       "Solo si tu agente tiene una casilla aparte para la llave, abre «Mi agente tiene una casilla aparte para la llave» y copia la dirección sin llave y la llave. En Claude esa dirección sola da «Problema de conexión».",

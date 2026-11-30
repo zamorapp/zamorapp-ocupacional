@@ -3,6 +3,7 @@
 // ella valida la llave, la organización y cada dato. Una acción que no esté allá no existe aunque se escriba aquí.
 
 import { SECCIONES_ANALISIS } from "@/lib/vigilancia-analisis";
+import { GESTIONES } from "./gestiones";
 
 type Esquema = { type: "object"; properties: Record<string, unknown>; required?: string[]; additionalProperties: false };
 // rpc: la función de la base que la atiende (por defecto public.agente). Cada familia va en su propia función para
@@ -17,6 +18,16 @@ const ENSAYO = { type: "boolean", description: "true = solo dice lo que crearía
 const objeto = (properties: Record<string, unknown>, required: string[] = []): Esquema => ({ type: "object", properties, required, additionalProperties: false });
 
 export const ACCIONES: AccionAgente[] = [
+  { nombre: "proponer_gestion", titulo: "Preparar una gestión para el titular", crea: true,
+    descripcion: "Prepara una operación individual para revisión. Usa la herramienta específica si ya existe. El titular revisa el detalle, decide y completa en su sesión. Usa solo datos indicados por el médico. Para un correo prepara un destinatario y un documento por propuesta. Reutiliza la misma referencia UUID al reintentar. Catálogo: " + Object.entries(GESTIONES).map(([op, g]) => op + " = " + g.titulo + " (" + g.ambito + ", permiso " + g.permiso + ")").join(". "),
+    esquema: objeto({ operacion: { type: "string", enum: Object.keys(GESTIONES) }, referencia: id("UUID estable de esta gestión"),
+      detalle: { type: "string", minLength: 1, maxLength: 4000, description: "Contenido dictado y cambio propuesto. Nunca incluyas llaves, credenciales ni enlaces privados." },
+      empresa_id: id("Empresa para ámbitos empresa, contrato, paciente y traslado"), trabajador_id: id("Trabajador para ámbitos paciente y traslado"),
+      empresa_destino_id: id("Nueva empresa exclusivamente para traslado"), contrato: texto("Contrato para vigilancia de proyecto"),
+      correo_destino: texto("Un solo destinatario para correo_individual"), documento: texto("Folio o referencia individual del documento para correo_individual"), ensayo: ENSAYO }, ["operacion","referencia","detalle"]) },
+  { nombre: "ver_gestion", titulo: "Consultar el estado de mi gestión", crea: false,
+    descripcion: "Devuelve operación y estado de una propuesta propia por su referencia, sin contenido personal ni clínico.",
+    esquema: objeto({ referencia: id("Referencia de la propuesta creada con esta llave") }, ["referencia"]) },
   { nombre: "resumen", titulo: "Resumen", crea: false,
     descripcion: "Nombre de la organización, fecha de hoy en Caracas y conteos (empresas, trabajadores, citas de los próximos 7 días, presupuestos en borrador). Sirve para probar la llave.",
     esquema: objeto({}) },
@@ -60,7 +71,7 @@ export const ACCIONES: AccionAgente[] = [
     esquema: objeto({ nombre: texto("Nombre del servicio"),
       categoria: { type: "string", enum: ["consulta", "evaluacion", "paraclinico", "informe", "asesoria", "evaluacion_puesto", "formacion", "otro"], description: "Categoría (por defecto: otro)" },
       unidad: { type: "string", enum: ["servicio", "hora", "trabajador", "mes"], description: "Se cobra por… (por defecto: servicio)" },
-      precio_usd: { type: "number", minimum: 0, description: "Precio en USD" }, ensayo: ENSAYO }, ["nombre"]) },
+      precio_usd: { type: "number", minimum: 0, maximum: 100000, description: "Precio en USD, obligatorio para un servicio nuevo. Consúltalo al titular si falta." }, ensayo: ENSAYO }, ["nombre"]) },
   { nombre: "crear_perfil", titulo: "Crear perfil de exámenes", crea: true,
     descripcion: "Crea un perfil (grupo) de exámenes de laboratorio e imagen, sugerido para ciertas empresas y motivos. Escribe cada examen tal como te lo dieron, sin traducir ni explicar siglas. No incluye la consulta: esa va en el presupuesto.",
     esquema: objeto({ nombre: texto("Nombre del perfil"), codigo: texto("Código corto, por ejemplo A"),
@@ -188,6 +199,7 @@ export const INSTRUCCIONES = [
   "Antes de crear algo: búscalo (no dupliques), llama la acción con ensayo: true, muéstrale al doctor lo que se crearía y crea solo con su visto bueno.",
   "No inventes datos (RIF, cédulas, precios, fechas): si falta uno, pregúntalo.",
   "Los nombres de exámenes van tal como te los dan; no traduzcas ni expliques siglas.",
+  "Para los módulos sin acción específica, usa proponer_gestion con una operación por referencia. Prepara solo el detalle indicado por el titular. En consulta e historia solo transcribe lo dictado, también para un perfil normal. Reutiliza la referencia en los reintentos. El titular decide en Borradores del agente y realiza la acción desde su propia sesión.",
   "Esta puerta no lee ni escribe historias, diagnósticos, firma ni sello, y no borra ni modifica lo que ya existe: eso lo hace el doctor en la aplicación.",
   "Con la casilla de documentos, deja récipes u órdenes en BORRADOR con preparar_documento: pregunta siempre si van sueltos o adjuntos a una consulta. Usa preparar_constancia para una constancia de aptitud y confirma el día de la consulta firmada. El doctor revisa y aprueba la constancia en la app.",
   "Para reprogramar o cancelar una cita pendiente, usa preparar_cambio_cita de una en una. Dale al titular el enlace a Borradores del agente. El cambio de agenda requiere su aprobación en la app.",

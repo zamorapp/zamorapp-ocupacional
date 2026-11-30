@@ -4,11 +4,13 @@ import { borradoresPorRevisar, revisaBorradores } from "@/lib/agentes/borradores
 import { ListaBorradores } from "./lista";
 import { cambiosCitasPorRevisar, revisaCambiosCitas } from "@/lib/agentes/cambios-citas";
 import { ListaCambiosCitas } from "./cambios-citas";
+import { Gestiones } from "./gestiones";
 
 export const metadata: Metadata = { title: "Borradores del agente" };
 export const dynamic = "force-dynamic";
 
-export default async function Borradores() {
+export default async function Borradores({ searchParams }: { searchParams: Promise<{gestiones?: string; pagina?: string}> }) {
+  const filtros = await searchParams;
   const sesion = await obtenerSesion();
   const puedeDocumentos = revisaBorradores(sesion);
   const puedeAgenda = revisaCambiosCitas(sesion);
@@ -21,9 +23,10 @@ export default async function Borradores() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Borradores del agente</h1>
         <p className="text-muted-foreground">
-          Revisa los documentos y cambios de agenda que preparó tu agente.
+          Revisa los documentos, cambios de agenda y propuestas que preparó tu agente.
         </p>
       </div>
+      {puedeAgenda && <Gestiones org={sesion.orgId!} filtro={filtros.gestiones} pagina={filtros.pagina} />}
       {puedeAgenda && <ListaCambiosCitas items={citas} />}
       {puedeDocumentos && (
         <section aria-labelledby="documentos-agente" className="space-y-3">

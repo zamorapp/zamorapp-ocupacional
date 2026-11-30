@@ -16,6 +16,7 @@ delete process.env.NEXT_PUBLIC_ESCRITORIO;
 delete process.env.ZAMORAPP_URL_PUBLICA;
 const jiti = createJiti(import.meta.url, { alias: { "@/": raiz, "server-only": vacio } });
 const { ACCIONES } = await jiti.import("../../src/lib/agentes/acciones.ts");
+const { GESTIONES, rutaGestion } = await jiti.import("../../src/lib/agentes/gestiones.ts");
 const { atenderMcp, leerLlave, llamarPuerta, responderMcp } = await jiti.import("../../src/lib/agentes/puerta.ts");
 
 const LLAVE = "zk_" + "a1".repeat(32);
@@ -68,12 +69,15 @@ test("el catálogo es la misma lista cerrada de la base", () => {
   const aprobaciones = migraciones.find((m) => m.endsWith("_agentes_constancias_y_cambios_citas.sql"));
   assert.ok(aprobaciones);
   const sqlAprobaciones = fs.readFileSync(new URL("../../supabase/migrations/" + aprobaciones, import.meta.url), "utf8");
+  const sqlGestiones = fs.readFileSync(new URL("../../supabase/migrations/20261130023430_propuestas_modulos_agente.sql", import.meta.url), "utf8");
   for (const [rpc, acciones] of familias) {
     const sql = definicion(rpc);
     const lista = (re) => [...sql.match(re)[1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
     // La 20261030964000 suma «ver_reporte» (lectura) a public.puerta_vigilancia parchando por texto
     const extra = (antes) => (rpc === "agente"
       ? [...suma(antes),
+        ...(antes === "resumen" && sqlGestiones.includes("''ver_gestion'', ''ver_preparados''") ? ["ver_gestion"] : []),
+        ...(antes === "crear_empresa" && sqlGestiones.includes("''proponer_gestion'', ''preparar_cambio_cita''") ? ["proponer_gestion"] : []),
         ...(antes === "crear_empresa" && sqlAprobaciones.includes("''preparar_constancia'', ''preparar_documento''") ? ["preparar_constancia"] : []),
         ...(antes === "crear_empresa" && sqlAprobaciones.includes("''preparar_cambio_cita'', ''preparar_constancia''") ? ["preparar_cambio_cita"] : [])]
       : rpc === "puerta_vigilancia" && antes === "resumen" && sql964.includes("''ver_reporte'') then false") ? ["ver_reporte"] : []);
@@ -86,6 +90,18 @@ test("el catálogo es la misma lista cerrada de la base", () => {
     assert.equal("ensayo" in a.esquema.properties, a.crea, `${a.nombre}: solo lo que crea lleva ensayo`);
     assert.ok(!/borra|elimin|modific|actualiz/i.test(a.nombre), a.nombre);
   }
+});
+
+test("cada propuesta anuncia el mismo ámbito y permiso que exige la base y conduce a una pantalla existente", () => {
+  const sql = fs.readFileSync(new URL("../../supabase/migrations/20261130023430_propuestas_modulos_agente.sql", import.meta.url), "utf8");
+  const registro = [...sql.matchAll(/\('([a-z_]+)','(paciente|traslado|empresa|contrato|org)','(documentos|cobros|vigilancia|base)'\)/g)]
+    .map(([, op, ambito, permiso]) => [op, ambito, permiso]);
+  assert.deepEqual(registro.sort(), Object.entries(GESTIONES).map(([op, g]) => [op,g.ambito,g.permiso]).sort());
+  for (const [op] of registro) {
+    const ruta = rutaGestion(op,"[id]","[id]");
+    assert.ok(fs.existsSync(new URL("../../src/app/(app)" + ruta + "/page.tsx", import.meta.url)), op);
+  }
+  assert.ok(!ACCIONES.some(a => a.nombre === "decidir_gestion_agente"));
 });
 
 test("la constancia solo se prepara con una fecha explícita y la puerta devuelve la bandeja", async () => {

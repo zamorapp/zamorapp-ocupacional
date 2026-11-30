@@ -125,6 +125,26 @@ test("entrar con internet y registrar la PC", { skip: omitir }, async () => {
   assert.equal(estado.d.equipo.id, equipoAntes, "la PC no pierde su registro");
 });
 
+test("las gestiones del agente se consultan en la nube y su aprobación no se encola sin internet", {skip: omitir}, async () => {
+  const tabla = "/rest/v1/agentes_gestiones";
+  const r = await pedir(tabla + "?select=id&limit=1", {token: tokenAdmin});
+  assert.equal(r.status, 200);
+  assert.ok(nube.estado.rest.includes(tabla));
+  nube.estado.caida = true;
+  try {
+    await nubeObj.comprobar();
+    const lectura = await pedir(tabla + "?select=id", {token: tokenAdmin});
+    assert.equal(lectura.status, 503);
+    const decision = await pedir("/rest/v1/rpc/decidir_gestion_agente", {metodo: "POST", token: tokenAdmin,
+      cuerpo: { p_id: "28900000-0000-4000-8000-000000000099", p_decision: "aprobada" }});
+    assert.equal(decision.status, 503);
+    assert.match(decision.json.message, /requiere internet/);
+  } finally {
+    nube.estado.caida = false;
+    await nubeObj.comprobar();
+  }
+});
+
 test("clave equivocada con internet: la nube la rechaza", { skip: omitir }, async () => {
   const r = await pedir("/auth/v1/token?grant_type=password", { metodo: "POST", cuerpo: { email: "meda@x", password: "otra" } });
   assert.equal(r.status, 400);

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { GESTIONES } from "@/lib/agentes/gestiones";
 import { ACCIONES } from "@/lib/agentes/acciones";
 import { obtenerSesion } from "@/lib/sesion";
 import { crearClienteServidor } from "@/lib/supabase/server";
@@ -36,6 +38,17 @@ export default async function Agentes({ searchParams }: { searchParams: Promise<
           Deja que Claude, ChatGPT, Gemini u otro agente trabaje en zamorApp por ti, solo cuando tú lo enciendes y solo en lo que aparece aquí.
         </p>
       </div>
+      {puede && <section className="space-y-2 rounded-xl border p-4">
+        <Link href="/borradores#gestiones-del-agente" className="font-semibold underline">Revisar gestiones del agente</Link>
+        <details>
+          <summary className="cursor-pointer py-2">Ver operaciones que puedo recibir como propuesta</summary>
+          <p className="mb-2 text-sm text-muted-foreground">La llave necesita permiso de creación. Cada propuesta se revisa de forma individual.</p>
+          {(["base","documentos","vigilancia","cobros"] as const).map((permiso)=><div key={permiso} className="mb-2">
+            <h3 className="font-medium">{{base:"Gestión administrativa", documentos:"Con la casilla de documentos", vigilancia:"Con vigilancia y reportes", cobros:"Con cobros y precios"}[permiso]}</h3>
+            <ul className="list-disc pl-5 text-sm">{Object.values(GESTIONES).filter(g=>g.permiso===permiso).map(g=><li key={g.titulo}>{g.titulo}</li>)}</ul>
+          </div>)}
+        </details>
+      </section>}
       {!puede ? (
         <p className="rounded-lg border bg-muted/40 p-4 text-sm">Solo el administrador maneja la puerta para agentes.</p>
       ) : error ? (

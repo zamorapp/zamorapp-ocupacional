@@ -8,6 +8,17 @@ import { revisaCambiosCitas } from "@/lib/agentes/cambios-citas";
 
 const idValido = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
+export async function decidirGestion(id: string, decision: "aprobada" | "descartada" | "completada") {
+  const sesion = await obtenerSesion();
+  if (!revisaCambiosCitas(sesion) || !idValido.test(id)) return { ok: false, mensaje: "Esta gestión requiere la cuenta titular." };
+  const db = await crearClienteServidor();
+  const { error } = await db.rpc("decidir_gestion_agente", { p_id: id, p_decision: decision });
+  if (error) return { ok: false, mensaje: error.code === "40001" ? error.message : "No se pudo confirmar la decisión. Comprueba la conexión y actualiza la bandeja." };
+  revalidatePath("/borradores");
+  revalidatePath("/panel");
+  return { ok: true, mensaje: "Decisión guardada." };
+}
+
 export async function avisosCambioCita(id: string): Promise<string[] | null> {
   const sesion = await obtenerSesion();
   if (!revisaCambiosCitas(sesion) || !idValido.test(id)) return null;
