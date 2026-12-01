@@ -8,8 +8,7 @@ alter table clinico.consultas
     (profesional_externo is not null or (proyecto_externo_id is null and precio_externo_usd is null))
     and (precio_externo_usd is null or precio_externo_usd > 0)
   );
-create index consultas_proyecto_externo on clinico.consultas(proyecto_externo_id,fecha)
-  where proyecto_externo_id is not null;
+create index consultas_proyecto_externo on clinico.consultas(org_id,empresa_id,proyecto_externo_id,fecha);
 select public.vistas_al_dia();
 
 -- Se vincula el PDF privado existente en la misma transacción que el borrador.
