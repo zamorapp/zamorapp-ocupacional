@@ -38,7 +38,10 @@ export const CONFIG = {
 
 // Funciones que escriben SOLO en tablas que sincronizan (sync.tablas.subible): corren en la base local y sus
 // cambios suben por la bandeja. Una función que toque otra tabla (versiones, recordatorios, accesos) va a la nube.
-export const RPC_ESCRITURA_LOCAL = new Set(["guardar_consulta", "firmar_consulta", "reabrir_consulta", "guardar_resultados", "duplicar_consulta"]);
+export const RPC_ESCRITURA_LOCAL = new Set([
+  "guardar_consulta", "firmar_consulta", "reabrir_consulta", "guardar_resultados", "duplicar_consulta",
+  "reemplazar_renglones_cobro",
+]);
 
 // Constancias: funciones que solo dejan rastro (bitácora de la lectura de laboratorio, quién abrió la historia). Sin
 // internet se validan en la copia local con las reglas de la base y quedan en local.constancias; la bandeja las sube
