@@ -7,11 +7,13 @@ import { Input } from "@/components/ui/input";
 import { esSinAntecedentes, SIN_ANTECEDENTES, type Antecedente } from "@/lib/consultas-tipos";
 import type { Item } from "@/lib/listas";
 import { cn } from "@/lib/utils";
-import { ahora } from "@/lib/fecha";
 
-type Props = { items: Item[]; valor: Antecedente[]; onChange: (v: Antecedente[]) => void };
+type Props = { items: Pick<Item, "id" | "nombre" | "grupo">[]; valor: Antecedente[]; onChange: (v: Antecedente[]) => void };
 
 const esFamiliar = (g: string | null) => g === "familiar";
+const esOtro = (id: string) => id.startsWith("otro-");
+const NEUROLOGICOS = { id: "neurologicos", nombre: "Neurológicos", grupo: "personal" };
+const HOSPITALIZACIONES = { id: "hospitalizaciones", nombre: "Hospitalizaciones", grupo: "personal" };
 
 function Fila({ item, marcado, onMarcar, onObservacion, placeholder }: {
   item: { id: string; nombre: string };
@@ -21,12 +23,12 @@ function Fila({ item, marcado, onMarcar, onObservacion, placeholder }: {
   placeholder: string;
 }) {
   return (
-    <div className="grid grid-cols-[13rem_minmax(0,1fr)] items-center gap-3">
+    <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[13rem_minmax(0,1fr)]">
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={Boolean(marcado)} onChange={(e) => onMarcar(e.target.checked)} className="size-4 accent-[var(--primary)]" />
         {item.nombre}
       </label>
-      {marcado && <Input value={marcado.observacion} placeholder={placeholder} className="h-8" onChange={(e) => onObservacion(e.target.value)} />}
+      {marcado && <Input aria-label={`Detalles de ${item.nombre}`} value={marcado.observacion} placeholder={placeholder} className="h-8" onChange={(e) => onObservacion(e.target.value)} />}
     </div>
   );
 }
@@ -35,9 +37,14 @@ function Fila({ item, marcado, onMarcar, onObservacion, placeholder }: {
 // Sin marcas, los documentos dicen "No refiere antecedentes…".
 export function Antecedentes({ items, valor, onChange }: Props) {
   const personales = items.filter((i) => !esFamiliar(i.grupo));
+  const historicos = valor.filter((a) => !esFamiliar(a.grupo) && !esSinAntecedentes(a) && !esOtro(a.id) && !personales.some((i) => i.id === a.id));
+  const opcionesPersonales = [...personales, ...historicos];
+  if (!opcionesPersonales.some((i) => i.id === NEUROLOGICOS.id || /^neurol[oó]gic/i.test(i.nombre))) opcionesPersonales.push(NEUROLOGICOS);
+  if (!opcionesPersonales.some((i) => i.id === HOSPITALIZACIONES.id || /hospitaliza|ingreso hospitalario/i.test(i.nombre))) opcionesPersonales.push(HOSPITALIZACIONES);
   const familiares = items.filter((i) => esFamiliar(i.grupo));
   const marcadosFamiliares = valor.filter((a) => esFamiliar(a.grupo));
-  const otrosFamiliares = marcadosFamiliares.filter((a) => a.id.startsWith("otro-"));
+  const otrosFamiliares = marcadosFamiliares.filter((a) => esOtro(a.id));
+  const otrosPersonales = valor.filter((a) => !esFamiliar(a.grupo) && esOtro(a.id));
   const [refiereFamiliares, setRefiereFamiliares] = useState(marcadosFamiliares.length > 0);
 
   const ninguno = valor.some(esSinAntecedentes);
@@ -47,6 +54,20 @@ export function Antecedentes({ items, valor, onChange }: Props) {
     onChange(si ? [...resto, { id: item.id, nombre: item.nombre, grupo: item.grupo, observacion: "" }] : resto.filter((x) => x.id !== item.id));
   };
   const observar = (id: string, observacion: string) => onChange(valor.map((x) => (x.id === id ? { ...x, observacion } : x)));
+  const agregarOtro = (grupo: "personal" | "familiar") => onChange([
+    ...valor.filter((a) => !esSinAntecedentes(a)),
+    { id: `otro-${crypto.randomUUID()}`, nombre: "", grupo, observacion: "" },
+  ]);
+  const editarOtro = (a: Antecedente, familiar: boolean) => (
+    <div key={a.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:grid-cols-[13rem_minmax(0,1fr)_auto]">
+      <Input aria-label={familiar ? "Enfermedad familiar" : "Otro antecedente personal"} value={a.nombre} placeholder={familiar ? "Enfermedad" : "Escribe el antecedente"}
+        className="h-8" onChange={(e) => onChange(valor.map((x) => x.id === a.id ? { ...x, nombre: e.target.value } : x))} />
+      <Input aria-label={familiar ? "Parentesco" : "Detalles del antecedente personal"} value={a.observacion} placeholder={familiar ? "Parentesco" : "Desde cuándo, tratamiento…"}
+        className="col-span-2 row-start-2 h-8 sm:col-span-1 sm:row-start-1" onChange={(e) => observar(a.id, e.target.value)} />
+      <button type="button" aria-label="Quitar antecedente" className="col-start-2 row-start-1 text-muted-foreground hover:text-destructive sm:col-start-3"
+        onClick={() => onChange(valor.filter((x) => x.id !== a.id))}><Trash2 className="size-4" /></button>
+    </div>
+  );
   const marcarNinguno = (si: boolean) => {
     if (si) setRefiereFamiliares(false);
     onChange(si ? [{ ...SIN_ANTECEDENTES }] : []);
@@ -67,9 +88,12 @@ export function Antecedentes({ items, valor, onChange }: Props) {
       </label>
       <div className={cn("space-y-2", ninguno && "opacity-50")}>
         <div className="text-sm font-medium">Personales</div>
-        {personales.map((a) => (
-          <Fila key={a.id} item={a} marcado={valor.find((x) => x.id === a.id)} onMarcar={(si) => marcar(a, si)} onObservacion={(v) => observar(a.id, v)} placeholder="Desde cuándo, tratamiento…" />
+        {opcionesPersonales.map((a) => (
+          <Fila key={a.id} item={a} marcado={valor.find((x) => x.id === a.id)} onMarcar={(si) => marcar(a, si)} onObservacion={(v) => observar(a.id, v)}
+            placeholder={/hospitaliza|ingreso hospitalario/i.test(a.nombre) ? "Fecha, motivo, tratamiento y evolución…" : "Desde cuándo, tratamiento…"} />
         ))}
+        {otrosPersonales.map((a) => editarOtro(a, false))}
+        <Button type="button" size="sm" variant="ghost" onClick={() => agregarOtro("personal")}><Plus /> Otro antecedente</Button>
         {sinPersonales && !ninguno && <p className="text-xs text-muted-foreground">Sin marcas: «No refiere antecedentes personales».</p>}
       </div>
 
@@ -94,18 +118,12 @@ export function Antecedentes({ items, valor, onChange }: Props) {
             {familiares.map((a) => (
               <Fila key={a.id} item={a} marcado={valor.find((x) => x.id === a.id)} onMarcar={(si) => marcar(a, si)} onObservacion={(v) => observar(a.id, v)} placeholder="Parentesco: madre, padre, abuelo…" />
             ))}
-            {otrosFamiliares.map((a) => (
-              <div key={a.id} className="grid grid-cols-[13rem_minmax(0,1fr)_auto] items-center gap-3">
-                <Input value={a.nombre} placeholder="Enfermedad" className="h-8" onChange={(e) => onChange(valor.map((x) => (x.id === a.id ? { ...x, nombre: e.target.value } : x)))} />
-                <Input value={a.observacion} placeholder="Parentesco" className="h-8" onChange={(e) => observar(a.id, e.target.value)} />
-                <button type="button" className="text-muted-foreground hover:text-destructive" onClick={() => onChange(valor.filter((x) => x.id !== a.id))}><Trash2 className="size-4" /></button>
-              </div>
-            ))}
+            {otrosFamiliares.map((a) => editarOtro(a, true))}
             <Button
               type="button"
               size="sm"
               variant="ghost"
-              onClick={() => onChange([...valor, { id: `otro-${ahora()}`, nombre: "", grupo: "familiar", observacion: "" }])}
+              onClick={() => agregarOtro("familiar")}
             >
               <Plus /> Otra enfermedad
             </Button>

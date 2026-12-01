@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { BOTONES_BIENESTAR } from "@/lib/bienestar";
+import { BOTONES_BIENESTAR, TEMAS } from "@/lib/bienestar";
 import { areasBienestar } from "@/lib/hojas-version";
 
 const nombres = new Map(BOTONES_BIENESTAR.map(({ clave, boton }) => [clave, boton]));
+const titulos = new Map(TEMAS.map(({ clave, titulo, grupos }) => [clave, [titulo, ...grupos.map((g) => g.titulo)].join(" ")]));
 const normalizar = (texto: string) => texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 
 export function SelectorBienestar({ temas, cambiar, limite, minimo = 0, desactivado }: {
@@ -16,9 +17,13 @@ export function SelectorBienestar({ temas, cambiar, limite, minimo = 0, desactiv
 }) {
   const [busqueda, setBusqueda] = useState("");
   const texto = normalizar(busqueda);
+  const palabras = texto.split(/\s+/).filter(Boolean);
   const areas = areasBienestar().map(({ titulo, claves }) => ({
     titulo,
-    claves: claves.filter((clave) => normalizar(`${titulo} ${nombres.get(clave) ?? ""}`).includes(texto)),
+    claves: claves.filter((clave) => {
+      const etiquetas = normalizar(`${titulo} ${nombres.get(clave) ?? ""} ${titulos.get(clave) ?? ""}`);
+      return palabras.every((palabra) => etiquetas.includes(palabra));
+    }),
   })).filter((area) => area.claves.length);
 
   return (

@@ -47,9 +47,14 @@ export function conVersion(versiones: Versiones | null | undefined, hoja: { diet
 
 // Para el buscador de Bienestar en «Hojas para el paciente»: cada tema en su área
 export const AREAS_BIENESTAR: { titulo: string; claves: string[] }[] = [
-  { titulo: "Dolor y articulaciones", claves: ["pausas", "lumbalgia", "cuello", "escoliosis", "hombro", "codo", "muneca", "rodilla", "pie", "hernias", "venas"] },
+  { titulo: "Dolor y articulaciones", claves: ["pausas", "lumbalgia", "cuello", "escoliosis", "hombro", "codo", "muneca", "rodilla", "pie", "esguince-tobillo-derecho", "esguince-tobillo-izquierdo", "hernias"] },
+  { titulo: "Circulación", claves: ["venas"] },
+  { titulo: "Evaluaciones ocupacionales", claves: [
+    "evaluacion-preempleo", "evaluacion-periodica", "evaluacion-prevacacional", "evaluacion-postvacacional",
+    "evaluacion-egreso", "evaluacion-reintegro", "evaluacion-cambio-puesto",
+  ] },
   { titulo: "Neurología, mareos y equilibrio", claves: ["equilibrio", "vppb", "meniere", "neuritis", "desmayo", "mppp", "cinetosis", "vertigo-trabajo"] },
-  { titulo: "Heridas y piel", claves: ["heridas", "quemaduras"] },
+  { titulo: "Lesiones, heridas y piel", claves: ["crioterapia-trauma", "heridas", "quemaduras"] },
   { titulo: "Respiratorio y alergias", claves: ["viral-respiratorio", "rinitis-alergica", "polvo-quimicos"] },
   { titulo: "Salud mental", claves: ["higiene", "estres", "ansiedad", "animo", "meditacion", "emocional", "sobrecarga", "acoso"] },
   { titulo: "Sueño", claves: ["sueno", "insomnio"] },

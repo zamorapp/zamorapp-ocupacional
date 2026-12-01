@@ -9,6 +9,8 @@ import { hoyCaracas, sumarDias } from "@/lib/fecha";
 import { buscarDiagnosticos, consultasDe, items, paciente, reposoDeConsulta } from "@/lib/movil/datos";
 import type { Fila, Motor } from "@/lib/movil/motor";
 import { cn } from "@/lib/utils";
+import type { Antecedente } from "@/lib/consultas-tipos";
+import { Antecedentes } from "@/app/(app)/atencion/[id]/antecedentes";
 
 type Dx = { id?: string; cie10: string; descripcion: string; principal: boolean; origen: string };
 type Examen = { clave: string; nombre: string; valor: string; normal: string };
@@ -67,6 +69,8 @@ export function FormConsulta({ motor, trabajadorId, consultaId, volver }: { moto
   const [guardando, setGuardando] = useState<string | null>(null);
   const [aviso, setAviso] = useState<{ ok: boolean; t: string } | null>(null);
   const motivos = useMemo(() => items(motor, "motivo_consulta"), [motor]);
+  const antecedentes = useMemo(() => items(motor, "antecedente_medico")
+    .map((i) => ({ id: s(i.id), nombre: s(i.nombre), grupo: i.grupo ? s(i.grupo) : null })), [motor]);
   const sugeridos = useMemo(() => (q.trim().length >= 2 ? buscarDiagnosticos(motor, q) : []), [motor, q]);
 
   if (!p) return <p className="text-sm text-muted-foreground">Paciente no encontrado en el teléfono.</p>;
@@ -184,6 +188,10 @@ export function FormConsulta({ motor, trabajadorId, consultaId, volver }: { moto
           </Bloque>
         )}
 
+        <Bloque titulo="Antecedentes">
+          <Antecedentes items={antecedentes} valor={lista<Antecedente>(c.antecedentes)} onChange={(v) => campo("antecedentes", v)} />
+        </Bloque>
+
         <Bloque titulo="Diagnósticos">
           {dx.map((d, i) => (
             <div key={d.cie10 + i} className="space-y-2 rounded-lg border p-2.5">
@@ -205,11 +213,11 @@ export function FormConsulta({ motor, trabajadorId, consultaId, volver }: { moto
           {sugeridos.length > 0 && (
             <ul className="max-h-64 divide-y overflow-y-auto rounded-lg border">
               {sugeridos.map((x) => (
-                <li key={x.cie10}>
+                <li key={JSON.stringify([x.fuente, x.cie10, x.descripcion])}>
                   <button type="button" className="flex w-full items-start gap-2 px-3 py-2 text-left text-sm active:bg-muted"
                     onClick={() => { setDx([...dx, { cie10: x.cie10, descripcion: x.descripcion, principal: !dx.length, origen: "comun" }]); setQ(""); }}>
                     <Plus className="mt-0.5 size-4 shrink-0 text-primary" />
-                    <span><span className="font-mono text-xs">{x.cie10}</span> {x.descripcion}{x.usos ? <span className="text-xs text-muted-foreground"> · usado {x.usos}</span> : null}</span>
+                    <span><span className="font-mono text-xs">{x.cie10}</span> {x.descripcion}<span className="block text-xs text-muted-foreground">{x.fuente}</span></span>
                   </button>
                 </li>
               ))}

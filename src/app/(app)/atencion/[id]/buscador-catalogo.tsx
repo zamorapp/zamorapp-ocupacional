@@ -78,6 +78,8 @@ export function BuscadorCatalogo(props: Props) {
   const [abierto, setAbierto] = useState(false);
   const [resultados, setResultados] = useState<Opcion[]>([]);
   const [buscando, setBuscando] = useState(false);
+  const [errorBusqueda, setErrorBusqueda] = useState(false);
+  const [intento, setIntento] = useState(0);
   const [activo, setActivo] = useState(0);
   const [abiertos, setAbiertos] = useState<Set<string>>(new Set());
   const [nuevo, setNuevo] = useState<{ nombre: string; codigo: string; error?: string; guardando?: boolean } | null>(null);
@@ -91,27 +93,34 @@ export function BuscadorCatalogo(props: Props) {
   const palabras = useMemo(() => palabrasDe(valor), [valor]);
 
   useEffect(() => {
+    setErrorBusqueda(false);
     if (!abierto || valor.trim().length < 2) {
       setResultados([]);
+      setBuscando(false);
       return;
     }
     let vigente = true;
     setBuscando(true);
-    // 150 ms: no busca en cada letra; mientras tanto la lista anterior queda atenuada
+    setResultados([]);
     const t = setTimeout(async () => {
-      const r = await buscarRef.current(valor);
-      if (!vigente) return;
-      setResultados(r);
-      setActivo(0);
-      navego.current = false;
-      setAbiertos(new Set());
-      setBuscando(false);
+      try {
+        const r = await buscarRef.current(valor);
+        if (!vigente) return;
+        setResultados(r);
+        setActivo(0);
+        navego.current = false;
+        setAbiertos(new Set());
+      } catch {
+        if (vigente) setErrorBusqueda(true);
+      } finally {
+        if (vigente) setBuscando(false);
+      }
     }, 150);
     return () => {
       vigente = false;
       clearTimeout(t);
     };
-  }, [valor, abierto]);
+  }, [valor, abierto, intento]);
 
   useEffect(() => {
     const fuera = (e: MouseEvent) => {
@@ -137,9 +146,9 @@ export function BuscadorCatalogo(props: Props) {
       if (s.resto > 0) f.push({ tipo: "mas", grupo: s.grupo, resto: s.resto });
     }
     // Nunca la primera opción: con Enter se elige lo encontrado, no se agrega por error
-    if (valor.trim().length >= 2 && !resultados.some((o) => plano(o.nombre) === plano(valor.trim()))) f.push({ tipo: "agregar" });
+    if (!buscando && !errorBusqueda && valor.trim().length >= 2 && !resultados.some((o) => plano(o.nombre) === plano(valor.trim()))) f.push({ tipo: "agregar" });
     return f;
-  }, [secciones, valor, resultados]);
+  }, [secciones, valor, resultados, buscando, errorBusqueda]);
 
   const indiceActivo = Math.min(activo, filas.length - 1);
 
@@ -153,7 +162,11 @@ export function BuscadorCatalogo(props: Props) {
     let base = resultados.filter((o) => o.codigo);
     for (const p of palabras.filter((x) => x.length >= 4).sort((x, y) => y.length - x.length)) {
       if (base.length) break;
-      base = (await buscarRef.current(p)).filter((o) => o.codigo);
+      try {
+        base = (await buscarRef.current(p)).filter((o) => o.codigo);
+      } catch {
+        break;
+      }
     }
     const unicos = [...new Map(base.map((o) => [o.codigo, o])).values()].slice(0, 6);
     setCercanosNuevo(unicos);
@@ -224,6 +237,13 @@ export function BuscadorCatalogo(props: Props) {
         />
         {buscando && <Loader2 className="mr-2 size-4 animate-spin text-muted-foreground" aria-hidden />}
       </div>
+
+      {abierto && errorBusqueda && (
+        <p role="alert" className="mt-1 text-xs text-destructive">
+          No se pudo completar la búsqueda.{" "}
+          <button type="button" className="underline" onClick={() => setIntento((n) => n + 1)}>Reintentar</button>
+        </p>
+      )}
 
       {mostrar && (
         <div className={cn("absolute z-30 mt-1 w-full overflow-hidden rounded-lg border bg-popover shadow-lg transition-opacity", buscando && "opacity-60")}>
