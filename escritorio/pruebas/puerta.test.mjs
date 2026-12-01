@@ -501,10 +501,11 @@ test("facturación sin internet: conserva el borrador y sincroniza sus renglones
   await enNube(`insert into public.cobro_items (id, cobro_id, org_id, consulta_id, descripcion, precio_usd)
     values ($1,$2,$3,$4,'Evaluación inicial ficticia',30)`, [anterior, nota, org, consulta]);
 
-  await replicaObj.ciclo();
+  await replicaObj.cicloTrasEscritura();
+  assert.equal(replicaObj.error, null, "se completó una copia posterior a la creación del borrador");
   const items = "select id, consulta_id, descripcion, cantidad::int, precio_usd::int from public.cobro_items where cobro_id=$1 order by orden";
   const [original] = await enLocal(items, [nota]);
-  assert.equal(original.id, anterior);
+  assert.equal(original?.id, anterior, "el renglón original bajó a Escritorio antes de desconectar");
 
   const externo = { consulta_id: consulta, descripcion: "Evaluación externa ficticia", cantidad: 1, precio_usd: 30, orden: 0 };
   const adicional = { descripcion: "Servicio de prueba", cantidad: 2, precio_usd: 15, orden: 1 };
