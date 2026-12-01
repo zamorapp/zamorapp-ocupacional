@@ -1,6 +1,7 @@
 // Contenido de la hoja de recomendaciones de bienestar que el médico entrega al trabajador: pausas activas (rutina
 // por zona del cuerpo y frecuencia), cuidados ocupacionales (lumbalgia, cuello, várices, hernias) y salud mental
 // (higiene mental, estrés, sobrecarga, acoso, inteligencia emocional, meditación, gerentes). Cada tema lleva su fuente. Antes de imprimir, el médico puede tocar cualquier texto y cambiarlo.
+import { TEMAS_OSTEOMUSCULARES } from "./bienestar-osteomuscular";
 
 export type EjercicioPausa = { figura: string; hacer: string; dosis: string };
 export type ZonaPausa = { zona: string; ejercicios: EjercicioPausa[] };
@@ -122,6 +123,7 @@ export type ComparaTema = { figura: string; bien: boolean; texto: string };
 // Los grupos de siempre conservan su número (claves «<clave>-<n>» de ?c= y de la versión del servicio): lo nuevo va aparte
 export type TemaBienestar = {
   clave: string; boton: string; titulo: string;
+  palabras?: string[];
   porque?: string[];
   grupos: { titulo?: string; alarma?: true; items: string[] }[];
   comparar?: ComparaTema[];
@@ -136,8 +138,8 @@ export type TemaBienestar = {
 export const TEMAS: TemaBienestar[] = [
   {
     clave: "lumbalgia",
-    boton: "Lumbalgia",
-    titulo: "Lumbalgia: cuidar la espalda baja en el trabajo",
+    boton: "Lumbalgia no traumática",
+    titulo: "Lumbalgia sin golpe reciente: cuidar la espalda baja en el trabajo",
     porque: [
       "Casi todos los dolores de la espalda baja vienen de músculos, ligamentos y articulaciones cansados o sobrecargados, no de una lesión grave. La mayoría mejora en 2 a 6 semanas.",
       "Moverse acelera la recuperación: el músculo activo recibe más sangre y se relaja. El reposo en cama lo debilita y el dolor dura más.",
@@ -741,23 +743,22 @@ export const TEMAS: TemaBienestar[] = [
   },
   {
     clave: "hombro",
-    boton: "Dolor de hombro",
-    titulo: "Dolor de hombro (manguito rotador): mover sin lastimar",
+    boton: "Omalgia · dolor de hombro sin golpe reciente",
+    titulo: "Omalgia: cuidados para el dolor de hombro sin golpe reciente",
     porque: [
-      "Los tendones del manguito rotador mueven y sostienen el hombro. Trabajar con los brazos en alto o repetir el mismo movimiento muchas horas los irrita y duelen al levantar el brazo.",
-      "Si se deja quieto, el hombro se pone rígido y pierde fuerza. El movimiento suave y el fortalecimiento progresivo son el tratamiento principal.",
-      "La mayoría mejora en semanas o pocos meses si se ajusta la tarea y se hacen los ejercicios a diario.",
+      "Omalgia significa dolor de hombro. Puede tener varias causas. Informe si empeora al alcanzar objetos, al acostarse sobre ese lado o durante una actividad concreta.",
+      "Cuando su evaluación lo permita, combine movimiento suave con cambios temporales en tareas que provocan dolor.",
     ],
     grupos: [
       {
         items: [
           "No inmovilizar el hombro: moverlo suave dentro de lo que no duele evita que se ponga rígido.",
-          "Evitar trabajar con los brazos por encima de los hombros: usar escalera o plataforma y acercar el trabajo.",
+          "Acerque los materiales y ajuste la altura de la tarea para mantener los codos cerca del cuerpo.",
           "Cargar pegado al cuerpo y con los codos doblados; no levantar peso con el brazo estirado.",
           "Ejercicios de péndulo: inclinado, dejar colgar el brazo y hacer círculos pequeños, 1 minuto, 3 veces al día.",
           "Hielo 15 minutos después de un esfuerzo si duele.",
           "Dormir boca arriba o del lado sano, con una almohada bajo el brazo que duele.",
-          "Consultar si no puede levantar el brazo, si el dolor no deja dormir o si dura más de 4 semanas.",
+          "Consulte si aparece debilidad marcada, no puede levantar el brazo o el dolor sigue limitando sus tareas o el sueño.",
         ],
       },
     ],
@@ -774,7 +775,7 @@ export const TEMAS: TemaBienestar[] = [
       { figura: "baston", titulo: "Subir con un palo", pasos: ["De pie o acostado, tome un palo de escoba con las dos manos.", "El brazo sano ayuda a subir el que duele por encima de la cabeza."], dosis: ["10 veces"] },
     ],
     nota: "Muévase hasta donde aparece una molestia leve, sin dolor fuerte. Si el dolor dura más de 2 horas después, haga menos.",
-    fuente: "Hopman K y cols., Clinical practice guidelines for the management of rotator cuff syndrome in the workplace, Univ. de Nueva Gales del Sur (2013). Diercks R y cols., Guía del síndrome de dolor subacromial, Acta Orthop 2014;85:314.",
+    fuente: "Guía APTA/JOSPT 2025 sobre dolor de hombro y tendinopatía del manguito rotador, doi:10.2519/jospt.2025.13182.",
   },
   {
     clave: "muneca",
@@ -811,7 +812,7 @@ export const TEMAS: TemaBienestar[] = [
   },
   {
     clave: "codo",
-    boton: "Codo (epicondilitis)",
+    boton: "Tendinitis externa del codo · epicondilitis",
     titulo: "Dolor de codo (epicondilitis o «codo de tenista»)",
     porque: [
       "La epicondilitis es una sobrecarga de los tendones que mueven la muñeca y los dedos, donde se pegan al hueso del codo, por fuera.",
@@ -1442,6 +1443,7 @@ export const TEMAS: TemaBienestar[] = [
     ],
     fuente: "DVLA (Reino Unido), Assessing fitness to drive: neurological disorders, «Dizziness» (2025). LOPCYMAT (2005), arts. 53 y 56. Colombia, Resolución 4272 de 2021 sobre trabajo en alturas (referencia). Guías AAO-HNSF 2017 y 2020.",
   },
+  ...TEMAS_OSTEOMUSCULARES,
   {
     clave: "evaluacion-preempleo",
     boton: "Preempleo · preparación para el puesto",

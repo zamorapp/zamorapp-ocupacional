@@ -51,3 +51,21 @@ test("las fichas nuevas están disponibles para seleccionar individualmente", ()
   assert.equal(frio?.ejercicios?.length, 3);
   assert.ok(frio?.grupos.some((g) => g.alarma));
 });
+
+test("las fichas osteomusculares conservan su clave y aparecen una vez en la zona correspondiente", () => {
+  const areas = areasBienestar();
+  const osteomusculares = areas.filter((a) => a.titulo.startsWith("Osteomuscular")).flatMap((a) => a.claves);
+  assert.equal(new Set(osteomusculares).size, osteomusculares.length);
+  for (const clave of [
+    "lumbalgia", "lumbalgia-traumatica", "cuello", "hombro", "manguito-rotador",
+    "esguince-muneca", "esguince-rodilla", "esguince-tobillo-derecho", "esguince-tobillo-izquierdo",
+    "codo", "tendinitis-codo-medial", "tendinitis-muneca-pulgar", "tendinitis-rotuliana", "tendinitis-aquiles",
+  ]) {
+    assert.ok(osteomusculares.includes(clave), clave);
+    assert.deepEqual(temasBienestar(clave), [clave]);
+    assert.equal(areas.flatMap((a) => a.claves).filter((c) => c === clave).length, 1);
+  }
+  for (const clave of ["lumbalgia-traumatica", "manguito-rotador", "esguince-muneca", "esguince-rodilla"]) {
+    assert.ok(TEMAS.find((t) => t.clave === clave)?.grupos.some((g) => g.alarma), clave);
+  }
+});

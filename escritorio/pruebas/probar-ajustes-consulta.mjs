@@ -15,10 +15,11 @@ export async function probarAjustesConsulta(pagina) {
   await pagina.getByRole("textbox", { name: "Otro antecedente personal" }).fill("Otro antecedente ficticio");
 
   await pagina.getByRole("tab", { name: /Diagnóstico/ }).click();
-  await pagina.getByRole("button", { name: "Agregar", exact: true }).click();
-  const buscador = pagina.getByRole("combobox").and(pagina.getByPlaceholder("Escribe el diagnóstico o el código…"));
+  const diagnostico = pagina.getByRole("tabpanel").filter({ hasText: "Diagnósticos (CIE-10)" });
+  await diagnostico.getByRole("button", { name: "Agregar", exact: true }).click();
+  const buscador = diagnostico.getByPlaceholder("Escribe el diagnóstico o el código…");
   await buscador.fill("venosa insuficiencia");
-  const lista = pagina.getByRole("listbox");
+  const lista = diagnostico.getByRole("listbox");
   await lista.getByText("Mis diagnósticos", { exact: true }).waitFor();
   await lista.getByText("CIE-10", { exact: true }).waitFor();
   await lista.getByRole("option", { name: /Insuficiencia venosa de prueba/ }).waitFor();
@@ -40,4 +41,11 @@ export async function probarAjustesConsulta(pagina) {
     await frio.getByText(paso, { exact: true }).waitFor();
   }
   assert.ok(await frio.locator("svg").count() >= 3);
+
+  await pagina.getByRole("searchbox", { name: "Buscar temas de bienestar" }).fill("esguinse rodila");
+  await pagina.getByRole("checkbox", { name: "Esguince de rodilla", exact: true }).check();
+  await pagina.locator('[data-prueba="tema-esguince-rodilla"]').waitFor();
+  await pagina.getByRole("searchbox", { name: "Buscar temas de bienestar" }).fill("tendinitis hombro");
+  await pagina.getByRole("checkbox", { name: /Lesión del manguito rotador/ }).check();
+  await pagina.locator('[data-prueba="tema-manguito-rotador"]').waitFor();
 }
