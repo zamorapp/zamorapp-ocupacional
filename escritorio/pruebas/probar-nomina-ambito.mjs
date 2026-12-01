@@ -61,10 +61,17 @@ export async function probarNominaAmbito(pagina) {
   for (const [ambito, total] of [["proyecto", "2"], ["general", "0"]]) {
     const q = new URLSearchParams({ ambito, desde: dia, hasta: dia });
     if (ambito === "proyecto") q.set("unidad", proyecto);
-    await pagina.goto(base + "/empresas/" + empresa + "/indicadores?" + q);
-    const valor = pagina.locator("dl div").filter({ has: pagina.getByText("Consultas", { exact: true }) }).locator("dd");
-    await valor.waitFor({ timeout: 30_000 });
-    if ((await valor.textContent()).trim() !== total) throw new Error("Indicador incorrecto en " + ambito);
+    let observado = "sin datos";
+    // Las consultas sembradas en la nube se incorporan en el siguiente ciclo de la copia local.
+    const limite = Date.now() + 90_000;
+    do {
+      await pagina.goto(base + "/empresas/" + empresa + "/indicadores?" + q);
+      const valor = pagina.locator("dl div").filter({ has: pagina.getByText("Consultas", { exact: true }) }).locator("dd");
+      observado = (await valor.textContent({ timeout: 15_000 })).trim();
+      if (observado === total) break;
+      await new Promise(resolver => setTimeout(resolver, 2500));
+    } while (Date.now() < limite);
+    if (observado !== total) throw new Error(`Indicador ${ambito}: se esperaba ${total} y se obtuvo ${observado} tras la sincronización`);
   }
   await pagina.goto(base + "/panel");
 }
