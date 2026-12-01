@@ -26,6 +26,14 @@ async function preparar() {
   });
 }
 
+async function elegirFecha(pagina) {
+  const campo = pagina.locator("input[name=alta_desde]");
+  await campo.fill(inicio);
+  // Los eventos sintéticos de fill() no siempre actualizan un date controlado por React.
+  await campo.press("ArrowUp");
+  await campo.press("ArrowDown");
+}
+
 export async function probarNominaAmbito(pagina) {
   const base = new URL(pagina.url()).origin;
   if (base !== "http://127.0.0.1:54332") throw new Error("La prueba exige el Escritorio local.");
@@ -33,7 +41,7 @@ export async function probarNominaAmbito(pagina) {
   await pagina.getByRole("button", { name: "Nuevo paciente" }).click();
   await pagina.locator("select[name=alta_proyecto]").selectOption(proyecto);
   await pagina.locator("select[name=alta_sede]").selectOption(sede);
-  await pagina.locator("input[name=alta_desde]").fill(inicio);
+  await elegirFecha(pagina);
   await pagina.locator("#cedula").fill("V-99160291");
   await pagina.locator("#nombres").fill("Paciente ficticio");
   await pagina.locator("#apellidos").fill("de prueba");
@@ -43,7 +51,7 @@ export async function probarNominaAmbito(pagina) {
   await pagina.goto(base + "/pacientes/importar?ambito=1&empresa=" + empresa);
   await pagina.locator("select[name=alta_proyecto]").selectOption(proyecto);
   await pagina.locator("select[name=alta_sede]").selectOption(sede);
-  await pagina.locator("input[name=alta_desde]").fill(inicio);
+  await elegirFecha(pagina);
   await pagina.locator('input[type=file]').setInputFiles({
     name: "nomina-ficticia.csv",
     mimeType: "text/csv",
