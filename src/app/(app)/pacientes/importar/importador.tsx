@@ -64,7 +64,7 @@ export function Importador({ cedulasExistentes, empresas, empresaInicial, modoAm
 
   const validas = filas.filter((f) => f.errores.length === 0);
   const conError = filas.length - validas.length;
-  const ambitoListo = Boolean(opciones.datos && (ambito.proyecto || ambito.sede) && validas.length <= MAXIMO_NOMINA_POR_AMBITO);
+  const ambitoListo = Boolean(opciones.datos && (ambito.proyecto || ambito.sede) && ambito.desde && validas.length <= MAXIMO_NOMINA_POR_AMBITO);
 
   return (
     <div className="space-y-6">
@@ -160,10 +160,11 @@ export function Importador({ cedulasExistentes, empresas, empresaInicial, modoAm
             <span className="font-medium">{filas.length} filas</span>
             <span className="rounded-full bg-ok/15 px-2.5 py-0.5 text-xs font-medium text-ok-texto">{validas.length} válidas</span>
             {conError > 0 && <span className="rounded-full bg-alerta/15 px-2.5 py-0.5 text-xs font-medium text-alerta-texto">{conError} con errores</span>}
+            {modoAmbito && ambitoListo && <span className="text-sm text-muted-foreground">Asignación desde {fecha(ambito.desde)}</span>}
             <Button
               className="ml-auto"
               disabled={validas.length === 0 || guardando || resultado?.ok || (modoAmbito && !ambitoListo)}
-              onClick={() => iniciar(async () => setResultado(await importarPacientes(empresa, validas, modoAmbito ? { ...ambito, desde: ambito.desde || opciones.datos!.hoy } : undefined)))}
+              onClick={() => iniciar(async () => setResultado(await importarPacientes(empresa, validas, modoAmbito ? ambito : undefined)))}
             >
               {guardando && <Loader2 className="animate-spin" />}
               Importar {validas.length} válidas
