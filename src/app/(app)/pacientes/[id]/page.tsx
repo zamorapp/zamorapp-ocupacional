@@ -34,6 +34,7 @@ import { extrasEnlace, resumenPerfiles } from "@/lib/registro-documentos-servido
 import { crearClienteServidor } from "@/lib/supabase/server";
 import type { EmpleoAnterior } from "@/lib/historia-laboral";
 import { HistoriaLaboral } from "./historia-laboral";
+import { EvaluacionExterna } from "./evaluacion-externa";
 import { BotonConsulta } from "./boton-consulta";
 import { EliminarTrabajador } from "./eliminar-trabajador";
 import { PasarAEmpresa } from "@/components/app/pasar-a-empresa";
@@ -141,6 +142,10 @@ export default async function FichaPaciente({ params }: Props) {
   const indicaciones = conBase && sesion.clinico ? await indicacionesDeTrabajador(t.id) : [];
   const porCumplir = indicaciones.filter((x) => x.estado === "pendiente");
   const emiteIndicacion = conBase && sesion.clinico && ["administrador", "gerente_medico", "medico"].includes(sesion.rol ?? "");
+  const proyectosExterna = emiteIndicacion && t.empresaId
+    ? await crearClienteServidor().then(db => db.from("proyectos_empresa").select("id,contrato,nombre")
+        .eq("empresa_id", t.empresaId!).order("contrato"))
+    : null;
   // Empresa inactiva: la ficha y toda su historia se ven; para atenderlo de nuevo se pasa a una empresa activa
   // Inactivo o egresado: «Reingresar» (misma u otra empresa) reemplaza a «Pasar a otra empresa»
   const fuera = t.estado === "inactivo" || t.estado === "egresado";
@@ -218,6 +223,11 @@ export default async function FichaPaciente({ params }: Props) {
                 ) : (
                   <BotonConsulta trabajadorId={t.id} habilitado={!sesion.demo && t.estado !== "inactivo"} distancia={emiteIndicacion} />
                 )}
+                {emiteIndicacion && <EvaluacionExterna trabajadorId={t.id} hoy={hoyCaracas()}
+                  puedeFacturar={sesion.rol === "administrador" || sesion.rol === "gerente_medico"}
+                  documentos={adjuntos.filter(a => a.tipo_mime === "application/pdf").map(({ id, nombre }) => ({ id, nombre }))}
+                  proyectos={(proyectosExterna?.data ?? []).map(p => ({ id: p.id, nombre: `${p.contrato} · ${p.nombre}` }))}
+                />}
                 {emiteIndicacion && <BotonIndicacion trabajadorId={t.id} nombre={`${t.nombres} ${t.apellidos}`} />}
                 {(listasEnlace || puedeEnviarDocumentos) && (() => {
                   const preparacion = listasEnlace ? {

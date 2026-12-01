@@ -38,10 +38,10 @@ const ESTILO: Record<Cobro["estado"], string> = {
 };
 const dias = (iso: string, hoy: string) => Math.round((Date.parse(hoy) - Date.parse(iso)) / 864e5);
 
-type Props = { searchParams: Promise<{ vista?: string; p?: string; desde?: string; hasta?: string }> };
+type Props = { searchParams: Promise<{ vista?: string; p?: string; desde?: string; hasta?: string; proyecto?: string; empresa?: string }> };
 
 export default async function Facturacion({ searchParams }: Props) {
-  const [q, sesion, empresaId, empresas, tasa0] = await Promise.all([searchParams, obtenerSesion(), empresaActivaId(), listarEmpresas(true), tasasDeHoy()]);
+  const [q, sesion, empresaActiva, empresas, tasa0] = await Promise.all([searchParams, obtenerSesion(), empresaActivaId(), listarEmpresas(true), tasasDeHoy()]);
   // Tasa BCV: si falta la de hoy se busca ya (máx. 8 s) para facturar con ella; si solo falta la de mañana, después de
   // responder. Respaldo del cron diario, porque GitHub corre su latido cada varias horas.
   let tasa = tasa0;
@@ -54,6 +54,8 @@ export default async function Facturacion({ searchParams }: Props) {
   const vista = VISTAS.some(([k]) => k === q.vista) ? q.vista! : "cobros";
   const editable = !sesion.demo && ["administrador", "gerente_medico", "recepcion"].includes(sesion.rol ?? "");
   const periodo = resolverPeriodo(q.p ?? "mes", q.desde, q.hasta);
+  const empresaId = (q.vista === "atendidos" && empresas.some(e => e.id === q.empresa)) ? q.empresa! : empresaActiva;
+  const proyecto = q.proyecto && /^[a-f0-9-]{36}$/i.test(q.proyecto) ? q.proyecto : undefined;
   const empresa = empresas.find((e) => e.id === empresaId);
 
   return (
@@ -171,11 +173,13 @@ export default async function Facturacion({ searchParams }: Props) {
       })()}
 
       {vista === "atendidos" && (async () => {
-        const atenciones = sesion.demo ? [] : await listarAtenciones(empresaId, periodo.desde, periodo.hasta);
+        const todas = sesion.demo ? [] : await listarAtenciones(empresaId, periodo.desde, periodo.hasta);
+        const contratos = [...new Map(todas.flatMap(a => a.proyectoId && a.contrato ? [[a.proyectoId, a.contrato] as const] : []))];
+        const atenciones = proyecto ? todas.filter(a => a.proyectoId === proyecto) : todas;
         const pendientes = atenciones.filter((a) => !a.cobroId).length;
         // Vigilancia, evaluaciones de puestos… del período sin cobrar: también abren la pregunta de facturar
-        const otros = editable && empresaId && !sesion.demo ? (await sugerenciasCobro(empresaId, periodo.desde, periodo.hasta)).length : 0;
-        const params = new URLSearchParams({ desde: periodo.desde, hasta: periodo.hasta, ...(empresaId ? { empresa: empresaId } : {}) });
+        const otros = editable && empresaId && !sesion.demo && !proyecto ? (await sugerenciasCobro(empresaId, periodo.desde, periodo.hasta)).length : 0;
+        const params = new URLSearchParams({ desde: periodo.desde, hasta: periodo.hasta, ...(empresaId ? { empresa: empresaId } : {}), ...(proyecto ? { proyecto } : {}) });
         // Atajos de mes: se factura casi siempre el mes que terminó
         const esteMes = resolverPeriodo("mes");
         const mesPasado = periodoAnterior(esteMes);
@@ -183,11 +187,16 @@ export default async function Facturacion({ searchParams }: Props) {
         return (
           <div className="space-y-3">
             {editable && empresa && pendientes + otros > 0 && (
-              <AvisoFacturar empresa={empresa.razonSocial} empresaId={empresa.id} desde={periodo.desde} hasta={periodo.hasta} pendientes={pendientes} otros={otros} etiqueta={atajos.find(([, p]) => p.desde === periodo.desde && p.hasta === periodo.hasta)?.[1].etiqueta ?? `del ${fecha(periodo.desde)} al ${fecha(periodo.hasta)}`} />
+              <AvisoFacturar proyecto={proyecto} empresa={empresa.razonSocial} empresaId={empresa.id} desde={periodo.desde} hasta={periodo.hasta} pendientes={pendientes} otros={otros} etiqueta={atajos.find(([, p]) => p.desde === periodo.desde && p.hasta === periodo.hasta)?.[1].etiqueta ?? `del ${fecha(periodo.desde)} al ${fecha(periodo.hasta)}`} />
             )}
             <form className="flex flex-wrap items-end gap-2">
               <input type="hidden" name="vista" value="atendidos" />
               <input type="hidden" name="p" value="rango" />
+              {q.empresa && empresaId && <input type="hidden" name="empresa" value={empresaId} />}
+              {contratos.length > 0 && <select aria-label="Contrato" name="proyecto" defaultValue={proyecto ?? ""} className="h-10 rounded-md border bg-card px-2 text-sm">
+                <option value="">Todos los ámbitos</option>
+                {contratos.map(([id, contrato]) => <option key={id} value={id}>Contrato {contrato}</option>)}
+              </select>}
               <div className="flex gap-1 rounded-lg border bg-card p-1">
                 {atajos.map(([t, p]) => (
                   <Link key={t} href={`/facturacion?vista=atendidos&p=rango&desde=${p.desde}&hasta=${p.hasta}`} className={cn("rounded-md px-3 py-1.5 text-sm transition", periodo.desde === p.desde && periodo.hasta === p.hasta ? "bg-primary text-primary-foreground" : "hover:bg-muted")}>{t}</Link>
@@ -221,7 +230,8 @@ export default async function Facturacion({ searchParams }: Props) {
                         <TableCell className="pl-5 font-mono text-sm">{fecha(a.fecha)}</TableCell>
                         <TableCell>{a.paciente}<div className="text-xs text-muted-foreground">{a.cedula}</div></TableCell>
                         <TableCell className="text-sm">{a.cargo ?? "—"}</TableCell>
-                        <TableCell className="text-sm">{a.motivo ?? "—"}</TableCell>
+                        <TableCell className="text-sm">{a.motivo ?? "—"}{a.contrato && <div className="text-xs text-muted-foreground">Contrato {a.contrato}</div>}
+                          {a.precioExternoUsd !== null && <div className="text-xs">{usd(a.precioExternoUsd)}</div>}</TableCell>
                         <TableCell className="text-sm">{a.aptitud ? ETIQUETA_APTITUD[a.aptitud as Aptitud] : "—"}</TableCell>
                         <TableCell className="pr-5 text-sm">{a.cobroId ? <Link href={`/facturacion/${a.cobroId}`} className="text-primary hover:underline">Cobrada</Link> : <span className="text-muted-foreground">Pendiente</span>}</TableCell>
                       </TableRow>

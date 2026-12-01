@@ -56,12 +56,12 @@ export async function tasasDeHoy(): Promise<{ hoy: TasaGuardada | null; proxima:
   return { hoy: tasaParaFecha(tasas, hoy), proxima: tasas.find((t) => t.fecha > hoy) ?? null };
 }
 
-export async function listarAtenciones(empresaId: string | null, desde: string, hasta: string): Promise<Atencion[]> {
+export async function listarAtenciones(empresaId: string | null, desde: string, hasta: string, proyectoId?: string): Promise<Atencion[]> {
   if (!supabaseConfigurado) return [];
   const supabase = await crearClienteServidor();
   let q = supabase
     .from("atenciones")
-    .select("id, trabajador_id, fecha, estado, paciente, cedula, cargo, motivo, motivo_codigo, aptitud, cobro_id")
+    .select("id, trabajador_id, fecha, estado, paciente, cedula, cargo, motivo, motivo_codigo, aptitud, cobro_id, proyecto_id, contrato, precio_externo_usd")
     .gte("fecha", desde)
     .lte("fecha", hasta)
     .neq("estado", "borrador")
@@ -69,6 +69,7 @@ export async function listarAtenciones(empresaId: string | null, desde: string, 
     .order("paciente")
     .limit(5000);
   if (empresaId) q = q.eq("empresa_id", empresaId);
+  if (proyectoId) q = q.eq("proyecto_id", proyectoId);
   const { data, error } = await q;
   if (error) throw error;
   return (data ?? []).map((a) => ({
@@ -83,6 +84,9 @@ export async function listarAtenciones(empresaId: string | null, desde: string, 
     motivoCodigo: a.motivo_codigo,
     aptitud: a.aptitud,
     cobroId: a.cobro_id,
+    proyectoId: a.proyecto_id,
+    contrato: a.contrato,
+    precioExternoUsd: a.precio_externo_usd == null ? null : Number(a.precio_externo_usd),
   }));
 }
 

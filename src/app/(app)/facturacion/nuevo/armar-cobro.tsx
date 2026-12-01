@@ -21,7 +21,7 @@ export function ArmarCobro({ empresaId, desde, hasta, atenciones, servicios, tas
   const [lineas, setLineas] = useState(() =>
     atenciones.map((a) => {
       const s = servicioParaMotivo(servicios, a.motivoCodigo);
-      return { atencion: a, incluir: Boolean(s), servicioId: s?.id ?? "", precio: s?.precioUsd ?? 0 };
+      return { atencion: a, incluir: a.precioExternoUsd !== null || Boolean(s), servicioId: s?.id ?? "", precio: a.precioExternoUsd ?? s?.precioUsd ?? 0 };
     }),
   );
   const [extras, setExtras] = useState<Extra[]>([]);
@@ -34,18 +34,18 @@ export function ArmarCobro({ empresaId, desde, hasta, atenciones, servicios, tas
   const porId = useMemo(() => new Map(servicios.map((s) => [s.id, s])), [servicios]);
 
   const items: ItemCobro[] = [
-    ...lineas.filter((l) => l.incluir && l.servicioId).map((l) => ({
-      servicioId: l.servicioId,
+    ...lineas.filter((l) => l.incluir && (l.servicioId || l.atencion.precioExternoUsd !== null)).map((l) => ({
+      servicioId: l.atencion.precioExternoUsd !== null ? null : l.servicioId,
       consultaId: l.atencion.id,
-      descripcion: porId.get(l.servicioId)?.nombre ?? "",
-      detalle: `${l.atencion.paciente} · ${l.atencion.cedula} · ${fecha(l.atencion.fecha)}`,
+      descripcion: l.atencion.precioExternoUsd !== null ? "Evaluación médica externa" : (porId.get(l.servicioId)?.nombre ?? ""),
+      detalle: `${l.atencion.paciente} · ${l.atencion.cedula} · ${fecha(l.atencion.fecha)}${l.atencion.contrato ? ` · Contrato ${l.atencion.contrato}` : ""}`,
       cantidad: 1,
       precioUsd: l.precio,
     })),
     ...extras.map((x) => ({ servicioId: x.servicioId, consultaId: x.consultaId, descripcion: x.descripcion, detalle: x.detalle, cantidad: x.cantidad, precioUsd: x.precioUsd })),
   ];
   const t = totales({ items, ivaPct: 0, igtfPct: 0, tasaBcv: tasa });
-  const sinServicio = lineas.filter((l) => l.incluir && !l.servicioId).length;
+  const sinServicio = lineas.filter((l) => l.incluir && !l.servicioId && l.atencion.precioExternoUsd === null).length;
 
   const alternar = (x: SugerenciaCobro) => {
     if (elegidas.has(x.clave)) return setExtras(extras.filter((y) => y.clave !== x.clave));
@@ -91,9 +91,9 @@ export function ArmarCobro({ empresaId, desde, hasta, atenciones, servicios, tas
                 <input type="checkbox" checked={l.incluir} onChange={(e) => setLineas(lineas.map((x, j) => (j === i ? { ...x, incluir: e.target.checked } : x)))} className="size-4 accent-[var(--primary)]" />
                 <div>
                   <div className="font-medium">{l.atencion.paciente}</div>
-                  <div className="text-xs text-muted-foreground">{fecha(l.atencion.fecha)} · {l.atencion.cedula} · {l.atencion.motivo ?? "Sin motivo"}</div>
+                  <div className="text-xs text-muted-foreground">{fecha(l.atencion.fecha)} · {l.atencion.cedula} · {l.atencion.motivo ?? "Sin motivo"}{l.atencion.contrato && ` · Contrato ${l.atencion.contrato}`}</div>
                 </div>
-                <select
+                {l.atencion.precioExternoUsd !== null ? <span>Evaluación médica externa</span> : <select
                   value={l.servicioId}
                   disabled={!l.incluir}
                   onChange={(e) => setLineas(lineas.map((x, j) => (j === i ? { ...x, servicioId: e.target.value, precio: porId.get(e.target.value)?.precioUsd ?? 0 } : x)))}
@@ -101,8 +101,8 @@ export function ArmarCobro({ empresaId, desde, hasta, atenciones, servicios, tas
                 >
                   <option value="">Elegir servicio…</option>
                   {servicios.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
-                </select>
-                <Input type="number" min={0} step="0.01" disabled={!l.incluir} value={l.precio} className="h-9" onChange={(e) => setLineas(lineas.map((x, j) => (j === i ? { ...x, precio: Number(e.target.value) } : x)))} />
+                </select>}
+                <Input aria-label="Importe en dólares" type="number" min={0} step="0.01" disabled={!l.incluir || l.atencion.precioExternoUsd !== null} value={l.precio} className="h-9" onChange={(e) => setLineas(lineas.map((x, j) => (j === i ? { ...x, precio: Number(e.target.value) } : x)))} />
               </li>
             ))}
           </ul>

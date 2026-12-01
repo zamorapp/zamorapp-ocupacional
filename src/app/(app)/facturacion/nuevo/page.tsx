@@ -9,17 +9,17 @@ import { ArmarCobro } from "./armar-cobro";
 export const metadata: Metadata = { title: "Nueva nota de cobro" };
 export const dynamic = "force-dynamic";
 
-export default async function NuevoCobro({ searchParams }: { searchParams: Promise<{ empresa?: string; desde?: string; hasta?: string; factura?: string }> }) {
+export default async function NuevoCobro({ searchParams }: { searchParams: Promise<{ empresa?: string; desde?: string; hasta?: string; factura?: string; proyecto?: string }> }) {
   const q = await searchParams;
   const dia = /^\d{4}-\d{2}-\d{2}$/;
-  if (!q.empresa || !q.desde || !q.hasta || !dia.test(q.desde) || !dia.test(q.hasta)) notFound();
+  if (!q.empresa || !q.desde || !q.hasta || !dia.test(q.desde) || !dia.test(q.hasta) || (q.proyecto && !/^[a-f0-9-]{36}$/i.test(q.proyecto))) notFound();
   const [empresas, atenciones, servicios, precios, tasa, sugerencias] = await Promise.all([
     listarEmpresas(),
-    listarAtenciones(q.empresa, q.desde, q.hasta),
+    listarAtenciones(q.empresa, q.desde, q.hasta, q.proyecto),
     listarServicios(true),
     preciosEmpresa(q.empresa),
     tasaVigente(),
-    sugerenciasCobro(q.empresa, q.desde, q.hasta),
+    q.proyecto ? [] : sugerenciasCobro(q.empresa, q.desde, q.hasta),
   ]);
   const empresa = empresas.find((e) => e.id === q.empresa);
   if (!empresa) notFound();

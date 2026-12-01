@@ -7,8 +7,8 @@ import { Button } from "@/components/ui/button";
 
 // Al ver los pacientes atendidos de una empresa con atenciones sin cobrar, se ofrece facturar ese período.
 // «Ignorar» lo esconde solo para esa empresa y ese período, en este equipo (nunca bloquea).
-export function AvisoFacturar({ empresa, empresaId, desde, hasta, pendientes, otros = 0, etiqueta }: { empresa: string; empresaId: string; desde: string; hasta: string; pendientes: number; otros?: number; etiqueta: string }) {
-  const clave = `zamorapp.facturar.ignorado.${empresaId}.${desde}.${hasta}`;
+export function AvisoFacturar({ empresa, empresaId, desde, hasta, pendientes, otros = 0, etiqueta, proyecto }: { empresa: string; empresaId: string; desde: string; hasta: string; pendientes: number; otros?: number; etiqueta: string; proyecto?: string }) {
+  const clave = `zamorapp.facturar.ignorado.${empresaId}.${desde}.${hasta}.${proyecto ?? ""}`;
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     let ignorado = false;
@@ -16,7 +16,7 @@ export function AvisoFacturar({ empresa, empresaId, desde, hasta, pendientes, ot
     setVisible(!ignorado);
   }, [clave]);
   if (!visible) return null;
-  const params = new URLSearchParams({ empresa: empresaId, desde, hasta, factura: "1" });
+  const params = new URLSearchParams({ empresa: empresaId, desde, hasta, factura: "1", ...(proyecto ? { proyecto } : {}) });
   const ignorar = () => { setVisible(false); try { localStorage.setItem(clave, "1"); } catch {} };
   return (
     <div role="status" data-aviso="facturar" className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3">

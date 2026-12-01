@@ -86,6 +86,9 @@ export type Atencion = {
   motivoCodigo: string | null;
   aptitud: string | null;
   cobroId: string | null;
+  proyectoId: string | null;
+  contrato: string | null;
+  precioExternoUsd: number | null;
 };
 
 export const ETIQUETA_CATEGORIA: Record<Categoria, string> = {
