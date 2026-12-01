@@ -8,6 +8,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { importarPacientes } from "../acciones";
+import { CamposAmbito, SIN_AMBITO, useOpcionesAmbito, type EmpresaConAmbitos } from "../ambito-laboral";
+import { MAXIMO_NOMINA_POR_AMBITO } from "@/lib/ambito-laboral";
 import { COLUMNAS_PLANTILLA, type FilaImportada, leerCSV, validarFilas } from "@/lib/importar";
 import { fecha } from "@/lib/pacientes";
 import { cn } from "@/lib/utils";
@@ -22,9 +24,9 @@ function descargarPlantilla() {
   URL.revokeObjectURL(url);
 }
 
-type Props = { cedulasExistentes: string[]; empresas: { id: string; nombre: string }[]; empresaInicial: string };
+type Props = { cedulasExistentes: string[]; empresas: EmpresaConAmbitos[]; empresaInicial: string; modoAmbito?: boolean };
 
-export function Importador({ cedulasExistentes, empresas, empresaInicial }: Props) {
+export function Importador({ cedulasExistentes, empresas, empresaInicial, modoAmbito = false }: Props) {
   const entrada = useRef<HTMLInputElement>(null);
   const [empresa, setEmpresa] = useState(empresaInicial);
   const [archivo, setArchivo] = useState<string | null>(null);
@@ -34,6 +36,9 @@ export function Importador({ cedulasExistentes, empresas, empresaInicial }: Prop
   const [arrastrando, setArrastrando] = useState(false);
   const [resultado, setResultado] = useState<{ ok: boolean; mensaje: string } | null>(null);
   const [guardando, iniciar] = useTransition();
+  const [ambito, setAmbito] = useState(SIN_AMBITO);
+  const elegida = empresas.find(e => e.id === empresa);
+  const opciones = useOpcionesAmbito(elegida, modoAmbito);
 
   async function procesar(f: File) {
     setLeyendo(true);
@@ -47,7 +52,7 @@ export function Importador({ cedulasExistentes, empresas, empresaInicial }: Prop
         const { default: leerExcel } = await import("read-excel-file");
         celdas = await leerExcel(f);
       }
-      const r = validarFilas(celdas, new Set(cedulasExistentes));
+      const r = validarFilas(celdas, new Set(modoAmbito ? [] : cedulasExistentes));
       setFilas(r.filas);
       setFaltantes(r.faltantes);
     } catch {
@@ -59,6 +64,7 @@ export function Importador({ cedulasExistentes, empresas, empresaInicial }: Prop
 
   const validas = filas.filter((f) => f.errores.length === 0);
   const conError = filas.length - validas.length;
+  const ambitoListo = Boolean(opciones.datos && (ambito.proyecto || ambito.sede) && validas.length <= MAXIMO_NOMINA_POR_AMBITO);
 
   return (
     <div className="space-y-6">
@@ -67,13 +73,18 @@ export function Importador({ cedulasExistentes, empresas, empresaInicial }: Prop
           <div className="space-y-4">
             <div className="space-y-2">
               <label className="text-sm font-medium">1. Empresa</label>
-              <Select value={empresa} onValueChange={setEmpresa}>
+              <Select value={empresa} disabled={guardando} onValueChange={id => { setEmpresa(id); setAmbito(SIN_AMBITO); setResultado(null); }}>
                 <SelectTrigger className="h-11! w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {empresas.map((e) => <SelectItem key={e.id} value={e.id}>{e.nombre}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
+            {modoAmbito && <>
+              <CamposAmbito empresa={elegida} opciones={opciones} valor={ambito} cambiar={valor => { setAmbito(valor); setResultado(null); }} lote disabled={guardando} />
+              <p className="text-xs text-muted-foreground">Las filas válidas del archivo recibirán esta misma asignación. Las fichas existentes conservan sus datos y el resto de la nómina de la empresa queda fuera de la operación.</p>
+              {validas.length > MAXIMO_NOMINA_POR_AMBITO && <p role="alert" className="text-sm text-destructive">Divide la nómina en archivos de hasta {MAXIMO_NOMINA_POR_AMBITO} filas válidas.</p>}
+            </>}
             <div className="space-y-2 text-sm">
               <p className="font-medium">Columnas</p>
               <p className="text-muted-foreground">
@@ -151,8 +162,8 @@ export function Importador({ cedulasExistentes, empresas, empresaInicial }: Prop
             {conError > 0 && <span className="rounded-full bg-alerta/15 px-2.5 py-0.5 text-xs font-medium text-alerta-texto">{conError} con errores</span>}
             <Button
               className="ml-auto"
-              disabled={validas.length === 0 || guardando || resultado?.ok}
-              onClick={() => iniciar(async () => setResultado(await importarPacientes(empresa, validas)))}
+              disabled={validas.length === 0 || guardando || resultado?.ok || (modoAmbito && !ambitoListo)}
+              onClick={() => iniciar(async () => setResultado(await importarPacientes(empresa, validas, modoAmbito ? { ...ambito, desde: ambito.desde || opciones.datos!.hoy } : undefined)))}
             >
               {guardando && <Loader2 className="animate-spin" />}
               Importar {validas.length} válidas

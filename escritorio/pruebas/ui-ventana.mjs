@@ -417,6 +417,11 @@ try {
     anotar(fallas.length ? `   PANTALLAS CON FALLA: ${fallas.length}` : "   todas las pantallas cargaron sin error");
   });
 
+  if (process.argv.includes("--nomina-ambito")) {
+    const { probarNominaAmbito } = await import("./probar-nomina-ambito.mjs");
+    await paso("alta e importación por contrato sin cambiar el indicador general", () => probarNominaAmbito(pagina));
+  }
+
   if (IMPRIMIR) {
     const documento = await paso("abrir el informe de vigilancia en su propia ventana", async () => {
       await pagina.goto(new URL("/reportes", pagina.url()).href, { waitUntil: "domcontentloaded" });

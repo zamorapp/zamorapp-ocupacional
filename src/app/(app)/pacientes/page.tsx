@@ -38,7 +38,7 @@ export default async function Pacientes({ searchParams }: { searchParams: Promis
       nuevo={empresaSoloLectura(sesion.rol) ? null : (
         <NuevoPaciente
           habilitado={!sesion.demo && empresas.length > 0}
-          empresas={empresas.filter(e => e.activa).map((e) => ({ id: e.id, nombre: e.razonSocial }))}
+          empresas={empresas.filter(e => e.activa).map(e => ({ id: e.id, nombre: e.razonSocial, proyectos: sesion.rol === "administrador" && e.gestionaProyectos, sucursales: sesion.rol === "administrador" && e.gestionaSucursales }))}
           empresaInicial={empresas.find((e) => e.activa && e.id === (nomina ?? empresaPedida))?.id ?? empresas.find((e) => e.activa && e.id === activa)?.id ?? empresas.find(e => e.activa)?.id ?? ""}
           tipos={tipos}
           cargos={cargos}
