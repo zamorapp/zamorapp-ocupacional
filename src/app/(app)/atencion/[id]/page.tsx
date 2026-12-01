@@ -65,6 +65,9 @@ export default async function Consulta({ params, searchParams }: { params: Promi
     demo ? null : siguienteEnEspera(),
   ]);
   if (!consulta) notFound();
+  const contratoExterno = consulta.proyectoExternoId
+    ? await crearClienteServidor().then(db => db.from("proyectos_empresa").select("contrato").eq("id", consulta.proyectoExternoId!).maybeSingle())
+    : null;
   // Lo que enfermería anotó en esta consulta (su evolución): lo ven el médico, el gerente médico y el administrador
   const notas = demo || !sesion.clinico ? [] : await notasDeConsulta(id);
   const tarjetaNotas = (
@@ -108,6 +111,10 @@ export default async function Consulta({ params, searchParams }: { params: Promi
           <EnviarTrabajador consultaId={id} servicio={org.nombre} />
         )}
       </div>
+      {consulta.profesionalExterno && <p className="rounded-lg border bg-card px-4 py-3 text-sm">
+        Evaluación realizada por <strong>{consulta.profesionalExterno}</strong>
+        {contratoExterno?.data?.contrato ? ` · Contrato ${contratoExterno.data.contrato}` : ""}
+      </p>}
       {sesion.clinico && (
         <ConsultaADistancia consultaId={consulta.datos.id} paciente={consulta.trabajador.nombre} telefonoFicha={distanciaDatos.telefonoFicha}
           inicial={distanciaDatos.tele} salaInicial={distanciaDatos.sala} firmada={consulta.datos.estado === "firmada"} abrirAlCargar={distancia === "1"}

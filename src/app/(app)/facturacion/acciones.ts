@@ -112,11 +112,10 @@ export async function actualizarCobro(cobro: Cobro): Promise<Resultado> {
   if (error) return { ok: false, mensaje: error.message };
   // En borrador se pueden ajustar los renglones
   if (cobro.estado === "borrador") {
-    await c.supabase.from("cobro_items").delete().eq("cobro_id", cobro.id);
-    const { error: e2 } = await c.supabase.from("cobro_items").insert(
-      cobro.items.filter((i) => i.descripcion.trim()).map((i, k) => ({
-        cobro_id: cobro.id,
-        org_id: c.sesion.orgId!,
+    const { error: e2 } = await c.supabase.rpc("reemplazar_renglones_cobro", {
+      p_cobro: cobro.id,
+      p_items: cobro.items.filter((i) => i.descripcion.trim()).map((i, k) => ({
+        // La base toma empresa y organización de la nota.,
         servicio_id: i.servicioId,
         consulta_id: i.consultaId,
         descripcion: i.descripcion.trim(),
@@ -125,7 +124,7 @@ export async function actualizarCobro(cobro: Cobro): Promise<Resultado> {
         precio_usd: i.precioUsd,
         orden: k,
       })),
-    );
+    });
     if (e2) return { ok: false, mensaje: e2.message };
   }
   revalidatePath("/facturacion");

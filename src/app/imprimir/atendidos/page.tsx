@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 // «Enviar a la empresa» genera el PDF de esta página en el servidor
 export const maxDuration = 60;
 
-type Props = { searchParams: Promise<{ empresa?: string; desde?: string; hasta?: string; cobro?: string }> };
+type Props = { searchParams: Promise<{ empresa?: string; desde?: string; hasta?: string; cobro?: string; proyecto?: string }> };
 
 
 // Relación administrativa para acompañar la factura (Cesar, 12-nov-2026): una fila por trabajador con nombre, cédula,
@@ -31,7 +31,7 @@ export default async function Atendidos({ searchParams }: Props) {
   const desde = cobro?.desde ?? q.desde ?? hoy.slice(0, 8) + "01";
   const hasta = cobro?.hasta ?? q.hasta ?? hoy;
   const enCobro = cobro ? new Set(cobro.items.map((i) => i.consultaId).filter(Boolean)) : null;
-  const [todas, empresas] = await Promise.all([listarAtenciones(empresaId, desde, hasta), listarEmpresas(true)]);
+  const [todas, empresas] = await Promise.all([listarAtenciones(empresaId, desde, hasta, !cobro && q.proyecto && /^[a-f0-9-]{36}$/i.test(q.proyecto) ? q.proyecto : undefined), listarEmpresas(true)]);
   const atenciones = enCobro ? todas.filter((a) => enCobro.has(a.id)) : todas;
   const empresa = empresas.find((e) => e.id === empresaId);
   const supabase = await crearClienteServidor();
