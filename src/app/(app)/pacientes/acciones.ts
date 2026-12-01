@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { MAXIMO_NOMINA_POR_AMBITO, type SeleccionAmbito } from "@/lib/ambito-laboral";
 import { invalidarEmpresas } from "@/lib/empresas";
 // Los reportes recuerdan sus cálculos unos minutos: cada cambio clínico los borra
 import { olvidar } from "@/lib/memo";
@@ -57,6 +58,32 @@ export async function dependenciasDeEmpresa(empresaId: string): Promise<string[]
   return (data ?? []).map((d) => d.nombre);
 }
 
+export type AmbitoAltaPaciente = {
+  proyectos: { id: string; contrato: string; nombre: string }[];
+  sedes: { id: string; nombre: string }[];
+  hoy: string;
+};
+
+/** Opciones del ámbito al dar de alta. Solo expone datos de la empresa seleccionada. */
+export async function opcionesAmbitoAltaPaciente(empresaId: string): Promise<AmbitoAltaPaciente | null> {
+  const sesion = await obtenerSesion();
+  if (sesion.demo || !sesion.orgId || sesion.rol !== "administrador") return null;
+  const db = await crearClienteServidor();
+  const empresa = await db.from("empresas").select("gestiona_proyectos, gestiona_sucursales")
+    .eq("id", empresaId).eq("org_id", sesion.orgId).eq("activa", true).eq("es_particular", false).maybeSingle();
+  if (empresa.error || !empresa.data) return null;
+  const [proyectos, sedes] = await Promise.all([
+    empresa.data.gestiona_proyectos
+      ? db.from("proyectos_empresa").select("id, contrato, nombre").eq("empresa_id", empresaId).order("nombre")
+      : { data: [], error: null },
+    empresa.data.gestiona_sucursales
+      ? db.from("sedes").select("id, nombre").eq("empresa_id", empresaId).eq("activa", true).order("nombre")
+      : { data: [], error: null },
+  ]);
+  if (proyectos.error || sedes.error) return null;
+  return { proyectos: proyectos.data ?? [], sedes: sedes.data ?? [], hoy: hoyCaracas() };
+}
+
 export async function crearPaciente(_: Resultado | null, datos: FormData): Promise<Resultado> {
   const sesion = await obtenerSesion();
   if (sesion.demo) return { ok: false, mensaje: "En modo demo no se guardan datos." };
@@ -69,6 +96,12 @@ export async function crearPaciente(_: Resultado | null, datos: FormData): Promi
   if (!empresaId) return { ok: false, mensaje: "Elige la empresa." };
   if (!cedula) return { ok: false, mensaje: "Cédula inválida. Ejemplo: V-12345678" };
   if (!nombres || !apellidos) return { ok: false, mensaje: "Escribe nombres y apellidos." };
+  const proyecto = texto(datos, "alta_proyecto");
+  const sede = texto(datos, "alta_sede");
+  const desde = texto(datos, "alta_desde");
+  if ((proyecto || sede) && (sesion.rol !== "administrador" || !desde || !/^\d{4}-\d{2}-\d{2}$/.test(desde))) {
+    return { ok: false, mensaje: "Verifica tu permiso y la fecha de inicio de la asignación." };
+  }
   const nacimiento = texto(datos, "fecha_nacimiento");
   if (nacimiento && nacimiento > hoyCaracas()) return { ok: false, mensaje: "La fecha de nacimiento no puede ser futura." };
 
@@ -82,27 +115,30 @@ export async function crearPaciente(_: Resultado | null, datos: FormData): Promi
     // El id se crea aquí y se inserta sin pedir la fila de vuelta: con las columnas de salud ocultas (#41), pedir la
     // representación de la fila nueva da 42501 en PostgREST según el rol y la versión (web y escritorio)
     const id = crypto.randomUUID();
-    const { error } = await supabase
-      .from("trabajadores")
-      .insert({
-        id,
-        org_id: sesion.orgId,
-        empresa_id: empresaId,
-        cedula,
-        nombres,
-        apellidos,
-        sexo: texto(datos, "sexo"),
-        fecha_nacimiento: nacimiento,
-        profesion: texto(datos, "profesion"),
-        fecha_ingreso: texto(datos, "fecha_ingreso"),
-        tipo_paciente_id: texto(datos, "tipo_paciente_id"),
-        turno: texto(datos, "turno"),
-        telefono: texto(datos, "telefono"),
-        correo: texto(datos, "correo"),
-        dependencia_id: cat.dependencia(texto(datos, "dependencia")),
-        puesto_id: cat.puesto(texto(datos, "cargo")),
-        estado: (texto(datos, "estado") ?? "activo") as "activo",
-      });
+    const paciente = {
+      id,
+      org_id: sesion.orgId,
+      empresa_id: empresaId,
+      cedula,
+      nombres,
+      apellidos,
+      sexo: texto(datos, "sexo"),
+      fecha_nacimiento: nacimiento,
+      profesion: texto(datos, "profesion"),
+      fecha_ingreso: texto(datos, "fecha_ingreso"),
+      tipo_paciente_id: texto(datos, "tipo_paciente_id"),
+      turno: texto(datos, "turno"),
+      telefono: texto(datos, "telefono"),
+      correo: texto(datos, "correo"),
+      dependencia_id: cat.dependencia(texto(datos, "dependencia")),
+      puesto_id: cat.puesto(texto(datos, "cargo")),
+      estado: (texto(datos, "estado") ?? "activo") as "activo",
+    };
+    const { error } = proyecto || sede
+      ? await supabase.rpc("registrar_paciente_con_ambito", {
+          p_paciente: paciente, p_proyecto: proyecto, p_sede: sede, p_desde: desde,
+        })
+      : await supabase.from("trabajadores").insert(paciente);
     if (error) {
       if (error.code !== "23505") return { ok: false, mensaje: "No se pudo guardar: " + error.message };
       // Cédula ya registrada: se dice en qué empresa está. Si es de una inactiva (candidato que vuelve), se pasa
@@ -129,13 +165,20 @@ export async function crearPaciente(_: Resultado | null, datos: FormData): Promi
   }
 }
 
-export async function importarPacientes(empresaId: string, filas: FilaImportada[]): Promise<Resultado> {
+export async function importarPacientes(empresaId: string, filas: FilaImportada[], ambito?: SeleccionAmbito): Promise<Resultado> {
   const sesion = await obtenerSesion();
   if (sesion.demo) return { ok: true, mensaje: `${filas.length} pacientes listos. En modo demo no se guardan.` };
   if (!sesion.orgId) return { ok: false, mensaje: "Tu usuario no tiene organización asignada." };
 
   const validas = filas.filter((f) => f.errores.length === 0);
   if (!validas.length) return { ok: false, mensaje: "No hay filas válidas para importar." };
+
+  if (ambito && (sesion.rol !== "administrador" || (!ambito.proyecto && !ambito.sede) || !/^\d{4}-\d{2}-\d{2}$/.test(ambito.desde))) {
+    return { ok: false, mensaje: "Elige el proyecto o la sucursal y la fecha de inicio con una cuenta administradora." };
+  }
+  if (ambito && validas.length > MAXIMO_NOMINA_POR_AMBITO) {
+    return { ok: false, mensaje: `Divide el archivo en grupos de hasta ${MAXIMO_NOMINA_POR_AMBITO} filas válidas.` };
+  }
 
   const supabase = await crearClienteServidor();
   try {
@@ -165,6 +208,18 @@ export async function importarPacientes(empresaId: string, filas: FilaImportada[
       tipo_paciente_id: tipos(f.tipoPaciente),
       estado: f.estado as "activo",
     }));
+    if (ambito) {
+      const { data, error } = await supabase.rpc("importar_nomina_con_ambito", {
+        p_empresa: empresaId, p_proyecto: ambito.proyecto || null, p_sede: ambito.sede || null,
+        p_desde: ambito.desde, p_filas: registros.map((r, i) => ({ ...r, fila: validas[i].fila })),
+      });
+      if (error) return { ok: false, mensaje: error.code === "23505" ? "Una cédula ya está registrada. Revisa el grupo y reintenta." : error.message };
+      invalidarEmpresas();
+      revalidatePath("/", "layout");
+      olvidar("");
+      const resultado = data as { nuevos: number; existentes: number };
+      return { ok: true, mensaje: `${resultado.nuevos} fichas nuevas y ${resultado.existentes} existentes asignadas a la ubicación del grupo.` };
+    }
     let guardados = 0;
     for (let i = 0; i < registros.length; i += 500) {
       const lote = registros.slice(i, i + 500);

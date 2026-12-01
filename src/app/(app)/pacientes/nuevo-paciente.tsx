@@ -9,10 +9,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { EntradaCargo } from "@/components/app/entrada-cargo";
 import { crearPaciente } from "./acciones";
+import { CamposAmbito, SIN_AMBITO, useOpcionesAmbito, type EmpresaConAmbitos } from "./ambito-laboral";
 
 type Props = {
   habilitado: boolean;
-  empresas: { id: string; nombre: string }[];
+  empresas: EmpresaConAmbitos[];
   empresaInicial: string;
   tipos: { id: string; nombre: string }[];
   cargos: Record<string, string[]>;
@@ -36,6 +37,9 @@ export function NuevoPaciente({ habilitado, empresas, empresaInicial, tipos, car
   const [abierto, setAbierto] = useState(Boolean(inicial && habilitado));
   const [empresa, setEmpresa] = useState(empresaInicial);
   const [estado, accion, enviando] = useActionState(crearPaciente, null);
+  const empresaConAmbitos = empresas.find(e => e.id === empresa);
+  const [ambito, setAmbito] = useState(SIN_AMBITO);
+  const opciones = useOpcionesAmbito(empresaConAmbitos, abierto);
 
   useEffect(() => {
     if (estado?.ok && estado.id) {
@@ -59,10 +63,11 @@ export function NuevoPaciente({ habilitado, empresas, empresaInicial, tipos, car
         <form action={accion} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <Label htmlFor="empresa_id" className="mb-1.5">Empresa *</Label>
-            <select id="empresa_id" name="empresa_id" value={empresa} onChange={(e) => setEmpresa(e.target.value)} required className={SELECT}>
+            <select id="empresa_id" name="empresa_id" value={empresa} onChange={e => { setEmpresa(e.target.value); setAmbito(SIN_AMBITO); }} required className={SELECT}>
               {empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
             </select>
           </div>
+          <CamposAmbito empresa={empresaConAmbitos} opciones={opciones} valor={ambito} cambiar={setAmbito} disabled={enviando} />
           <Campo id="cedula" etiqueta="Cédula *" placeholder="V-12345678" required autoFocus />
           <div>
             <Label htmlFor="tipo_paciente_id" className="mb-1.5">Tipo de paciente</Label>
@@ -110,7 +115,7 @@ export function NuevoPaciente({ habilitado, empresas, empresaInicial, tipos, car
           )}
           <div className="flex justify-end gap-2 sm:col-span-2">
             <DialogClose asChild><Button type="button" variant="ghost">Cancelar</Button></DialogClose>
-            <Button type="submit" disabled={enviando}>
+            <Button type="submit" disabled={enviando || (opciones.mostrar && !opciones.datos)}>
               {enviando && <Loader2 className="animate-spin" />} Guardar paciente
             </Button>
           </div>
