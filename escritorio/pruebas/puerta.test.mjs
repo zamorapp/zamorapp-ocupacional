@@ -163,6 +163,68 @@ test("primera copia completa a la PC", { skip: omitir }, async () => {
   assert.ok(cats.rows[0].n > 0);
 });
 
+test("facturación sin internet: conserva el borrador y sincroniza sus renglones sin duplicar el cobro", { skip: omitir || !postgrestReal, timeout: 60_000 }, async () => {
+  assert.equal(replicaObj.usuarioSincronia(), "00000000-0000-0000-0000-0000000000a1", "la sesión de copia tiene permiso de facturación");
+  const org = "10000000-0000-0000-0000-000000000001";
+  const empresa = "20000000-0000-0000-0000-00000000000a";
+  const nota = crypto.randomUUID(), consulta = crypto.randomUUID(), anterior = crypto.randomUUID();
+  const ruta = "/rest/v1/rpc/reemplazar_renglones_cobro";
+  await enNube("insert into public.cobros (id, org_id, empresa_id) values ($1,$2,$3)", [nota, org, empresa]);
+  await enNube(`insert into clinico.consultas (id, org_id, empresa_id, trabajador_id, profesional_externo, precio_externo_usd)
+    values ($1,$2,$3,$4,'Profesional de prueba',30)`, [consulta, org, empresa, TRAB]);
+  await enNube(`insert into clinico.adjuntos (org_id, trabajador_id, consulta_id, nombre, ruta, tipo_mime, tamano)
+    values ($1,$2,$3,'Prueba de facturación.pdf',$4,'application/pdf',120)`, [org, TRAB, consulta, `${org}/${TRAB}/${consulta}.pdf`]);
+  await enNube(`insert into public.cobro_items (id, cobro_id, org_id, consulta_id, descripcion, precio_usd)
+    values ($1,$2,$3,$4,'Evaluación inicial ficticia',30)`, [anterior, nota, org, consulta]);
+
+  await replicaObj.cicloTrasEscritura();
+  assert.equal(replicaObj.error, null, "se completó una copia posterior a la creación del borrador");
+  const items = "select id, consulta_id, descripcion, cantidad::int, precio_usd::int from public.cobro_items where cobro_id=$1 order by orden";
+  const [original] = await enLocal(items, [nota]);
+  assert.equal(original?.id, anterior, "el renglón original bajó a Escritorio antes de desconectar");
+
+  const externo = { consulta_id: consulta, descripcion: "Evaluación externa ficticia", cantidad: 1, precio_usd: 30, orden: 0 };
+  const adicional = { descripcion: "Servicio de prueba", cantidad: 2, precio_usd: 15, orden: 1 };
+  const guardar = (renglones) => pedir(ruta, { metodo: "POST", token: tokenAdmin, cuerpo: { p_cobro: nota, p_items: renglones } });
+  nube.estado.rest = [];
+  nube.estado.caida = true;
+  try {
+    await nubeObj.comprobar();
+    assert.equal(nubeObj.enLinea, false);
+    const cabecera = await pedir(`/rest/v1/cobros?id=eq.${nota}`, {
+      metodo: "PATCH", token: tokenAdmin, cuerpo: { observacion: "Borrador editado sin internet" },
+    });
+    assert.ok([200, 204].includes(cabecera.status), JSON.stringify(cabecera.json));
+    const cambio = await guardar([externo, adicional]);
+    assert.ok([200, 204].includes(cambio.status), JSON.stringify(cambio.json));
+    assert.ok(!nube.estado.rest.includes(ruta), "la edición se resuelve en la copia local");
+    const local = await enLocal(items, [nota]);
+    assert.deepEqual(local.map(({ descripcion, cantidad, precio_usd }) => ({ descripcion, cantidad, precio_usd })),
+      [externo, adicional].map(({ descripcion, cantidad, precio_usd }) => ({ descripcion, cantidad, precio_usd })));
+    assert.equal(local.reduce((total, fila) => total + fila.cantidad * fila.precio_usd, 0), 60);
+    assert.equal(local[0].consulta_id, consulta);
+
+    const rechazo = await guardar([{ ...externo, precio_usd: 31 }, adicional]);
+    assert.equal(rechazo.status, 400, JSON.stringify(rechazo.json));
+    assert.equal(rechazo.json.code, "22023");
+    assert.deepEqual(await enLocal(items, [nota]), local, "el fallo conserva el borrador completo");
+    assert.deepEqual(await enNube(items, [nota]), [original], "sin conexión la nube conserva la versión previa");
+
+    nube.estado.caida = false;
+    await nubeObj.comprobar();
+    await bandejaObj.subir();
+    await bandejaObj.subir();
+    assert.deepEqual(await enNube(items, [nota]), local, "la nube conserva el total y ninguna línea queda duplicada");
+    assert.deepEqual(await enNube("select estado, observacion from public.cobros where id=$1", [nota]),
+      [{ estado: "borrador", observacion: "Borrador editado sin internet" }]);
+    const ids = [anterior, ...local.map(fila => fila.id)];
+    assert.deepEqual(await enLocal("select estado from local.bandeja where tabla='public.cobro_items' and fila_id=any($1::uuid[])", [ids]), []);
+  } finally {
+    nube.estado.caida = false;
+    await nubeObj.comprobar();
+  }
+});
+
 test("C13: el avance de la copia llega al total y /zamorapp/estado lo da sin nombres de tabla", { skip: omitir }, async () => {
   const p = replicaObj.progreso;
   assert.ok(p && p.total > 0, "hay progreso");
@@ -487,67 +549,6 @@ test("sin internet: guardar en la PC queda pendiente y sube al volver la conexi�
   assert.equal((await pedir("/zamorapp/estado")).json.bandeja.pendientes, 0);
 });
 
-
-test("facturación sin internet: conserva el borrador y sincroniza sus renglones sin duplicar el cobro", { skip: omitir || !postgrestReal, timeout: 60_000 }, async () => {
-  const org = "10000000-0000-0000-0000-000000000001";
-  const empresa = "20000000-0000-0000-0000-00000000000a";
-  const nota = crypto.randomUUID(), consulta = crypto.randomUUID(), anterior = crypto.randomUUID();
-  const ruta = "/rest/v1/rpc/reemplazar_renglones_cobro";
-  await enNube("insert into public.cobros (id, org_id, empresa_id) values ($1,$2,$3)", [nota, org, empresa]);
-  await enNube(`insert into clinico.consultas (id, org_id, empresa_id, trabajador_id, profesional_externo, precio_externo_usd)
-    values ($1,$2,$3,$4,'Profesional de prueba',30)`, [consulta, org, empresa, TRAB]);
-  await enNube(`insert into clinico.adjuntos (org_id, trabajador_id, consulta_id, nombre, ruta, tipo_mime, tamano)
-    values ($1,$2,$3,'Prueba de facturación.pdf',$4,'application/pdf',120)`, [org, TRAB, consulta, `${org}/${TRAB}/${consulta}.pdf`]);
-  await enNube(`insert into public.cobro_items (id, cobro_id, org_id, consulta_id, descripcion, precio_usd)
-    values ($1,$2,$3,$4,'Evaluación inicial ficticia',30)`, [anterior, nota, org, consulta]);
-
-  await replicaObj.cicloTrasEscritura();
-  assert.equal(replicaObj.error, null, "se completó una copia posterior a la creación del borrador");
-  const items = "select id, consulta_id, descripcion, cantidad::int, precio_usd::int from public.cobro_items where cobro_id=$1 order by orden";
-  const [original] = await enLocal(items, [nota]);
-  assert.equal(original?.id, anterior, "el renglón original bajó a Escritorio antes de desconectar");
-
-  const externo = { consulta_id: consulta, descripcion: "Evaluación externa ficticia", cantidad: 1, precio_usd: 30, orden: 0 };
-  const adicional = { descripcion: "Servicio de prueba", cantidad: 2, precio_usd: 15, orden: 1 };
-  const guardar = (renglones) => pedir(ruta, { metodo: "POST", token: tokenAdmin, cuerpo: { p_cobro: nota, p_items: renglones } });
-  nube.estado.rest = [];
-  nube.estado.caida = true;
-  try {
-    await nubeObj.comprobar();
-    assert.equal(nubeObj.enLinea, false);
-    const cabecera = await pedir(`/rest/v1/cobros?id=eq.${nota}`, {
-      metodo: "PATCH", token: tokenAdmin, cuerpo: { observacion: "Borrador editado sin internet" },
-    });
-    assert.ok([200, 204].includes(cabecera.status), JSON.stringify(cabecera.json));
-    const cambio = await guardar([externo, adicional]);
-    assert.ok([200, 204].includes(cambio.status), JSON.stringify(cambio.json));
-    assert.ok(!nube.estado.rest.includes(ruta), "la edición se resuelve en la copia local");
-    const local = await enLocal(items, [nota]);
-    assert.deepEqual(local.map(({ descripcion, cantidad, precio_usd }) => ({ descripcion, cantidad, precio_usd })),
-      [externo, adicional].map(({ descripcion, cantidad, precio_usd }) => ({ descripcion, cantidad, precio_usd })));
-    assert.equal(local.reduce((total, fila) => total + fila.cantidad * fila.precio_usd, 0), 60);
-    assert.equal(local[0].consulta_id, consulta);
-
-    const rechazo = await guardar([{ ...externo, precio_usd: 31 }, adicional]);
-    assert.equal(rechazo.status, 400, JSON.stringify(rechazo.json));
-    assert.equal(rechazo.json.code, "22023");
-    assert.deepEqual(await enLocal(items, [nota]), local, "el fallo conserva el borrador completo");
-    assert.deepEqual(await enNube(items, [nota]), [original], "sin conexión la nube conserva la versión previa");
-
-    nube.estado.caida = false;
-    await nubeObj.comprobar();
-    await bandejaObj.subir();
-    await bandejaObj.subir();
-    assert.deepEqual(await enNube(items, [nota]), local, "la nube conserva el total y ninguna línea queda duplicada");
-    assert.deepEqual(await enNube("select estado, observacion from public.cobros where id=$1", [nota]),
-      [{ estado: "borrador", observacion: "Borrador editado sin internet" }]);
-    const ids = [anterior, ...local.map(fila => fila.id)];
-    assert.deepEqual(await enLocal("select estado from local.bandeja where tabla='public.cobro_items' and fila_id=any($1::uuid[])", [ids]), []);
-  } finally {
-    nube.estado.caida = false;
-    await nubeObj.comprobar();
-  }
-});
 
 // 16-nov (la cita de un paciente quedó «en consulta» sin su consulta): «Atender» guarda la cita, crea la consulta y
 // vuelve a guardar la cita con su consulta_id. Ese segundo guardado se funde en el cambio pendiente de la cita; si
