@@ -46,3 +46,15 @@ export async function guardarModulosColaborador(form: FormData) {
   const mensaje = error ? "No se pudieron guardar los módulos." : "Módulos guardados.";
   redirect(`/configuracion/usuarios/colaboradores?${new URLSearchParams({ empresa: String(form.get("empresa") ?? ""), mensaje })}`);
 }
+
+export async function vincularHistoricoExterno(form: FormData) {
+  const supabase = await crearClienteServidor();
+  const acceso = String(form.get("acceso") ?? "");
+  const { data, error } = await supabase.rpc("vincular_historico_externo", {
+    p_acceso: acceso,
+    p_adjuntos: form.getAll("adjunto").map(String),
+  });
+  const mensaje = error?.code === "22023" ? error.message
+    : error ? "No se pudo vincular el histórico." : `Documentos vinculados: ${data}.`;
+  redirect(`/configuracion/usuarios/colaboradores/historico?${new URLSearchParams({ acceso, mensaje })}`);
+}

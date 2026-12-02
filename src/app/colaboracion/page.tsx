@@ -29,18 +29,21 @@ export default async function Colaboracion({ searchParams }: { searchParams: Pro
   let consultas: ConsultaColaborador[] = [];
   let modulos: string[] = [];
   let motivos: MotivoColaborador[] = [];
+  let externas: { adjunto: string; trabajador: string; fecha: string; profesional: string; documento: string }[] = [];
   let solicitudes: { id: string; tipo: string; estado: string; archivo: string | null }[] = [];
   if (alcance?.rol === "seguridad") {
     const { data } = await supabase.rpc("mis_solicitudes_colaborador", { p_alcance: alcance.id });
     solicitudes = data ?? [];
   }
   if (alcance?.rol === "medico") {
-    const [lista, ficha, permisos, catalogo] = await Promise.all([
+    const [lista, ficha, permisos, catalogo, historicas] = await Promise.all([
       supabase.rpc("trabajadores_colaborador", { p_alcance: alcance.id, p_buscar: buscar }),
       seleccion ? supabase.rpc("trabajadores_colaborador", { p_alcance: alcance.id, p_trabajador: seleccion }) : Promise.resolve({ data: null }),
       supabase.rpc("modulos_colaboracion"),
       supabase.rpc("motivos_colaborador", { p_acceso: alcance.id }),
+      alcance.contrato ? supabase.rpc("historico_externo_colaborador", { p_alcance: alcance.id }) : Promise.resolve({ data: [] }),
     ]);
+    externas = historicas.data ?? [];
     modulos = ((permisos.data ?? []) as { id: string; modulos: string[] }[]).find((p) => p.id === alcance.id)?.modulos ?? [];
     motivos = (catalogo.data ?? []) as MotivoColaborador[];
     trabajadores = (lista.data ?? []) as TrabajadorColaborador[];
@@ -72,6 +75,17 @@ export default async function Colaboracion({ searchParams }: { searchParams: Pro
         </nav>
       )}
       {params.resultado && mensajes[params.resultado] && <p role="status" className="rounded-lg border p-3 text-sm">{mensajes[params.resultado]}</p>}
+      {externas.length > 0 && (
+        <section className="space-y-2 rounded-lg border bg-card p-4">
+          <h2 className="font-semibold">Evaluaciones externas del contrato</h2>
+          <ul className="divide-y">
+            {externas.map((f) => <li key={f.adjunto} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <span><strong>{f.trabajador}</strong><span className="block text-sm text-muted-foreground">{f.fecha} · {f.profesional}</span></span>
+              <a className="text-sm font-medium text-primary underline" href={`/colaboracion/historico/${f.adjunto}`} aria-label={`Descargar PDF: ${f.documento}`}>Descargar PDF original</a>
+            </li>)}
+          </ul>
+        </section>
+      )}
       {alcance?.rol === "seguridad" && (
         <>
         <form action={solicitarDesdeSeguridad} className="space-y-4 rounded-xl border bg-card p-4">
@@ -111,7 +125,7 @@ export default async function Colaboracion({ searchParams }: { searchParams: Pro
                 <input type="hidden" name="alcance" value={alcance.id} />
                 <input type="hidden" name="trabajador" value={trabajador.id} />
                 <input type="hidden" name="consulta" value={borrador?.id ?? ""} />
-                <CamposDocumentos motivos={motivos} modulos={modulos} borrador={opcionesBorrador} />
+                <CamposDocumentos motivos={motivos} modulos={modulos} borrador={opcionesBorrador}>
                 {([
                   ["motivo", "Motivo", borrador?.motivo_texto],
                   ["evaluacion", "Evaluación", borrador?.enfermedad_actual],
@@ -120,7 +134,8 @@ export default async function Colaboracion({ searchParams }: { searchParams: Pro
                 ] as const).map(([name, label, content]) => (
                   <label key={name} className="block space-y-1"><span>{label}</span><textarea className={campo} name={name} defaultValue={content ?? ""} rows={name === "motivo" ? 2 : 3} maxLength={6000} required={name === "motivo"} /></label>
                 ))}
-                <div className="flex flex-wrap gap-2">
+                </CamposDocumentos>
+                <div className="sticky bottom-0 z-10 flex flex-wrap gap-2 rounded-lg border bg-card p-2 shadow-sm">
                   <button className={boton} name="operacion" value="guardar">Guardar borrador</button>
                   <button className="rounded-lg border px-4 py-2.5 text-sm font-semibold" name="operacion" value="cerrar">Cerrar consulta</button>
                 </div>
