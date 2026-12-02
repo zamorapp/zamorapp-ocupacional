@@ -79,24 +79,29 @@ export function nombreItem(m: Motor, id: unknown) {
   return id ? s(m.tabla("public.lista_items").get(s(id))?.nombre) : "";
 }
 
-// Diagnósticos: primero los ya usados por el servicio (más frecuentes), luego el catálogo CIE-10; palabras en cualquier orden
+// Cada fuente tiene su propio cupo para que el historial no desplace el catálogo.
 export function buscarDiagnosticos(m: Motor, texto: string, limite = 15) {
   const palabras = sinAcentos(texto.trim()).split(/\s+/).filter(Boolean);
   if (!palabras.length) return [];
+  const coincide = (t: string) => { const x = sinAcentos(t); return palabras.every((p) => x.includes(p)); };
+  const textoDe = (codigo: string, descripcion: string) => `${codigo} ${codigo.replace(".", "")} ${descripcion}`;
+  const clave = (codigo: string, descripcion: string) => JSON.stringify([codigo, sinAcentos(descripcion)]);
+  const propios = items(m, "diagnostico")
+    .map((i) => ({ cie10: s(i.codigo), descripcion: s(i.nombre), usos: 0, fuente: "Mis diagnósticos" }))
+    .filter((i) => coincide(textoDe(i.cie10, i.descripcion))).slice(0, limite);
+  const clavesPropias = new Set(propios.map((i) => clave(i.cie10, i.descripcion)));
   const usos = new Map<string, { cie10: string; descripcion: string; usos: number }>();
   for (const d of m.tabla("clinico.diagnosticos").values()) {
-    const k = s(d.cie10);
+    const cie10 = s(d.cie10), descripcion = s(d.descripcion);
+    if (!coincide(textoDe(cie10, descripcion))) continue;
+    const k = clave(cie10, descripcion);
+    if (clavesPropias.has(k)) continue;
     const u = usos.get(k);
-    if (u) u.usos++; else usos.set(k, { cie10: k, descripcion: s(d.descripcion), usos: 1 });
+    if (u) u.usos++; else usos.set(k, { cie10, descripcion, usos: 1 });
   }
-  const coincide = (t: string) => { const x = sinAcentos(t); return palabras.every((p) => x.includes(p)); };
-  const usados = [...usos.values()].filter((u) => coincide(`${u.cie10} ${u.descripcion}`)).sort((a, b) => b.usos - a.usos);
-  const vistos = new Set(usados.map((u) => u.cie10));
-  const salida = usados.slice(0, limite);
-  for (const c of m.tabla("public.cie10").values()) {
-    if (salida.length >= limite) break;
-    if (vistos.has(s(c.codigo))) continue;
-    if (coincide(s(c.busqueda) || `${s(c.codigo)} ${s(c.descripcion)}`)) salida.push({ cie10: s(c.codigo), descripcion: s(c.descripcion), usos: 0 });
-  }
-  return salida;
+  const usados = [...usos.values()].sort((a, b) => b.usos - a.usos).slice(0, limite).map((d) => ({ ...d, fuente: "Más usados" }));
+  const oficiales = [...m.tabla("public.cie10").values()]
+    .filter((c) => coincide(s(c.busqueda) || textoDe(s(c.codigo), s(c.descripcion))))
+    .slice(0, limite).map((c) => ({ cie10: s(c.codigo), descripcion: s(c.descripcion), usos: 0, fuente: "CIE-10" }));
+  return [...propios, ...usados, ...oficiales];
 }

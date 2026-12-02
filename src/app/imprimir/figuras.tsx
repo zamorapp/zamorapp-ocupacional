@@ -422,6 +422,25 @@ const Torso = ({ y = 82 }: { y?: number }) => <path d={`M44 120 Q44 ${y + 4} 100
 const SillaG = () => <path d="M34 22 L34 72 M34 72 L84 72 M38 72 L38 114 M80 72 L80 114" stroke={G} strokeWidth={5} strokeLinecap="round" fill="none" />;
 
 const DOLOR: Record<string, React.ReactNode> = {
+  "frio-envolver": (<>
+    <path d="M30 35 L101 35 L116 91 L42 91 Z" fill="#fff8e8" stroke={N} strokeWidth={4} strokeLinejoin="round" />
+    <rect x={58} y={20} width={86} height={56} rx={10} fill="#d9eff7" stroke={T} strokeWidth={4} />
+    <path d="M67 31 H136 M82 46 L96 42 L101 57 L87 62 Z M111 48 L126 48 L126 62 L111 62 Z" fill="none" stroke={T} strokeWidth={3} />
+    <F d="M161 74 Q145 106 106 97" />
+  </>),
+  "frio-aplicar": (<>
+    <path d="M22 81 H104 Q119 81 122 66 L126 49 H147 L147 91 Q147 101 129 101 H22 Z" fill="#f6e3d4" stroke={T} strokeWidth={4} strokeLinejoin="round" />
+    <rect x={53} y={66} width={58} height={13} rx={5} fill="#fff8e8" stroke={N} strokeWidth={3} />
+    <rect x={59} y={42} width={46} height={23} rx={5} fill="#d9eff7" stroke={T} strokeWidth={4} />
+    <circle cx={163} cy={32} r={23} fill="white" stroke={T} strokeWidth={4} />
+    <path d="M163 20 V32 L173 38" stroke={T} strokeWidth={3.5} strokeLinecap="round" fill="none" />
+  </>),
+  "frio-retirar": (<>
+    <path d="M26 91 H100 Q115 91 120 75 L124 57 H145 L145 101 Q145 110 127 110 H26 Z" fill="#f6e3d4" stroke={T} strokeWidth={4} strokeLinejoin="round" />
+    <rect x={48} y={35} width={53} height={27} rx={6} fill="#d9eff7" stroke={T} strokeWidth={4} />
+    <F d="M74 30 L74 9" />
+    <Rotulo x={134} y={38} t="2 h" />
+  </>),
   // Lumbalgia
   "basculacion": (<><Colchoneta /><Cab x={30} y={88} /><L d="M42 92 L110 94 L138 62 L164 100" /><L d="M52 95 L92 98" /><F d="M84 62 L84 84" /><Rotulo x={96} y={52} t="5 s" /></>),
   "rodillas-pecho": (<><Colchoneta /><Cab x={30} y={88} /><L d="M42 92 L108 94 L86 58 L118 50" /><L d="M56 93 L84 64" /><F d="M150 74 Q146 42 116 36" /></>),

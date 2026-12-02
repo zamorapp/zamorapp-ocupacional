@@ -1,6 +1,7 @@
 // Contenido de la hoja de recomendaciones de bienestar que el médico entrega al trabajador: pausas activas (rutina
 // por zona del cuerpo y frecuencia), cuidados ocupacionales (lumbalgia, cuello, várices, hernias) y salud mental
 // (higiene mental, estrés, sobrecarga, acoso, inteligencia emocional, meditación, gerentes). Cada tema lleva su fuente. Antes de imprimir, el médico puede tocar cualquier texto y cambiarlo.
+import { TEMAS_OSTEOMUSCULARES } from "./bienestar-osteomuscular";
 
 export type EjercicioPausa = { figura: string; hacer: string; dosis: string };
 export type ZonaPausa = { zona: string; ejercicios: EjercicioPausa[] };
@@ -122,6 +123,7 @@ export type ComparaTema = { figura: string; bien: boolean; texto: string };
 // Los grupos de siempre conservan su número (claves «<clave>-<n>» de ?c= y de la versión del servicio): lo nuevo va aparte
 export type TemaBienestar = {
   clave: string; boton: string; titulo: string;
+  palabras?: string[];
   porque?: string[];
   grupos: { titulo?: string; alarma?: true; items: string[] }[];
   comparar?: ComparaTema[];
@@ -136,8 +138,8 @@ export type TemaBienestar = {
 export const TEMAS: TemaBienestar[] = [
   {
     clave: "lumbalgia",
-    boton: "Lumbalgia",
-    titulo: "Lumbalgia: cuidar la espalda baja en el trabajo",
+    boton: "Lumbalgia no traumática",
+    titulo: "Lumbalgia sin golpe reciente: cuidar la espalda baja en el trabajo",
     porque: [
       "Casi todos los dolores de la espalda baja vienen de músculos, ligamentos y articulaciones cansados o sobrecargados, no de una lesión grave. La mayoría mejora en 2 a 6 semanas.",
       "Moverse acelera la recuperación: el músculo activo recibe más sangre y se relaja. El reposo en cama lo debilita y el dolor dura más.",
@@ -222,42 +224,110 @@ export const TEMAS: TemaBienestar[] = [
     titulo: "Insuficiencia venosa (várices) y dolor de piernas por estar de pie o sentado",
     porque: [
       "Las venas de las piernas suben la sangre al corazón contra la gravedad, gracias a unas válvulas que no la dejan regresar y al bombeo de la pantorrilla al caminar.",
-      "De pie o sentado sin moverse, la pantorrilla no bombea: la sangre se acumula y al final de la jornada las piernas se hinchan, pesan, duelen y dan calambres.",
-      "Si las válvulas se dañan con los años aparecen várices, manchas oscuras y, sin cuidados, heridas que cuestan sanar. El movimiento y las medias frenan ese avance.",
-      "Estar de pie muchas horas también cansa músculos y pies: alternar la postura, el buen calzado y una alfombra antifatiga alivian el dolor.",
+      "La enfermedad venosa crónica puede causar pesadez, várices, hinchazón y cambios en la piel. La hinchazón y el dolor de piernas también tienen otras causas que requieren evaluación.",
     ],
     grupos: [
       {
-        titulo: "En el trabajo",
+        titulo: "En el trabajo: bipedestación o sedestación prolongada",
         items: [
-          "No pasar más de 1 hora de pie o sentado sin moverse: caminar o mover los tobillos 2 a 3 minutos.",
-          "De pie: pasar el peso de una pierna a la otra y subir en puntas de pie 15 veces cada hora.",
-          "Sentado: no cruzar las piernas; mover los pies en círculos y de punta a talón.",
-          "Medias de compresión graduada durante la jornada, puestas al levantarse (la presión la indica el médico).",
-          "Alejar las piernas de fuentes de calor (hornos, calderas) y evitar ropa ajustada en la cintura.",
+          "Si trabaja de pie en un punto fijo, acuerde rotación hacia tareas que pueda hacer sentado o que le permitan caminar. Cambie de postura con regularidad durante el turno.",
+          "Organice pausas breves para sentarse o caminar en una zona segura. Defina con salud ocupacional su frecuencia y duración según los síntomas, el puesto y la jornada.",
+          "Si el puesto lo permite, disponga de un asiento alto o regulable para alternar posturas y de un reposapiés fijo para cambiar el apoyo. En pisos duros, valore alfombra antifatiga con bordes seguros y sin riesgo de tropiezos.",
+          "Use calzado cómodo y compatible con el equipo de protección. En puestos sentados o de conducción, levántese y camine al parar en un lugar seguro. Mientras esté sentado y sin operar equipos, mueva suavemente los tobillos.",
+          "Si la hinchazón o el dolor empeoran pese a los ajustes, solicite reevaluación. Las restricciones y adaptaciones se deciden según la valoración clínica y las exigencias del puesto.",
         ],
       },
       {
         titulo: "En casa",
         items: [
-          "Elevar las piernas por encima del corazón 15 a 20 minutos al llegar.",
-          "Caminar 30 minutos diarios; nadar o montar bicicleta también ayudan.",
-          "Bajar de peso si hay sobrepeso: alivia la presión en las venas. No fumar.",
-          "Calzado cómodo con tacón bajo (2 a 4 cm); consultar si aparece una herida o úlcera en la pierna.",
-          "Urgencia: una sola pierna hinchada, caliente, roja o dolorosa (puede ser un coágulo).",
+          "Camine a un ritmo cómodo y eleve las piernas al descansar si eso alivia los síntomas.",
+          "Use compresión graduada solo según la indicación médica. El profesional debe valorar la circulación y elegir la talla y la presión adecuadas.",
+        ],
+      },
+      {
+        titulo: "Según los síntomas y el aspecto de la pierna",
+        items: [
+          "Arañitas o venas visibles sin molestias: coméntelo en una consulta de rutina si cambian o le preocupan.",
+          "Várices con dolor, picor o pesadez: consulte si los síntomas persisten o afectan la jornada.",
+          "Hinchazón persistente, manchas, eccema o piel endurecida: solicite evaluación para identificar la causa y decidir el tratamiento.",
+          "Herida abierta o antecedente de úlcera: acuda a control para el cuidado de la herida o la prevención de recaídas. Use compresión según el plan del profesional.",
+        ],
+      },
+      {
+        titulo: "Busque atención urgente",
+        alarma: true,
+        items: [
+          "Hinchazón súbita de una sola pierna, sobre todo con dolor, calor o enrojecimiento: requiere valoración urgente.",
+          "Falta de aire repentina, dolor de pecho, desmayo o tos con sangre: acuda a emergencia de inmediato.",
+          "Si sangra una várice, eleve la pierna y presione directamente con un paño limpio. Si el sangrado es abundante o no cede, acuda a emergencia.",
         ],
       },
     ],
     ejercicios: [
-      { figura: "puntas-pie", titulo: "Puntas de pie", pasos: ["De pie, apoyado en una mesa o pared.", "Suba en puntas de pie y baje despacio: la pantorrilla bombea la sangre hacia arriba."], dosis: ["15 veces", "Cada hora"] },
-      { figura: "talon-punta", titulo: "Talón y punta, sentado", pasos: ["Sentado, pies en el piso.", "Levante las puntas y luego los talones, como si pisara un pedal."], dosis: ["20 veces", "Cada hora"] },
-      { figura: "circulos-tobillo", titulo: "Círculos de tobillo", pasos: ["Sentado, estire una pierna con el pie en el aire.", "Dibuje círculos con el pie hacia un lado y hacia el otro."], dosis: ["10 cada lado", "Cada pie"] },
-      { figura: "marcha", titulo: "Marcha en el sitio", pasos: ["De pie, levante las rodillas una y otra vez.", "Mueva los brazos y respire tranquilo."], dosis: ["1 minuto", "Cada hora de pie"] },
+      { figura: "puntas-pie", titulo: "Puntas de pie", pasos: ["De pie, apoyado en una mesa o pared.", "Suba en puntas de pie y baje despacio: la pantorrilla ayuda al retorno venoso."], dosis: ["A ritmo cómodo", "En una pausa segura"] },
+      { figura: "talon-punta", titulo: "Talón y punta, sentado", pasos: ["Sentado, pies en el piso.", "Levante las puntas y luego los talones, como si pisara un pedal."], dosis: ["Movimientos suaves", "Cuando esté sentado"] },
+      { figura: "circulos-tobillo", titulo: "Círculos de tobillo", pasos: ["Sentado, estire una pierna con el pie en el aire.", "Dibuje círculos con el pie hacia un lado y hacia el otro."], dosis: ["A ritmo cómodo", "Cada pie"] },
+      { figura: "marcha", titulo: "Marcha en el sitio", pasos: ["De pie, levante las rodillas una y otra vez.", "Mueva los brazos y respire tranquilo."], dosis: ["Pausa breve", "Si el lugar es seguro"] },
       { figura: "piernas-arriba", titulo: "Piernas en alto", pasos: ["Acostado, apoye las piernas sobre almohadas, por encima del corazón.", "Mueva los tobillos de vez en cuando."], dosis: ["15 a 20 minutos", "Al llegar a casa"] },
       { figura: "bicicleta", titulo: "Bicicleta acostado", pasos: ["Boca arriba, piernas en el aire.", "Pedalee despacio, como en una bicicleta."], dosis: ["1 minuto", "En casa"] },
     ],
-    nota: "Si una sola pierna se hincha de repente, está caliente, roja o duele, no haga ejercicios: acuda a emergencia.",
-    fuente: "De Maeseneer MG y cols., Guía ESVS 2022 de enfermedad venosa crónica de miembros inferiores, Eur J Vasc Endovasc Surg 2022;63:184. CCOHS (Canadá), Working in a standing position.",
+    practica: "Pausas de movimiento según su evaluación",
+    nota: "Haga los ejercicios de forma cómoda y según la evaluación médica. Si aparece una señal de alarma, interrumpa la rutina y busque atención.",
+    fuente: "Guía ESVS 2022, doi:10.1016/j.ejvs.2021.12.024. Guía SVS/AVF/AVLS 2023, parte II, sobre várices. CDC, About Venous Thromboembolism. CCOHS, Working in a Standing Position.",
+  },
+  ...(["derecho", "izquierdo"] as const).map((lado): TemaBienestar => ({
+    clave: `esguince-tobillo-${lado}`,
+    boton: `Esguince de tobillo ${lado}`,
+    titulo: `Esguince de tobillo ${lado}: cuidados y retorno al trabajo`,
+    porque: [
+      "Esta hoja acompaña la evaluación del esguince lateral. El plan de apoyo y ejercicio depende de la gravedad y de las tareas del trabajo.",
+    ],
+    grupos: [
+      { titulo: "Al comienzo", items: [
+        "Proteja el tobillo. Use la tobillera o las muletas si se las indicaron y aumente el apoyo en forma gradual según su tolerancia y el plan médico.",
+        "Eleve el pie al descansar. Si le recomendaron frío, use una compresa envuelta en una toalla durante 10 a 15 minutos. Retírela si la piel se adormece o cambia de color.",
+      ] },
+      { titulo: "Vuelta al trabajo", items: [
+        "Acuerde tareas temporales según su capacidad de caminar y mantenerse de pie. Revise con salud ocupacional el uso de escaleras, la carga, los pisos irregulares y el manejo de equipos.",
+        "Retome esas tareas gradualmente según la evaluación médica. Consulte si continúa la sensación de que el tobillo falla o si empeoran el dolor o la hinchazón.",
+      ] },
+      { titulo: "Busque atención urgente", alarma: true, items: [
+        "Si no puede caminar unos pasos, el dolor es intenso o la hinchazón aumenta, solicite una valoración urgente.",
+        "Si el tobillo se ve deformado o el pie queda frío, azulado o adormecido, acuda a emergencia.",
+      ] },
+    ],
+    ejercicios: [
+      { figura: "talon-punta", titulo: "Movilidad suave", pasos: [`Sentado, mueva el pie ${lado} hacia arriba y hacia abajo en un recorrido cómodo.`], dosis: ["Cuando se lo indiquen"] },
+      { figura: "puntas-pie", titulo: "Recuperar fuerza", pasos: ["Cuando tolere apoyar, practique subir y bajar los talones con ambos pies y un apoyo firme, según su plan de rehabilitación."], dosis: ["Progrese con orientación clínica"] },
+    ],
+    practica: "Ejercicios para cuando se los indiquen",
+    nota: "Si el dolor o la hinchazón aumentan tras un ejercicio, deténgase y consulte cómo ajustar la actividad.",
+    fuente: "Martin RL y cols., guía APTA/JOSPT 2021 sobre esguince lateral de tobillo, doi:10.2519/jospt.2021.0302. NHS, Sprains and strains.",
+  })),
+  {
+    clave: "crioterapia-trauma",
+    boton: "Crioterapia y compresas frías tras un golpe o esguince",
+    titulo: "Crioterapia en lesiones traumáticas: cómo aplicar frío en casa",
+    porque: [
+      "El frío puede aliviar el dolor y ayudar a controlar la hinchazón temprana tras un golpe o esguince. Úselo como apoyo a las indicaciones de su evaluación.",
+    ],
+    grupos: [
+      { titulo: "Antes de empezar", items: [
+        "Use el frío sobre piel intacta y con sensibilidad normal. Si tiene mala circulación, alteración de la sensibilidad o una reacción conocida al frío, consulte antes de usarlo.",
+      ] },
+      { titulo: "Cuándo parar y pedir ayuda", alarma: true, items: [
+        "Retire la compresa si siente ardor, dolor creciente, hormigueo o adormecimiento, o si la piel se pone pálida, azulada o manchada.",
+        "Si después del golpe hay deformidad, dolor intenso, pérdida de sensibilidad o dificultad marcada para apoyar o mover la zona, busque atención urgente.",
+      ] },
+    ],
+    practica: "Aplicación paso a paso",
+    ejercicios: [
+      { figura: "frio-envolver", titulo: "Envuelva la compresa", pasos: ["Ponga hielo en una bolsa cerrada o use una compresa fría. Envuélvala en una toalla fina antes de acercarla a la piel."], dosis: ["Use una barrera de tela"] },
+      { figura: "frio-aplicar", titulo: "Aplique y revise", pasos: ["Apoye la compresa suavemente y ponga un temporizador. Revise el color y la sensibilidad de la piel cada 5 minutos."], dosis: ["10 a 15 minutos por sesión"] },
+      { figura: "frio-retirar", titulo: "Retire y deje descansar", pasos: ["Deje que la piel recupere su temperatura normal. Si hace falta, repita cada 2 a 3 horas mientras esté despierto durante los primeros dos días, según la indicación médica."], dosis: ["Deje al menos 2 horas entre sesiones"] },
+    ],
+    nota: "Evite dormir con la compresa puesta y aplicarla justo antes de una tarea que requiera fuerza, equilibrio o sensibilidad.",
+    fuente: "Gloucestershire Hospitals NHS, Soft tissue injuries to the foot and ankle e Ice and heat treatment at home. Guía APTA/JOSPT 2021, doi:10.2519/jospt.2021.0302.",
   },
   {
     clave: "hernias",
@@ -673,23 +743,22 @@ export const TEMAS: TemaBienestar[] = [
   },
   {
     clave: "hombro",
-    boton: "Dolor de hombro",
-    titulo: "Dolor de hombro (manguito rotador): mover sin lastimar",
+    boton: "Omalgia · dolor de hombro sin golpe reciente",
+    titulo: "Omalgia: cuidados para el dolor de hombro sin golpe reciente",
     porque: [
-      "Los tendones del manguito rotador mueven y sostienen el hombro. Trabajar con los brazos en alto o repetir el mismo movimiento muchas horas los irrita y duelen al levantar el brazo.",
-      "Si se deja quieto, el hombro se pone rígido y pierde fuerza. El movimiento suave y el fortalecimiento progresivo son el tratamiento principal.",
-      "La mayoría mejora en semanas o pocos meses si se ajusta la tarea y se hacen los ejercicios a diario.",
+      "Omalgia significa dolor de hombro. Puede tener varias causas. Informe si empeora al alcanzar objetos, al acostarse sobre ese lado o durante una actividad concreta.",
+      "Cuando su evaluación lo permita, combine movimiento suave con cambios temporales en tareas que provocan dolor.",
     ],
     grupos: [
       {
         items: [
           "No inmovilizar el hombro: moverlo suave dentro de lo que no duele evita que se ponga rígido.",
-          "Evitar trabajar con los brazos por encima de los hombros: usar escalera o plataforma y acercar el trabajo.",
+          "Acerque los materiales y ajuste la altura de la tarea para mantener los codos cerca del cuerpo.",
           "Cargar pegado al cuerpo y con los codos doblados; no levantar peso con el brazo estirado.",
           "Ejercicios de péndulo: inclinado, dejar colgar el brazo y hacer círculos pequeños, 1 minuto, 3 veces al día.",
           "Hielo 15 minutos después de un esfuerzo si duele.",
           "Dormir boca arriba o del lado sano, con una almohada bajo el brazo que duele.",
-          "Consultar si no puede levantar el brazo, si el dolor no deja dormir o si dura más de 4 semanas.",
+          "Consulte si aparece debilidad marcada, no puede levantar el brazo o el dolor sigue limitando sus tareas o el sueño.",
         ],
       },
     ],
@@ -706,7 +775,7 @@ export const TEMAS: TemaBienestar[] = [
       { figura: "baston", titulo: "Subir con un palo", pasos: ["De pie o acostado, tome un palo de escoba con las dos manos.", "El brazo sano ayuda a subir el que duele por encima de la cabeza."], dosis: ["10 veces"] },
     ],
     nota: "Muévase hasta donde aparece una molestia leve, sin dolor fuerte. Si el dolor dura más de 2 horas después, haga menos.",
-    fuente: "Hopman K y cols., Clinical practice guidelines for the management of rotator cuff syndrome in the workplace, Univ. de Nueva Gales del Sur (2013). Diercks R y cols., Guía del síndrome de dolor subacromial, Acta Orthop 2014;85:314.",
+    fuente: "Guía APTA/JOSPT 2025 sobre dolor de hombro y tendinopatía del manguito rotador, doi:10.2519/jospt.2025.13182.",
   },
   {
     clave: "muneca",
@@ -743,7 +812,7 @@ export const TEMAS: TemaBienestar[] = [
   },
   {
     clave: "codo",
-    boton: "Codo (epicondilitis)",
+    boton: "Tendinitis externa del codo · epicondilitis",
     titulo: "Dolor de codo (epicondilitis o «codo de tenista»)",
     porque: [
       "La epicondilitis es una sobrecarga de los tendones que mueven la muñeca y los dedos, donde se pegan al hueso del codo, por fuera.",
@@ -1373,6 +1442,84 @@ export const TEMAS: TemaBienestar[] = [
       },
     ],
     fuente: "DVLA (Reino Unido), Assessing fitness to drive: neurological disorders, «Dizziness» (2025). LOPCYMAT (2005), arts. 53 y 56. Colombia, Resolución 4272 de 2021 sobre trabajo en alturas (referencia). Guías AAO-HNSF 2017 y 2020.",
+  },
+  ...TEMAS_OSTEOMUSCULARES,
+  {
+    clave: "evaluacion-preempleo",
+    boton: "Preempleo · preparación para el puesto",
+    titulo: "Preempleo: preparación para el puesto",
+    grupos: [{ items: [
+      "Explique las tareas que hará, los turnos y si el puesto incluye esfuerzo físico, ruido, calor, conducción u otras exposiciones. Informe al servicio médico si hay alguna tarea que le cueste realizar.",
+      "Lleve la lista de medicamentos habituales, lentes o audífonos si los usa y los informes relacionados que le hayan pedido.",
+      "Antes de iniciar las tareas, confirme la inducción de seguridad, el equipo de protección y a quién reportar un incidente o síntoma.",
+    ] }],
+    fuente: "OIT, Principios directivos técnicos y éticos relativos a la vigilancia de la salud de los trabajadores, serie 72.",
+  },
+  {
+    clave: "evaluacion-periodica",
+    boton: "Evaluación periódica · seguimiento de exposiciones",
+    titulo: "Evaluación periódica: seguimiento de la salud en el puesto",
+    grupos: [{ items: [
+      "Informe cambios en turnos, productos, equipos o tareas desde el último control. Describa los síntomas que aparecen durante el turno y si mejoran en los días libres.",
+      "Revise con el servicio médico qué resultados se compararán con los controles anteriores y cuándo debe repetir los exámenes de su puesto.",
+      "Avise si el equipo de protección ya no ajusta bien o si un cambio en el proceso dificulta usarlo. Solicite revisión antes de volver a exponerse sin protección adecuada.",
+    ] }],
+    fuente: "OIT, Principios directivos técnicos y éticos relativos a la vigilancia de la salud de los trabajadores, serie 72.",
+  },
+  {
+    clave: "evaluacion-prevacacional",
+    boton: "Prevacacional · plan durante el descanso",
+    titulo: "Antes de vacaciones: plan durante el descanso",
+    grupos: [{ items: [
+      "Organice con anticipación el tratamiento habitual y las citas que coincidan con el descanso. Si viaja, lleve sus medicamentos identificados y en cantidad suficiente.",
+      "Anote los resultados, controles o referencias pendientes y confirme en qué fecha debe revisarlos o con quién comunicarse.",
+      "Si está en recuperación, acuerde qué actividades puede hacer durante las vacaciones y en qué situaciones debe consultar antes del retorno.",
+    ] }],
+    fuente: "ZamorApp Ocupacional · orientación para el seguimiento individual.",
+  },
+  {
+    clave: "evaluacion-postvacacional",
+    boton: "Postvacacional · retorno después de vacaciones",
+    titulo: "Después de vacaciones: retorno al puesto",
+    grupos: [{ items: [
+      "Cuente al servicio médico si durante el descanso tuvo una lesión, enfermedad o cambio de tratamiento que pueda influir en sus tareas. Lleve el informe correspondiente si lo tiene.",
+      "Al volver, revise con la supervisión si cambiaron la maquinaria, el procedimiento, los turnos o el equipo de protección mientras estuvo de vacaciones.",
+      "Si vuelve con síntomas o limitaciones nuevas, confirme con salud ocupacional cómo retomar las tareas que exigen fuerza, equilibrio, conducción o atención sostenida.",
+    ] }],
+    fuente: "ZamorApp Ocupacional · orientación para el retorno después de vacaciones.",
+  },
+  {
+    clave: "evaluacion-egreso",
+    boton: "Egreso · continuidad de los controles",
+    titulo: "Egreso: continuidad de los controles de salud",
+    grupos: [{ items: [
+      "Solicite al servicio médico los resultados y documentos que le corresponde conservar. Verifique cómo recibirá los estudios que aún estén pendientes.",
+      "Confirme si alguna exposición previa requiere seguimiento y cuál es el siguiente control. Anote los contactos para continuar la atención fuera de la empresa.",
+      "Si consulta más adelante por un problema que podría relacionarse con una exposición anterior, lleve los resultados, el cargo que desempeñó y las fechas aproximadas.",
+    ] }],
+    fuente: "OIT, Principios directivos técnicos y éticos relativos a la vigilancia de la salud de los trabajadores, serie 72.",
+  },
+  {
+    clave: "evaluacion-reintegro",
+    boton: "Reintegro después de reposo · retorno gradual",
+    titulo: "Reintegro después de reposo médico",
+    grupos: [{ items: [
+      "Lleve el informe del profesional tratante y explique qué movimientos, esfuerzos o tiempos de trabajo todavía le producen molestias.",
+      "Acuerde con salud ocupacional qué tareas retomará primero y cuándo se reevaluará la carga, el turno o la necesidad de pausas adicionales.",
+      "Si reaparecen síntomas durante una tarea, deténgase de manera segura y comuníquelo. Mantenga los controles de rehabilitación indicados.",
+    ] }],
+    fuente: "OIT, Principios directivos técnicos y éticos relativos a la vigilancia de la salud de los trabajadores, serie 72.",
+  },
+  {
+    clave: "evaluacion-cambio-puesto",
+    boton: "Cambio de puesto o reubicación · adaptación a tareas nuevas",
+    titulo: "Cambio de puesto o reubicación: adaptación a tareas nuevas",
+    grupos: [{ items: [
+      "Pida la descripción de las tareas nuevas e identifique qué exigencias cambiaron, como las posturas, la duración del turno o la manipulación de peso.",
+      "Verifique al iniciar que las adaptaciones acordadas estén disponibles, incluidos equipos de ayuda, mobiliario o procedimientos de apoyo.",
+      "En la primera revisión, explique qué tareas pudo hacer y cuáles requieren ajustes. Aclare con el servicio médico cuándo se evaluará de nuevo el plan.",
+    ] }],
+    fuente: "OIT, Principios directivos técnicos y éticos relativos a la vigilancia de la salud de los trabajadores, serie 72.",
   },
 ];
 

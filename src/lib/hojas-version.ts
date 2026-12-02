@@ -47,9 +47,20 @@ export function conVersion(versiones: Versiones | null | undefined, hoja: { diet
 
 // Para el buscador de Bienestar en «Hojas para el paciente»: cada tema en su área
 export const AREAS_BIENESTAR: { titulo: string; claves: string[] }[] = [
-  { titulo: "Dolor y articulaciones", claves: ["pausas", "lumbalgia", "cuello", "escoliosis", "hombro", "codo", "muneca", "rodilla", "pie", "hernias", "venas"] },
+  { titulo: "Osteomuscular · Espalda y cuello", claves: ["lumbalgia", "lumbalgia-traumatica", "cuello", "escoliosis"] },
+  { titulo: "Osteomuscular · Hombro y codo", claves: ["hombro", "manguito-rotador", "codo", "tendinitis-codo-medial"] },
+  { titulo: "Osteomuscular · Muñeca y mano", claves: ["esguince-muneca", "muneca", "tendinitis-muneca-pulgar"] },
+  { titulo: "Osteomuscular · Rodilla", claves: ["rodilla", "esguince-rodilla", "tendinitis-rotuliana"] },
+  { titulo: "Osteomuscular · Tobillo y pie", claves: ["esguince-tobillo-derecho", "esguince-tobillo-izquierdo", "pie", "tendinitis-aquiles"] },
+  { titulo: "Ergonomía y pausas activas", claves: ["pausas"] },
+  { titulo: "Circulación", claves: ["venas"] },
+  { titulo: "Evaluaciones ocupacionales", claves: [
+    "evaluacion-preempleo", "evaluacion-periodica", "evaluacion-prevacacional", "evaluacion-postvacacional",
+    "evaluacion-egreso", "evaluacion-reintegro", "evaluacion-cambio-puesto",
+  ] },
   { titulo: "Neurología, mareos y equilibrio", claves: ["equilibrio", "vppb", "meniere", "neuritis", "desmayo", "mppp", "cinetosis", "vertigo-trabajo"] },
-  { titulo: "Heridas y piel", claves: ["heridas", "quemaduras"] },
+  { titulo: "Lesiones, heridas y piel", claves: ["crioterapia-trauma", "heridas", "quemaduras"] },
+  { titulo: "Pared abdominal", claves: ["hernias"] },
   { titulo: "Respiratorio y alergias", claves: ["viral-respiratorio", "rinitis-alergica", "polvo-quimicos"] },
   { titulo: "Salud mental", claves: ["higiene", "estres", "ansiedad", "animo", "meditacion", "emocional", "sobrecarga", "acoso"] },
   { titulo: "Sueño", claves: ["sueno", "insomnio"] },

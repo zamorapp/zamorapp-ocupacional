@@ -1470,7 +1470,7 @@ export function EditorConsulta({ inicial, trabajador, medico, firmadaEnSame = nu
             {!d.sano && (
             <Seccion
               titulo="Diagnósticos (CIE-10)"
-              accion={<Button type="button" size="sm" variant="outline" onClick={() => set("diagnosticos", [...d.diagnosticos, { cie10: "", descripcion: "", sistema: "", origen: "comun", principal: d.diagnosticos.length === 0 }])}><Plus /> Agregar</Button>}
+              accion={<Button type="button" size="sm" variant="outline" aria-label="Agregar diagnóstico" onClick={() => set("diagnosticos", [...d.diagnosticos, { cie10: "", descripcion: "", sistema: "", origen: "comun", principal: d.diagnosticos.length === 0 }])}><Plus /> Agregar</Button>}
             >
               {d.diagnosticos.length === 0 && <p className="text-sm text-muted-foreground">Sin diagnósticos. Pulsa Agregar y escribe parte del nombre o del código.</p>}
               {d.diagnosticos.map((x, i) => (

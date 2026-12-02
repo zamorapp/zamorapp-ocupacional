@@ -422,6 +422,11 @@ try {
     await paso("alta e importación por contrato sin cambiar el indicador general", () => probarNominaAmbito(pagina));
   }
 
+  if (process.argv.includes("--ajustes-consulta")) {
+    const { probarAjustesConsulta } = await import("./probar-ajustes-consulta.mjs");
+    await paso("diagnósticos, antecedentes y fichas de bienestar en la ventana nativa", () => probarAjustesConsulta(pagina));
+  }
+
   if (IMPRIMIR) {
     const documento = await paso("abrir el informe de vigilancia en su propia ventana", async () => {
       await pagina.goto(new URL("/reportes", pagina.url()).href, { waitUntil: "domcontentloaded" });

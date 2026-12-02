@@ -24,10 +24,37 @@ export type Resultado = { ok: boolean; mensaje: string };
 export type DiagnosticoEncontrado = { cie10: string; descripcion: string; usos: number };
 
 export async function buscarDiagnosticos(texto: string): Promise<DiagnosticoEncontrado[]> {
-  if (texto.trim().length < 2) return [];
+  const consulta = texto.trim().slice(0, 200);
+  const palabras = consulta.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().match(/[a-z0-9]+(?:\.[a-z0-9]+)*/g) ?? [];
+  if (consulta.length < 2 || !palabras.length) return [];
+  const sesion = await obtenerSesion();
+  if (!sesion.orgId || !sesion.clinico || sesion.demo) return [];
   const supabase = await crearClienteServidor();
-  const { data } = await supabase.rpc("buscar_diagnosticos", { p_texto: texto, p_limite: 40 });
-  return (data ?? []) as DiagnosticoEncontrado[];
+  const inventario = supabase.from("lista_items").select("nombre, codigo")
+    .eq("org_id", sesion.orgId).eq("lista", "diagnostico").eq("activo", true)
+    .order("orden").order("nombre").order("id");
+  let catalogo = supabase.from("cie10").select("codigo, descripcion");
+  for (const palabra of palabras) catalogo = catalogo.like("busqueda", `%${palabra}%`);
+  const [primeraPagina, historial, oficial] = await Promise.all([
+    inventario.range(0, 499),
+    supabase.rpc("buscar_diagnosticos", { p_texto: palabras.join(" "), p_limite: 40 }),
+    catalogo.order("codigo").limit(20),
+  ]);
+  if (oficial.error) throw new Error("No se pudo consultar CIE-10.");
+  const propios: DiagnosticoEncontrado[] = [];
+  for (let inicio = 0, pagina = primeraPagina; ; inicio += 500, pagina = await inventario.range(inicio, inicio + 499)) {
+    if (pagina.error) throw new Error("No se pudo consultar el inventario de diagnósticos.");
+    for (const item of pagina.data) {
+      const codigo = item.codigo ?? "";
+      const etiqueta = `${codigo} ${codigo.replace(".", "")} ${item.nombre}`.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+      if (palabras.every((p) => etiqueta.includes(p))) propios.push({ cie10: codigo, descripcion: item.nombre, usos: 1000000 });
+      if (propios.length >= 25) break;
+    }
+    if (propios.length >= 25 || pagina.data.length < 500) break;
+  }
+  // En algunas copias locales la consulta histórica puede fallar. El inventario y CIE-10 son independientes.
+  const usados = ((historial.data ?? []) as DiagnosticoEncontrado[]).filter((d) => d.usos > 0 && d.usos < 900000);
+  return [...propios, ...usados, ...oficial.data.map((d) => ({ cie10: d.codigo, descripcion: d.descripcion, usos: 0 }))];
 }
 
 // «Alerta para la próxima evaluación»: la deja cualquiera del personal clínico; la base pone autor, hora y empresa
