@@ -1,5 +1,6 @@
 import "server-only";
 import { existsSync } from "node:fs";
+import { basename, join } from "node:path";
 import type { Browser } from "puppeteer-core";
 
 // Chromium sin ventana: solo lo usa la ruta /api/pdf, la única función de Vercel que lleva su binario (67 MB).
@@ -8,15 +9,21 @@ import type { Browser } from "puppeteer-core";
 // así la RLS decide qué datos salen y el PDF es idéntico al impreso.
 // En Vercel usa @sparticuz/chromium; en la PC (escritorio o desarrollo) el Edge o Chrome instalado, o CHROME_PATH.
 
-const CANDIDATOS = [
-  process.env.CHROME_PATH,
-  "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-  "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-  "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-  "/usr/bin/chromium",
-  "/usr/bin/chromium-browser",
-  "/usr/bin/google-chrome",
-];
+function navegadoresLocales() {
+  const local = process.env.LOCALAPPDATA;
+  const candidatos = [
+    process.env.CHROME_PATH,
+    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    local && join(local, "Microsoft", "Edge", "Application", "msedge.exe"),
+    local && join(local, "Google", "Chrome", "Application", "chrome.exe"),
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "/usr/bin/google-chrome",
+  ];
+  return [...new Set(candidatos.filter((ruta): ruta is string => Boolean(ruta && existsSync(ruta))))];
+}
 
 // Dirección de la propia app para el Chromium del servidor. Nunca sale de una cabecera del cliente
 // (si no, alguien podría mandar las cookies de la sesión a otro sitio).
@@ -33,9 +40,23 @@ async function abrirNavegador(): Promise<Browser> {
     const chromium = (await import("@sparticuz/chromium")).default;
     return puppeteer.launch({ args: chromium.args, executablePath: await chromium.executablePath(), headless: true });
   }
-  const ruta = CANDIDATOS.find((r) => r && existsSync(r));
-  if (!ruta) throw new Error("No se encontró Edge ni Chrome en este equipo para generar el PDF.");
-  return puppeteer.launch({ executablePath: ruta, headless: true, args: ["--no-first-run", "--disable-extensions"] });
+  const rutas = navegadoresLocales();
+  if (!rutas.length) throw new Error("No se encontró Edge ni Chrome en este equipo para generar el PDF.");
+  for (const ruta of rutas) {
+    try {
+      return await puppeteer.launch({
+        executablePath: ruta,
+        headless: true,
+        args: ["--no-first-run", "--disable-extensions"],
+        timeout: 12_000,
+      });
+    } catch (error) {
+      // Un navegador instalado puede fallar al arrancar; todavía se puede usar otro.
+      const detalle = error instanceof Error ? error.message.split(/\r?\n/, 1)[0] : "Error de inicio";
+      console.warn(`PDF: no arrancó ${basename(ruta)}. ${detalle}`);
+    }
+  }
+  throw new Error("No se pudo iniciar Edge ni Chrome. Vuelve a intentar preparar el PDF.");
 }
 
 // Solo páginas de /imprimir de la propia app, ya normalizadas (%2e%2e, \.\. y similares se resuelven antes de comparar)
