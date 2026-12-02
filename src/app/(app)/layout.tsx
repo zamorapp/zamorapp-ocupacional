@@ -28,6 +28,7 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
   // sus trabajadores y accidentes; cualquier otra ruta los devuelve al portal
   const portal = esRolEmpresa(sesion.rol);
   const ruta = cabeceras.get("x-ruta") ?? "";
+  if (!sesion.demo && !sesion.rol && process.env.NEXT_PUBLIC_ESCRITORIO !== "1") redirect("/colaboracion");
   // Al terminar de responder, una línea «[tiempo]» por pantalla en los registros del servidor (D1 de la auditoría)
   after(() => console.log(resumenTiempos(ruta || "/")));
   if (portal && ruta && !RUTAS_EMPRESA.some((r) => ruta === r || ruta.startsWith(r + "/"))) redirect("/portal");

@@ -20,7 +20,7 @@ const hoy = () => new Date(ahora()).toLocaleDateString("es-VE", { day: "2-digit"
 // el diálogo de impresoras de Windows y «Guardar PDF» pregunta dónde guardar (Documentos\zamorApp\Informes).
 // esperarAnexos: los botones se habilitan cuando los exámenes escaneados terminan de dibujarse (si no, saldrían en blanco).
 // trabajador: documento personal que también sale al celular del trabajador por WhatsApp (enlace de 7 días)
-export function BarraImpresion({ volver, titulo, bloqueado, esperarAnexos, envio, trabajador, siguiente, alImprimir }: { volver: string; titulo: string; bloqueado?: boolean; esperarAnexos?: boolean; envio?: EnvioInforme | null; trabajador?: { consultaId: string; tipo: DocTrabajador; version?: number; servicio: string } | null; siguiente?: React.ReactNode; alImprimir?: () => void }) {
+export function BarraImpresion({ volver, titulo, bloqueado, esperarAnexos, envio, trabajador, siguiente, alImprimir, ocultarFecha }: { volver: string; titulo: string; bloqueado?: boolean; esperarAnexos?: boolean; envio?: EnvioInforme | null; trabajador?: { consultaId: string; tipo: DocTrabajador; version?: number; servicio: string } | null; siguiente?: React.ReactNode; alImprimir?: () => void; ocultarFecha?: boolean }) {
   const [escritorio, setEscritorio] = useState(false);
   const fechaElegida = useFechaImpresion();
   const [ocupado, setOcupado] = useState<"imprimir" | "pdf" | null>(null);
@@ -42,7 +42,7 @@ export function BarraImpresion({ volver, titulo, bloqueado, esperarAnexos, envio
       // alImprimir: el escritorio imprime sin el evento «afterprint» del navegador; se avisa aquí al terminar
       if (que === "imprimir") { await imprimirPagina(); alImprimir?.(); }
       else {
-        const ruta = await guardarPdf(`${titulo} ${fechaElegida ? fechaArchivo(fechaElegida) : hoy()}`);
+        const ruta = await guardarPdf(`${titulo} ${!ocultarFecha && fechaElegida ? fechaArchivo(fechaElegida) : hoy()}`);
         if (ruta) setGuardado(ruta);
       }
     } catch (e) {
@@ -59,7 +59,7 @@ export function BarraImpresion({ volver, titulo, bloqueado, esperarAnexos, envio
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="ghost" asChild><Link href={volver}><ArrowLeft /> Volver</Link></Button>
         <span className="min-w-0 flex-1 truncate font-medium">{titulo}</span>
-        <CampoFechaImpresion />
+        {!ocultarFecha && <CampoFechaImpresion />}
         {envio && <EnviarInforme {...envio} />}
         {trabajador && !bloqueado && <EnviarTrabajador {...trabajador} />}
         {escritorio ? (
