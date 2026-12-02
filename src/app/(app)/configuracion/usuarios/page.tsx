@@ -1,5 +1,6 @@
 import type { PermisoPortal } from "@/lib/permisos-portal";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { supabaseConfigurado } from "@/lib/config";
 import { obtenerSesion, type Rol } from "@/lib/sesion";
 import { crearClienteServidor } from "@/lib/supabase/server";
@@ -43,6 +44,11 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
           ¿Todavía no tiene cuenta? Mándale un enlace con su rol. ¿Ya la tiene? Agrégala abajo con su correo. La historia clínica solo la ven médico, enfermería y gerente médico.
         </p>
       </div>
+      {!sesion.demo && (esAdmin || sesion.rol === "gerente_medico") && (
+        <Link className="inline-flex rounded-lg border px-4 py-2 font-medium" href="/configuracion/usuarios/colaboradores">
+          Asignar colaborador por empresa y proyecto
+        </Link>
+      )}
       {esAdmin && (
         <InvitarPorEnlace
           key={`${rolInicial ?? ""}-${empresaInicial ?? ""}`}

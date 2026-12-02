@@ -12,14 +12,15 @@ import { cn } from "@/lib/utils";
 // text-foreground explícito: el texto del campo de fecha de Chromium quedaba gris en tema oscuro.
 const FECHA = "h-10 text-foreground tabular-nums";
 
-export function FiltrosDocumentos({ desde, hasta, impreso, hoy, porDefecto }: { desde: string; hasta: string; impreso: string; hoy: string; porDefecto: string }) {
+export function FiltrosDocumentos({ desde, hasta, impreso, hoy, porDefecto, trabajador }: { desde: string; hasta: string; impreso: string; hoy: string; porDefecto: string; trabajador: string }) {
   const router = useRouter();
-  const ir = (cambios: { desde?: string; hasta?: string; impreso?: string }) => {
-    const v = { desde, hasta, impreso, ...cambios };
+  const ir = (cambios: { desde?: string; hasta?: string; impreso?: string; trabajador?: string }) => {
+    const v = { desde, hasta, impreso, trabajador, ...cambios };
     const p = new URLSearchParams();
     if (v.desde && v.desde !== porDefecto) p.set("desde", v.desde);
     if (v.hasta && v.hasta !== hoy) p.set("hasta", v.hasta);
     if (v.impreso && v.impreso !== hoy) p.set("impreso", v.impreso);
+    if (v.trabajador) p.set("trabajador", v.trabajador);
     router.replace(`/documentos${p.size ? `?${p}` : ""}`);
   };
   const otra = impreso !== hoy;
@@ -36,6 +37,17 @@ export function FiltrosDocumentos({ desde, hasta, impreso, hoy, porDefecto }: { 
           <Label htmlFor="hasta" className="mb-1.5 h-5">Hasta</Label>
           <Input id="hasta" type="date" className={FECHA} value={hasta} min={desde} onChange={(e) => e.target.value && ir({ hasta: e.target.value })} />
         </div>
+        <form key={trabajador} className="flex flex-wrap items-end gap-2 sm:col-span-2" onSubmit={(e) => {
+          e.preventDefault();
+          ir({ trabajador: String(new FormData(e.currentTarget).get("trabajador") ?? "").trim() });
+        }}>
+          <div className="min-w-40 flex-1">
+            <Label htmlFor="trabajador-documentos" className="mb-1.5 h-5">Trabajador</Label>
+            <Input id="trabajador-documentos" name="trabajador" defaultValue={trabajador} maxLength={100} placeholder="Nombre o cédula" />
+          </div>
+          <Button type="submit" variant="outline">Buscar</Button>
+          {trabajador && <Button type="button" variant="ghost" onClick={() => ir({ trabajador: "" })}>Limpiar</Button>}
+        </form>
       </fieldset>
       {/* Va impresa en el papel */}
       <fieldset className="border-t pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-4">

@@ -95,6 +95,9 @@ export default async function EmpresaDetalle({ params, searchParams }: { params:
             empresas={[{ id, nombre: empresa.razonSocial }]}
             motivos={listas.motivo_consulta.map(m => ({ id: m.id, nombre: m.nombre, grupo: m.grupo }))} />}
           <Button variant="outline" asChild><Link href={`/pacientes?nomina=${id}`}><Users /> Ver trabajadores</Link></Button>
+          {!sesion.demo && !empresa.esParticular && ["administrador", "gerente_medico"].includes(sesion.rol ?? "") && (
+            <Button variant="outline" asChild><Link href={`/imprimir/prestacion-servicios/${id}`}>Constancia de prestación de servicios</Link></Button>
+          )}
           {esAdmin && empresa.activa && !empresa.esParticular && (empresa.gestionaProyectos || empresa.gestionaSucursales) && (
             <Button variant="outline" asChild><Link href={`/pacientes/importar?ambito=1&empresa=${id}`}>Importar grupo</Link></Button>
           )}

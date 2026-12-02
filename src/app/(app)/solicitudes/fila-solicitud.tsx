@@ -25,7 +25,7 @@ const DOCUMENTOS = [
   ["reposo", "Reposo médico"],
 ] as const;
 
-export function FilaSolicitud({ s, orgId, consultas, clinico }: { s: Solicitud; orgId: string; consultas: { id: string; fecha: string; motivo: string | null }[]; clinico: boolean }) {
+export function FilaSolicitud({ s, orgId, consultas, clinico, puedeEmitirServicios = false }: { s: Solicitud; orgId: string; consultas: { id: string; fecha: string; motivo: string | null }[]; clinico: boolean; puedeEmitirServicios?: boolean }) {
   const abierta = s.estado === "pendiente" || s.estado === "en_proceso";
   const [abrir, setAbrir] = useState(false);
   const [origen, setOrigen] = useState<"archivo" | "consulta">(consultas.length && clinico ? "consulta" : "archivo");
@@ -81,6 +81,9 @@ export function FilaSolicitud({ s, orgId, consultas, clinico }: { s: Solicitud; 
         <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", e.clase)}>{e.texto}</span>
         <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", abrir && "rotate-180")} />
       </button>
+      {abrir && puedeEmitirServicios && s.tipo === "Constancia de prestación de servicios" && (
+        <div className="px-4 pb-3"><Link className="text-sm font-medium text-primary underline" href={`/imprimir/prestacion-servicios/${s.empresaId}?solicitud=${s.id}`} target="_blank">Preparar constancia de prestación de servicios</Link></div>
+      )}
       {abrir && (
         <div className="space-y-4 border-t px-4 py-4">
           <p className="whitespace-pre-line text-sm">{s.detalle}</p>

@@ -39,8 +39,8 @@ const LISTAS = [
   "declaracion_ocupacional", "diagnostico_declarable", "resultado_reubicacion", "agente_riesgo", "condicion_trabajador",
 ];
 
-export default async function Consulta({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ paso?: string; duplicada?: string; distancia?: string }> }) {
-  const [{ id }, { paso, duplicada, distancia }] = await Promise.all([params, searchParams]);
+export default async function Consulta({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ paso?: string; duplicada?: string; distancia?: string; desde_actividad?: string }> }) {
+  const [{ id }, { paso, duplicada, distancia, desde_actividad }] = await Promise.all([params, searchParams]);
   const demo = !supabaseConfigurado;
   // Todo en dos ramas paralelas: lo que depende de la organización (sesión → listas, plantillas, datos) y lo que
   // depende del trabajador (consulta → historial, adjuntos). Antes eran 6 esperas en fila; ahora la más larga es 3.
@@ -65,6 +65,9 @@ export default async function Consulta({ params, searchParams }: { params: Promi
     demo ? null : siguienteEnEspera(),
   ]);
   if (!consulta) notFound();
+  if (desde_actividad === "1" && sesion.clinico && ["administrador", "gerente_medico"].includes(sesion.rol ?? "")) {
+    await (await crearClienteServidor()).rpc("registrar_acceso", { p_trabajador: consulta.trabajador.id, p_consulta: id });
+  }
   const contratoExterno = consulta.proyectoExternoId
     ? await crearClienteServidor().then(db => db.from("proyectos_empresa").select("contrato").eq("id", consulta.proyectoExternoId!).maybeSingle())
     : null;

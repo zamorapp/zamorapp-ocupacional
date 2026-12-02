@@ -54,7 +54,7 @@ export default async function Solicitudes({ searchParams }: { searchParams: Prom
         <p className="rounded-xl border bg-card p-10 text-center text-sm text-muted-foreground">{filtro === "abiertas" ? "Nada pendiente. Las nuevas solicitudes llegan con aviso a la campanita." : "Sin solicitudes."}</p>
       ) : (
         <ul className="space-y-3">
-          {solicitudes.map((s) => <FilaSolicitud key={s.id} s={s} orgId={sesion.orgId ?? ""} consultas={s.trabajadorId ? consultas[s.trabajadorId] ?? [] : []} clinico={sesion.clinico} />)}
+          {solicitudes.map((s) => <FilaSolicitud key={s.id} s={s} orgId={sesion.orgId ?? ""} consultas={s.trabajadorId ? consultas[s.trabajadorId] ?? [] : []} clinico={sesion.clinico} puedeEmitirServicios={["administrador", "gerente_medico"].includes(sesion.rol ?? "")} />)}
         </ul>
       )}
     </div>

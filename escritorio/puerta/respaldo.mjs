@@ -99,7 +99,8 @@ export class Respaldo {
   // ¿Toca el automático? Una vez al día, con la hora anclada
   vencido() {
     const u = this.#cfg().ultimo;
-    return !u?.ok || this.nube.reloj.ahora() - Date.parse(u.fecha) > CADA_MS;
+    const intento = Date.parse(u?.fecha ?? "");
+    return !Number.isFinite(intento) || this.nube.reloj.ahora() - intento >= CADA_MS;
   }
 
   hacer(opciones = {}) {
@@ -121,9 +122,11 @@ export class Respaldo {
       await this.#volcar(archivo);
       resultado.archivo = archivo;
       resultado.bytes = fs.statSync(archivo).size;
+      this.#rotar(this.carpetaLocal, ".dump", GUARDAR_LOCALES);
       // Fase C.2: los adjuntos (exámenes escaneados, PDF) no están en la base: van en un paquete tar aparte.
       // Solo se arma uno nuevo cuando cambió algo desde el último (son archivos que solo se agregan).
       resultado.adjuntos = await this.#empaquetarAdjuntos(nombre);
+      this.#rotar(this.carpetaLocal, ".adjuntos.tar", GUARDAR_ADJUNTOS_LOCALES);
       if (c.carpeta) {
         if (!c.clave) throw new Error("Falta la clave de respaldo: sin ella la copia no sale de la PC");
         if (!fs.existsSync(c.carpeta)) throw new Error(`La carpeta externa no está disponible: ${c.carpeta}`);
@@ -145,12 +148,10 @@ export class Respaldo {
         this.#rotar(c.carpeta, ".adjuntos.zamorapp", GUARDAR_ADJUNTOS_EXTERNOS);
         this.#rotar(c.carpeta, ".zamorapp", GUARDAR_EXTERNOS, ".adjuntos.zamorapp");
       }
-      this.#rotar(this.carpetaLocal, ".adjuntos.tar", GUARDAR_ADJUNTOS_LOCALES);
       if (resultado.adjuntos?.bytes > AVISO_ADJUNTOS_BYTES) {
         resultado.aviso = `El paquete de adjuntos pesa ${(resultado.adjuntos.bytes / 1024 ** 3).toFixed(1)} GB: revisa el espacio de Google Drive`;
         this.registro(`[respaldo] ${resultado.aviso}`);
       }
-      this.#rotar(this.carpetaLocal, ".dump", GUARDAR_LOCALES);
       resultado.ok = true;
       c.error = null;
       this.registro(`[respaldo] listo en ${Math.round((performance.now() - inicio) / 1000)} s: ${archivo} (${Math.round(resultado.bytes / 1024)} KB)${resultado.externo ? ` y ${resultado.externo}` : ""}`);
@@ -160,9 +161,9 @@ export class Respaldo {
     }
     c.ultimo = resultado;
     this.estado.guardar();
-    await this.#anotar({ tipo: "respaldo", estado: resultado.ok ? (resultado.externo ? "ok" : "aviso") : "fallo",
+    await this.#anotar({ tipo: "respaldo", estado: resultado.ok && resultado.externo ? "ok" : resultado.bytes ? "aviso" : "fallo",
       archivo: resultado.archivo ? path.basename(resultado.archivo) : null, tamano_kb: Math.round(resultado.bytes / 1024) || null,
-      destinos: resultado.ok ? (resultado.externo ? 2 : 1) : 0,
+      destinos: resultado.ok && resultado.externo ? 2 : resultado.bytes ? 1 : 0,
       detalle: c.error || (resultado.externo ? "copia en la PC y cifrada en la carpeta externa" : "copia solo en la PC") });
     return { ...resultado, error: c.error };
   }
