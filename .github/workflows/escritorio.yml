@@ -324,27 +324,31 @@ jobs:
           # segundos sin encontrarlo devuelve $false y el cierre sigue como antes. El aviso es un TaskDialog de Windows
           # (rfd): UI Automation no expone sus botones como pulsables (12-nov), así que se le manda TDM_CLICK_BUTTON con
           # el número del botón, igual que un clic: Salir = 1000, Cancelar = 1001 (ID_CUSTOM_OK / ID_CUSTOM_CANCEL de rfd).
-          function PulsarSalida($proc, [string]$boton) {
+          function PulsarDialogo($proc, [string]$titulo, [int]$id, [string]$boton) {
             Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
             if (-not ("Ventanas.Mensajes" -as [type])) {
               Add-Type -Namespace Ventanas -Name Mensajes -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);'
             }
-            $id = if ($boton -eq "Salir") { 1000 } else { 1001 }
             $raiz = [Windows.Automation.AutomationElement]::RootElement
             $todo = [Windows.Automation.Condition]::TrueCondition
             for ($i = 0; $i -lt 16 -and -not $proc.HasExited; $i++) {
               foreach ($v in $raiz.FindAll([Windows.Automation.TreeScope]::Children, $todo)) {
                 if ($v.Current.ProcessId -ne $proc.Id) { continue }
                 foreach ($d in @($v) + @($v.FindAll([Windows.Automation.TreeScope]::Children, $todo))) {
-                  if ($d.Current.Name -ne "Salir de zamorApp" -or -not $d.Current.NativeWindowHandle) { continue }
+                  if ($d.Current.Name -ne $titulo -or -not $d.Current.NativeWindowHandle) { continue }
                   [void][Ventanas.Mensajes]::PostMessageW([IntPtr]$d.Current.NativeWindowHandle, 0x0466, [IntPtr]$id, [IntPtr]::Zero)
-                  Write-Host "   Aviso «Salir de zamorApp»: pulsado «$boton»"
+                  Write-Host "   Aviso «$titulo»: pulsado «$boton»"
                   return $true
                 }
               }
               Start-Sleep -Milliseconds 500
             }
             return $false
+          }
+
+          function PulsarSalida($proc, [string]$boton) {
+            $id = if ($boton -eq "Salir") { 1000 } else { 1001 }
+            return (PulsarDialogo $proc "Salir de zamorApp" $id $boton)
           }
 
           function CerrarVentana($proc) {
@@ -555,6 +559,12 @@ jobs:
             $relanzado = Get-Process zamorapp -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$($script:dir.FullName)*" } | Select-Object -First 1
             if (-not $relanzado) { throw "El programa actualizado no está corriendo" }
             Write-Host "actualización: instalada y el programa se volvió a abrir solo (versión $((& $nuevo | Select-String 'versión del instalador' | Select-Object -Last 1).Line))"
+            # En el runner el instalador puede relanzar desde el shell sin las variables de simulación.
+            # La oferta anuncia una versión superior usando el mismo binario y por eso el aviso modal de versión
+            # distinta es esperado. Se cierra ese aviso mediante su botón antes de probar el cierre real.
+            if ($lineas -match "ahora corre la 0\.1\.$env:GITHUB_RUN_NUMBER\s*$") {
+              [void](PulsarDialogo $relanzado "La actualización no terminó" 1000 "Entendido")
+            }
             if (-not (CerrarVentana $relanzado)) { $ok = $false; throw "El programa actualizado no se cerró con la ventana" }
             Write-Host "actualización: el programa se cerró normalmente desde su ventana"
           } finally {
