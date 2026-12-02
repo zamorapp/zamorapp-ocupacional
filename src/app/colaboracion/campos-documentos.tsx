@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Interconsulta, Medicamento } from "@/lib/consultas-tipos";
 import { ETIQUETA_APTITUD, type Aptitud } from "@/lib/pacientes";
 import { CAMPOS_RECIPE } from "@/lib/recipe";
@@ -11,7 +11,9 @@ const campo = "w-full rounded-lg border bg-background p-2.5";
 const vacio: Medicamento = { medicina: "", concentracion: "", presentacion: "", via: "", dosis: "", frecuencia: "", duracion: "", observacion: "" };
 const campos = [["medicina", "Medicamento"], ...CAMPOS_RECIPE, ["observacion", "Observación"]] as const;
 
-export function CamposDocumentos({ motivos, modulos, borrador }: { motivos: MotivoColaborador[]; modulos: string[]; borrador?: BorradorDocumentos }) {
+export function CamposDocumentos({ motivos, modulos, borrador, children }: {
+  motivos: MotivoColaborador[]; modulos: string[]; borrador?: BorradorDocumentos; children: ReactNode;
+}) {
   const [motivo, cambiarMotivo] = useState(borrador?.motivo_id ?? "");
   const [filas, cambiarFilas] = useState((borrador?.tratamiento?.length ? borrador.tratamiento : [vacio]).map((m, id) => ({ id, m })));
   const ocupacional = motivos.some((opcion) => opcion.id === motivo && opcion.grupo === "preventivo");
@@ -23,6 +25,7 @@ export function CamposDocumentos({ motivos, modulos, borrador }: { motivos: Moti
           {motivos.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
         </select>
       </label>
+      {children}
       {ocupacional && modulos.includes("aptitud") && (
         <details className="space-y-3 rounded-lg border p-3" open={Boolean(borrador?.aptitud)}>
           <summary className="font-medium">Constancia de aptitud</summary>

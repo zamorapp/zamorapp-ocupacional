@@ -1,6 +1,6 @@
 // Respaldo completo de los datos de zamorApp (Supabase) en un archivo .json.gz.
 // Uso: DATABASE_URL="postgresql://..." node scripts/respaldo.mjs <carpeta> [<carpeta2> ...]
-// Guarda todas las tablas de los esquemas public y clinico, más las cuentas de usuario,
+// Guarda las tablas operativas y de colaboración, más las cuentas de usuario,
 // y conserva en cada carpeta los últimos 30 respaldos más uno por mes de los últimos 12 meses.
 // Anota cada intento en public.respaldos (la app avisa si pasa un día sin respaldo correcto),
 // purga lo temporal vencido (mantenimiento_purgar) y anota el resumen de espacio.
@@ -101,12 +101,12 @@ await cerrar();
 console.log(`Respaldo ${archivo} (${estado}): ${Object.keys(datos.tablas).length} tablas, ${filas} filas, ${(comprimido.length / 1024).toFixed(0)} KB en ${guardados.length} carpeta(s)${intentos > 1 ? ` tras ${intentos} intentos` : ""}${puestosAlDia ? ` · ${puestosAlDia} respaldo(s) anteriores subidos a Drive` : ""}${detalle ? ` · ${detalle}` : ""}${mantenimiento}`);
 if (estado === "fallo") process.exitCode = 1;
 
-// Todas las tablas de public y clinico, más las cuentas de usuario
+// Tablas operativas, de colaboración y de cuentas de usuario.
 async function leerBase() {
   const c = await conectado();
   const { rows: tablas } = await c.query(
     `select table_schema || '.' || table_name as nombre from information_schema.tables
-     where table_type = 'BASE TABLE' and (table_schema in ('public', 'clinico')
+     where table_type = 'BASE TABLE' and (table_schema in ('public', 'clinico', 'colaboracion')
        or (table_schema = 'auth' and table_name in ('users', 'identities'))
        -- Bloques de números de historia de cada equipo: sin ellos, una PC restaurada podría repetir números
        or (table_schema = 'sync' and table_name = 'bloques'))

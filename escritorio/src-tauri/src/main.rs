@@ -20,6 +20,8 @@ mod hello;
 mod microfono;
 mod voz;
 mod procesos;
+#[cfg(windows)]
+mod temporales;
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
@@ -623,6 +625,14 @@ fn revisar_actualizacion_anterior(app: &AppHandle) {
     let actual = app.package_info().version.to_string();
     anotar(&format!("actualización instalada: de {antes} a {pedida}; ahora corre la {actual}"));
     if en_pruebas() { return; }
+    #[cfg(windows)]
+    if actual == pedida {
+        let version = actual.clone();
+        std::thread::spawn(move || {
+            let borrados = temporales::limpiar_actualizadores_antiguos(&version);
+            if borrados > 0 { anotar(&format!("mantenimiento: {borrados} temporales antiguos del actualizador retirados")); }
+        });
+    }
     let (titulo, mensaje) = if actual == pedida {
         ("zamorApp actualizado", format!("Listo: zamorApp se actualizó a la versión {actual}. Tus datos siguen intactos."))
     } else {

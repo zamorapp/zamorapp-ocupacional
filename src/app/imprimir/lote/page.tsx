@@ -6,6 +6,7 @@ import { MAX_LOTE, NOMBRE_DOCUMENTO } from "@/lib/envios-tipos";
 import { DOCUMENTOS_SELECCION, leerMascaras, LIMITE_SELECCION, mascaraDe, type DocSeleccion } from "@/lib/impresion-seleccion";
 import { obtenerSesion } from "@/lib/sesion";
 import { obtenerDocumentoColaborador } from "@/lib/documento-colaborador";
+import { crearClienteServidor } from "@/lib/supabase/server";
 import { BarraImpresion } from "../barra";
 import { Constancia, ConstanciaAtencion, Informe, InformeLibre, Orden, Recipe, RecomendacionesLaborales, Referencia, Reposo, Reubicacion } from "../documentos";
 import { SeleccionLote } from "./seleccion";
@@ -75,9 +76,19 @@ export default async function Lote({ searchParams }: { searchParams: Promise<{ i
   if (elegir && !mascaras) {
     const previas = leerMascaras(marcados, lista.length);
     const hora = new Intl.DateTimeFormat("es-VE", { hour: "2-digit", minute: "2-digit", timeZone: "America/Caracas" });
+    const fecha = new Intl.DateTimeFormat("es-VE", { dateStyle: "short", timeZone: "UTC" });
+    const { data: atenciones } = lista.length
+      ? await (await crearClienteServidor()).from("atenciones").select("id,contrato").in("id", lista)
+      : { data: [] };
+    const contratos = new Map((atenciones ?? []).map((a) => [a.id, a.contrato]));
     const filas = datos.filter((d) => d.datos.estado !== "borrador").map((d) => ({
       id: d.clave, trabajador: d.trabajador.nombre,
-      detalle: [d.motivo?.nombre || d.datos.motivoTexto, d.datos.fecha, hora.format(new Date(d.hora))].filter(Boolean).join(" · "),
+      detalle: [
+        d.motivo?.nombre || "Consulta médica",
+        fecha.format(new Date(`${d.datos.fecha}T00:00:00Z`)),
+        Number.isFinite(Date.parse(d.hora)) ? hora.format(new Date(d.hora)) : "Hora sin registrar",
+        contratos.get(d.clave) ? `Contrato ${contratos.get(d.clave)}` : d.empresa.razon_social,
+      ].join(" · "),
       preseleccion: previas?.[lista.indexOf(d.clave)],
       documentos: DOCUMENTOS_SELECCION.map(([x]) => x).filter((x) => disponible(x, d)),
     }));

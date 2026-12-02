@@ -18,15 +18,18 @@ export function SeleccionLote({ filas, impreso }: { filas: Fila[]; impreso?: str
       <input type="hidden" name="ids" value={filas.map((f) => f.id).join(",")} />
       <input type="hidden" name="sel" value={seleccion.map((n) => n.toString(36)).join(",")} />
       {impreso && <input type="hidden" name="impreso" value={impreso} />}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-lg border bg-background p-2 shadow-sm">
         <Button type="button" variant="outline" onClick={() => elegir(filas.map((f) => f.documentos.reduce((n, d) => n | mascaraDe(d), 0)))}>Marcar todos</Button>
         <Button type="button" variant="outline" onClick={() => elegir(filas.map(() => 0))}>Desmarcar todos</Button>
-        <Button type="submit" disabled={!cantidad}>Imprimir documentos seleccionados ({cantidad})</Button>
+        <span role="status" className="text-sm">{cantidad} seleccionados</span>
+        <Button type="submit" disabled={!cantidad}>Ver PDF seleccionado</Button>
       </div>
       {filas.map((f, i) => (
         <fieldset key={f.id} className="rounded-xl border bg-card px-4 py-3">
-          <legend className="px-1 font-semibold">{f.trabajador}</legend>
-          <p className="mb-2 px-2 text-sm text-muted-foreground">{f.detalle}</p>
+          <legend className="px-1 font-semibold">
+            <span className="block">{f.trabajador}</span>
+            <span className="block text-sm font-normal text-muted-foreground">{f.detalle}</span>
+          </legend>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {DOCUMENTOS_SELECCION.filter(([d]) => f.documentos.includes(d)).map(([doc, titulo]) => (
               <label key={doc} className="flex min-h-10 items-center gap-2 rounded-md px-2 hover:bg-muted">

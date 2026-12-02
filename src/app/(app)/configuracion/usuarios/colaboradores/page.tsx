@@ -5,6 +5,7 @@ import { obtenerSesion } from "@/lib/sesion";
 import { crearClienteServidor } from "@/lib/supabase/server";
 import { MODULOS_COLABORADOR } from "@/lib/colaboracion";
 import { designarRrhhPrincipal, guardarColaborador, guardarModulosColaborador, revocarColaborador } from "./acciones";
+import { SelectorEmpresa } from "./selector-empresa";
 
 const campo = "w-full rounded-lg border bg-background p-2.5";
 const boton = "rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground";
@@ -32,13 +33,9 @@ export default async function Colaboradores({ searchParams }: { searchParams: Pr
       {sesion.clinico && <Link className="inline-flex rounded-lg border px-3 py-2 text-sm" href="/configuracion/usuarios/colaboradores/actividad">Ver actividad de médicos</Link>}
       <p className="text-sm text-muted-foreground">La persona debe crear su cuenta en la web y confirmar su correo. Después podrás asignarle el proyecto o la nómina principal. Usa una cuenta sin acceso interno.</p>
       {params.mensaje && <p role="status" className="rounded-lg border p-3">{params.mensaje.slice(0, 240)}</p>}
-      <form className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-4">
-        <label className="min-w-48 flex-1 space-y-1"><span>Empresa</span><select name="empresa" required className={campo} defaultValue={elegida?.id ?? ""}>
-          <option value="" disabled>Selecciona una empresa</option>
-          {activas.map((e) => <option key={e.id} value={e.id}>{e.razonSocial}</option>)}
-        </select></label>
-        <button className={boton}>Elegir empresa</button>
-      </form>
+      <div className="rounded-lg border bg-card p-4">
+        <SelectorEmpresa empresas={activas} empresa={elegida?.id} ruta="/configuracion/usuarios/colaboradores" />
+      </div>
       {elegida && (
         <>
         <form key={elegida.id} action={guardarColaborador} className="space-y-3 rounded-lg border bg-card p-4">
@@ -46,7 +43,7 @@ export default async function Colaboradores({ searchParams }: { searchParams: Pr
           <input name="empresa" type="hidden" value={elegida.id} />
           <label className="block space-y-1"><span>Correo de la cuenta</span><input name="correo" type="email" required className={campo} /></label>
           <label className="block space-y-1"><span>Rol</span><select name="rol" className={campo}><option value="medico">Médico colaborador</option><option value="seguridad">Seguridad Laboral de la empresa</option></select></label>
-          <label className="block space-y-1"><span>Ámbito</span><select name="ambito" required className={campo} defaultValue="">
+          <label className="block space-y-1"><span>Nómina, sucursal o contrato de {elegida.razonSocial}</span><select name="ambito" required className={campo} defaultValue="">
             <option value="" disabled>Selecciona el alcance</option>
             <option value="principal">Nómina principal</option>
           {(sedes.data ?? []).map((s) => <option key={s.id} value={`sede:${s.id}`}>Sucursal · {s.nombre}</option>)}
@@ -78,6 +75,9 @@ export default async function Colaboradores({ searchParams }: { searchParams: Pr
               </label>)}
               <button className="rounded-lg border px-3 py-2 text-sm font-medium">Guardar módulos</button>
             </form>}
+            {a.activo && a.rol === "medico" && a.proyecto && sesion.clinico && (
+              <Link className="inline-block text-sm font-medium text-primary underline" href={`/configuracion/usuarios/colaboradores/historico?acceso=${a.id}`}>Vincular evaluaciones externas</Link>
+            )}
           </div>
         ))}
       </section>
