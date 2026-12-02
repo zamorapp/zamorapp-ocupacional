@@ -17,6 +17,7 @@ export type ResumenConsulta = {
   estado: EstadoConsulta;
   tipo: string;
   motivo: string | null;
+  motivoGrupo?: string | null;
   trabajadorId: string;
   paciente: string;
   cedula: string;
@@ -36,7 +37,7 @@ type FilaResumen = {
   estado: EstadoConsulta;
   tipo: string;
   trabajador_id: string;
-  motivo: { nombre: string } | null;
+  motivo: { nombre: string; grupo: string | null } | null;
   trabajadores: { nombres: string; apellidos: string; cedula: string } | null;
   empresas: { razon_social: string } | null;
   aptitudes: AptitudResumen[] | AptitudResumen | null;
@@ -59,7 +60,7 @@ export async function listarConsultas(opciones: { desde?: string; hasta?: string
   const supabase = await crearClienteServidor();
   let q = supabase
     .from("consultas")
-    .select("id, fecha, hora_inicio, estado, tipo, trabajador_id, motivo:lista_items(nombre), trabajadores(nombres, apellidos, cedula), empresas(razon_social), aptitudes(clasificacion,limitaciones), reposos(id), tratamiento, paraclinicos, origen, condicion, reubicacion, consulta_rapida")
+    .select("id, fecha, hora_inicio, estado, tipo, trabajador_id, motivo:lista_items(nombre, grupo), trabajadores(nombres, apellidos, cedula), empresas(razon_social), aptitudes(clasificacion,limitaciones), reposos(id), tratamiento, paraclinicos, origen, condicion, reubicacion, consulta_rapida")
     .order("fecha", { ascending: false })
     .order("hora_inicio", { ascending: false })
     .limit(opciones.limite ?? 200);
@@ -86,6 +87,7 @@ export async function listarConsultas(opciones: { desde?: string; hasta?: string
       estado: c.estado,
       tipo: c.tipo,
       motivo: c.motivo?.nombre ?? null,
+      motivoGrupo: c.motivo?.grupo ?? null,
       trabajadorId: c.trabajador_id,
       paciente: c.trabajadores ? `${c.trabajadores.nombres} ${c.trabajadores.apellidos}` : "",
       cedula: c.trabajadores?.cedula ?? "",

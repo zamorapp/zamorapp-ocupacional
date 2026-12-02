@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { salir } from "@/components/app/acciones";
 import { crearClienteServidor } from "@/lib/supabase/server";
-import { TIPOS_SOLICITUD_SEGURIDAD, type AlcanceColaborador, type ConsultaColaborador, type TrabajadorColaborador } from "@/lib/colaboracion";
-import { guardarConsultaRemota, solicitarDesdeSeguridad } from "./acciones";
+import { TIPOS_SOLICITUD_SEGURIDAD, type AlcanceColaborador, type ConsultaColaborador, type MotivoColaborador, type TrabajadorColaborador } from "@/lib/colaboracion";
+import { firmarConsultaRemota, guardarConsultaRemota, solicitarDesdeSeguridad } from "./acciones";
+import { CamposDocumentos, type BorradorDocumentos } from "./campos-documentos";
 
 const campo = "w-full rounded-lg border bg-background p-2.5";
 const boton = "rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground";
@@ -11,6 +12,8 @@ const mensajes: Record<string, string> = {
   "consulta-ok": "Consulta guardada.",
   "solicitud-error": "No se registró la solicitud. Revisa el tipo y el detalle.",
   "solicitud-ok": "Solicitud registrada para el servicio médico.",
+  "firma-incompleta": "Completa tu nombre, cédula, número MPPS y firma en Perfil profesional.",
+  "firma-error": "No se pudo firmar esta consulta. Revisa tu asignación.",
 };
 
 export default async function Colaboracion({ searchParams }: { searchParams: Promise<{ alcance?: string; trabajador?: string; buscar?: string; resultado?: string }> }) {
@@ -24,16 +27,22 @@ export default async function Colaboracion({ searchParams }: { searchParams: Pro
   let trabajadores: TrabajadorColaborador[] = [];
   let trabajador: TrabajadorColaborador | undefined;
   let consultas: ConsultaColaborador[] = [];
+  let modulos: string[] = [];
+  let motivos: MotivoColaborador[] = [];
   let solicitudes: { id: string; tipo: string; estado: string; archivo: string | null }[] = [];
   if (alcance?.rol === "seguridad") {
     const { data } = await supabase.rpc("mis_solicitudes_colaborador", { p_alcance: alcance.id });
     solicitudes = data ?? [];
   }
   if (alcance?.rol === "medico") {
-    const [lista, ficha] = await Promise.all([
+    const [lista, ficha, permisos, catalogo] = await Promise.all([
       supabase.rpc("trabajadores_colaborador", { p_alcance: alcance.id, p_buscar: buscar }),
       seleccion ? supabase.rpc("trabajadores_colaborador", { p_alcance: alcance.id, p_trabajador: seleccion }) : Promise.resolve({ data: null }),
+      supabase.rpc("modulos_colaboracion"),
+      supabase.rpc("motivos_colaborador", { p_acceso: alcance.id }),
     ]);
+    modulos = ((permisos.data ?? []) as { id: string; modulos: string[] }[]).find((p) => p.id === alcance.id)?.modulos ?? [];
+    motivos = (catalogo.data ?? []) as MotivoColaborador[];
     trabajadores = (lista.data ?? []) as TrabajadorColaborador[];
     trabajador = (ficha.data as TrabajadorColaborador[] | null)?.[0];
     if (trabajador) {
@@ -42,6 +51,7 @@ export default async function Colaboracion({ searchParams }: { searchParams: Pro
     }
   }
   const borrador = consultas.find((c) => c.estado === "borrador");
+  const opcionesBorrador = borrador ? (await supabase.rpc("opciones_borrador_colaborador", { p_consulta: borrador.id })).data as BorradorDocumentos | undefined : undefined;
 
   return (
     <main className="mx-auto min-h-dvh max-w-4xl space-y-6 px-4 py-8 sm:px-8">
@@ -50,7 +60,10 @@ export default async function Colaboracion({ searchParams }: { searchParams: Pro
           <h1 className="text-2xl font-semibold">{alcance?.rol === "medico" ? "Atención médica" : alcance ? "Solicitudes de Seguridad Laboral" : "Acceso de colaboración"}</h1>
           {alcance && <p className="text-sm text-muted-foreground">{alcance.empresa} · {alcance.proyecto ?? alcance.sede ?? "Sede principal"}</p>}
         </div>
-        <form action={salir}><button className="rounded-lg border px-3 py-2 text-sm">Cerrar sesión</button></form>
+        <div className="flex flex-wrap justify-end gap-2">
+          {modulos.includes("documentos") && <Link className="rounded-lg border px-3 py-2 text-sm" href="/colaboracion/perfil">Perfil profesional</Link>}
+          <form action={salir}><button className="rounded-lg border px-3 py-2 text-sm">Cerrar sesión</button></form>
+        </div>
       </header>
       {!alcance && <p className="rounded-lg border p-4">Esta cuenta no tiene un acceso activo de colaboración.</p>}
       {alcances.length > 1 && (
@@ -98,6 +111,7 @@ export default async function Colaboracion({ searchParams }: { searchParams: Pro
                 <input type="hidden" name="alcance" value={alcance.id} />
                 <input type="hidden" name="trabajador" value={trabajador.id} />
                 <input type="hidden" name="consulta" value={borrador?.id ?? ""} />
+                <CamposDocumentos motivos={motivos} modulos={modulos} borrador={opcionesBorrador} />
                 {([
                   ["motivo", "Motivo", borrador?.motivo_texto],
                   ["evaluacion", "Evaluación", borrador?.enfermedad_actual],
@@ -111,7 +125,20 @@ export default async function Colaboracion({ searchParams }: { searchParams: Pro
                   <button className="rounded-lg border px-4 py-2.5 text-sm font-semibold" name="operacion" value="cerrar">Cerrar consulta</button>
                 </div>
               </form>
-              {consultas.filter((c) => c.estado !== "borrador").map((c) => <details key={c.id} className="rounded-lg border p-3"><summary>{c.fecha} · {c.motivo_texto}</summary><p className="mt-2 whitespace-pre-wrap">{c.indicaciones}</p></details>)}
+              {consultas.filter((c) => c.estado !== "borrador").map((c) => (
+                <details key={c.id} className="space-y-2 rounded-lg border p-3">
+                  <summary>{c.fecha} · {c.motivo_texto} · {c.estado}</summary>
+                  <p className="whitespace-pre-wrap">{c.indicaciones}</p>
+                  {modulos.includes("documentos") && (c.estado === "firmada"
+                    ? <Link className="text-sm font-medium text-primary underline" prefetch={false} href={`/imprimir/colaborador/${c.id}`}>Abrir documentos</Link>
+                    : <form action={firmarConsultaRemota}>
+                        <input type="hidden" name="consulta" value={c.id} />
+                        <input type="hidden" name="alcance" value={alcance.id} />
+                        <input type="hidden" name="trabajador" value={trabajador.id} />
+                        <button className={boton}>Firmar y emitir documentos</button>
+                      </form>)}
+                </details>
+              ))}
             </section>
           )}
         </div>

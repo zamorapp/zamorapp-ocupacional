@@ -30,3 +30,12 @@ export type ConsultaColaborador = {
   indicaciones: string | null;
   estado: "borrador" | "cerrada" | "firmada";
 };
+
+export const MODULOS_COLABORADOR = [
+  ["documentos", "Firmar y emitir informes"],
+  ["aptitud", "Aptitud ocupacional"],
+  ["recipe", "Tratamientos y récipes"],
+  ["referencia", "Referencias"],
+] as const;
+
+export type MotivoColaborador = { id: string; nombre: string; grupo: "preventivo" | "no_preventivo" };

@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { crearClienteServidor } from "@/lib/supabase/server";
+import { MODULOS_COLABORADOR } from "@/lib/colaboracion";
 
 export async function guardarColaborador(form: FormData) {
   const empresa = String(form.get("empresa") ?? "");
@@ -34,4 +35,14 @@ export async function revocarColaborador(form: FormData) {
   const { error } = await supabase.rpc("revocar_colaborador", { p_acceso: String(form.get("id") ?? "") });
   const mensaje = error ? "No se pudo revocar la asignación." : "Acceso revocado.";
   redirect(`/configuracion/usuarios/colaboradores?${new URLSearchParams({ mensaje })}`);
+}
+
+export async function guardarModulosColaborador(form: FormData) {
+  const supabase = await crearClienteServidor();
+  const { error } = await supabase.rpc("cambiar_modulos_colaborador", {
+    p_acceso: String(form.get("id") ?? ""),
+    p_modulos: MODULOS_COLABORADOR.filter(([k]) => form.getAll("modulo").includes(k)).map(([k]) => k),
+  });
+  const mensaje = error ? "No se pudieron guardar los módulos." : "Módulos guardados.";
+  redirect(`/configuracion/usuarios/colaboradores?${new URLSearchParams({ empresa: String(form.get("empresa") ?? ""), mensaje })}`);
 }

@@ -29,6 +29,15 @@ async function contexto(roles?: Rol[]) {
   return { sesion, supabase: await crearClienteServidor() };
 }
 
+async function contextoPerfilProfesional() {
+  const sesion = await obtenerSesion();
+  if (sesion.orgId || sesion.demo) return contexto();
+  const supabase = await crearClienteServidor();
+  const { data } = await supabase.rpc("mis_alcances_colaborador");
+  if (!(data as { rol: string }[] | null)?.some(({ rol }) => rol === "medico")) throw new Error("Tu cuenta no tiene acceso profesional.");
+  return { sesion, supabase };
+}
+
 function fallo(e: unknown): Resultado {
   return { ok: false, mensaje: (e as Error).message };
 }
@@ -293,7 +302,7 @@ export async function guardarLogoOrganizacion(logo: string | null): Promise<Resu
 // ─── Mi perfil ────────────────────────────────────────
 export async function guardarPerfil(_: Resultado | null, datos: FormData): Promise<Resultado> {
   try {
-    const { sesion, supabase } = await contexto();
+    const { sesion, supabase } = await contextoPerfilProfesional();
     const nombre = texto(datos, "nombre_completo");
     if (!nombre) return { ok: false, mensaje: "Escribe tu nombre." };
     const { error } = await supabase
@@ -471,7 +480,8 @@ export async function guardarUsuarioIngreso(usuarioId: string, usuario: string):
 // Firma y sello del médico (imagen PNG en data URL, ya reducida en el navegador) y si se imprimen
 export async function guardarImagenFirma(tipo: "firma" | "sello", imagen: string | null): Promise<Resultado> {
   try {
-    const { sesion, supabase } = await contexto();
+    const { sesion, supabase } = await contextoPerfilProfesional();
+    if (tipo !== "firma" && tipo !== "sello") return { ok: false, mensaje: "Tipo de imagen inválido." };
     if (imagen && (!/^data:image\/(png|jpeg);base64,/.test(imagen) || imagen.length > 600_000)) return { ok: false, mensaje: "La imagen no es válida o es muy grande." };
     const { error } = await supabase.from("perfiles").update({ [`${tipo}_url`]: imagen }).eq("id", sesion.usuarioId);
     if (error) throw error;
@@ -484,7 +494,8 @@ export async function guardarImagenFirma(tipo: "firma" | "sello", imagen: string
 
 export async function mostrarFirmaSello(campo: "mostrar_firma" | "mostrar_sello", valor: boolean): Promise<Resultado> {
   try {
-    const { sesion, supabase } = await contexto();
+    const { sesion, supabase } = await contextoPerfilProfesional();
+    if (campo !== "mostrar_firma" && campo !== "mostrar_sello") return { ok: false, mensaje: "Opción inválida." };
     const { error } = await supabase.from("perfiles").update({ [campo]: valor }).eq("id", sesion.usuarioId);
     if (error) throw error;
     return { ok: true, mensaje: "Guardado." };
