@@ -12,7 +12,7 @@ import { leerTasaEscrita, tasaParaFecha } from "@/lib/tasa-bcv";
 import { BarraImpresion } from "../../barra";
 
 // Medidas del talonario de Cesar (20,6 × 14,6 cm apaisado, 04-nov-2026). El membrete preimpreso llega a ~3 cm y la
-// leyenda legal empieza a los 13,5 cm: todo lo impreso cabe en la franja 38–124 mm desde el borde de arriba.
+// leyenda legal empieza a los 13,5 cm: todo lo impreso cabe en la franja {FRANJA.arriba}–{FRANJA.abajo} mm desde el borde de arriba.
 import { altoDisponible, franjaTalonario as FRANJA, medirTalonario, transferenciasTalonario, ajustarMargenTalonario, condicionesTransferencia } from "@/lib/talonario";
 // Letra mínima (Diseño, 12-nov): renglones y texto a 9 pt, notas y datos de pago a 8 pt. Nunca se achica la letra:
 // si no cabe, primero se junta el interlineado y, si ni así, se avisa y no se imprime.
@@ -265,19 +265,21 @@ export function FacturaFormaLibre({ cobro: c, direccion, telefono, sugerido, edi
           className={`absolute overflow-hidden ${guia ? "outline outline-1 outline-neutral-500" : ""}`}
           style={{ top: `${FRANJA.arriba + ajuste.arriba}mm`, left: `${FRANJA.lado + ajuste.izquierda}mm`, width: `${206 - 2 * FRANJA.lado}mm`, height: `${alto}mm` }}
         >
-          {guia && <span className="absolute right-1 top-0.5 print:hidden font-mono text-[8px] text-neutral-500">franja 38–124 mm · {ajuste.arriba >= 0 ? "+" : ""}{ajuste.arriba} / {ajuste.izquierda >= 0 ? "+" : ""}{ajuste.izquierda} mm</span>}
+          {guia && <span className="absolute right-1 top-0.5 print:hidden font-mono text-[8px] text-neutral-500">franja {FRANJA.arriba}–{FRANJA.abajo} mm · {ajuste.arriba >= 0 ? "+" : ""}{ajuste.arriba} / {ajuste.izquierda >= 0 ? "+" : ""}{ajuste.izquierda} mm</span>}
           <div ref={contenido} data-compacto="0" className="group/fl text-[9pt] leading-snug data-[compacto=1]:leading-tight">
             <div className="fl-empresa">
               <div className="fl-id">
-                <b className="min-w-0 break-words">{c.empresa}</b>
+                <div className="fl-identidad">
+                  <b className="fl-razon">{c.empresa}</b>
+                  {c.rif && <span className="fl-rif">RIF: <b>{c.rif}</b></span>}
+                </div>
                 <span className="fl-numero">N.º <b>{limpiarNumeroFactura(numero) || "______"}</b></span>
                 <span className="whitespace-nowrap">Emisión <b>{fecha(emision)}</b></span>
               </div>
               <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 pb-1">
                 <div className="min-w-0 break-words">Domicilio fiscal: {direccion || "—"}</div>
-                <div>RIF: <b>{c.rif}</b></div>
-                {c.desde && <div>Período: del {fecha(c.desde)} al {fecha(c.hasta ?? c.desde)}</div>}
                 {telefono && <div>Teléfono: {telefono}</div>}
+                {c.desde && <div className="col-span-2">Período: del {fecha(c.desde)} al {fecha(c.hasta ?? c.desde)}</div>}
               </div>
             </div>
             <table className="w-full border-collapse">

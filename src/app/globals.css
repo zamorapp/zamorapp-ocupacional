@@ -350,9 +350,9 @@ html[data-menu="botones"] aside[data-barra-lateral] {
 
 /* Contenido fiscal sobre una forma preimpresa, sin modificar el formato de otros documentos. */
 .talonario-hoja .fl-numero { font: bold 12pt/1.12 Arial, sans-serif; letter-spacing: .3pt; white-space: nowrap; }
-.talonario-hoja .fl-totales { margin-top: 2mm; display: flex; justify-content: space-between; flex-wrap: wrap; column-gap: 3mm; row-gap: .7mm; padding: 1mm 0; border-bottom: .2mm solid #555; }
-.talonario-hoja .fl-total, .talonario-hoja .fl-importe { display: inline-flex; gap: 1.4mm; align-items: baseline; font-size: 8pt; }
-.talonario-hoja .fl-total { font-weight: bold; font-size: 9pt; }
+.talonario-hoja .fl-totales { margin-top: 5.5mm; display: flex; justify-content: space-between; flex-wrap: wrap; column-gap: 3mm; row-gap: .7mm; padding: 1mm 0; border-bottom: .2mm solid #555; }
+.talonario-hoja .fl-total, .talonario-hoja .fl-importe { display: inline-flex; gap: 1.4mm; align-items: baseline; font-size: 9pt; line-height: 1.12; }
+.talonario-hoja .fl-total { font-weight: bold; font-size: 10.5pt; }
 .talonario-hoja .fl-notas, .talonario-hoja .fl-bancos { margin-top: .7mm; font-size: 8pt; line-height: 1.12; overflow-wrap: anywhere; }
 .talonario-hoja .fl-cuentas { display: flex; flex-wrap: wrap; column-gap: 4mm; row-gap: .3mm; }
 .talonario-hoja .fl-cuentas span { max-width: 100%; }
@@ -365,3 +365,13 @@ html[data-menu="botones"] aside[data-barra-lateral] {
 .talonario-hoja .fl-id > :first-child { flex: 1; font-size: 10pt; }
 
 .talonario-hoja .fl-notas { margin-top: 1.7mm; }
+
+.talonario-hoja .fl-identidad { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 2mm; min-width: 0; }
+.talonario-hoja .fl-razon { max-width: 100%; overflow-wrap: anywhere; }
+.talonario-hoja .fl-rif { white-space: nowrap; font-size: 9pt; }
+.talonario-hoja tbody > tr:first-child > td { padding-top: calc(1px + 1mm); }
+
+.talonario-hoja [data-compacto="1"] .fl-empresa { line-height: 1.08; }
+.talonario-hoja [data-compacto="1"] .fl-id { padding-bottom: .3mm; }
+
+.talonario-hoja [data-compacto="1"] .fl-totales { margin-top: 4mm; }
