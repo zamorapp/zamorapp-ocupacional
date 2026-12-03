@@ -12,9 +12,8 @@ import { leerTasaEscrita, tasaParaFecha } from "@/lib/tasa-bcv";
 import { BarraImpresion } from "../../barra";
 
 // Medidas del talonario de Cesar (20,6 × 14,6 cm apaisado, 04-nov-2026). El membrete preimpreso llega a ~3 cm y la
-// leyenda legal empieza a los 13,5 cm: todo lo impreso cabe en la franja 33–135 mm desde el borde de arriba.
-const FRANJA = { arriba: 33, abajo: 135, lado: 10 };
-const ALTO = FRANJA.abajo - FRANJA.arriba;
+// leyenda legal empieza a los 13,5 cm: todo lo impreso cabe en la franja 38–124 mm desde el borde de arriba.
+import { altoDisponible, franjaTalonario as FRANJA, medirTalonario, transferenciasTalonario, ajustarMargenTalonario, condicionesTransferencia } from "@/lib/talonario";
 // Letra mínima (Diseño, 12-nov): renglones y texto a 9 pt, notas y datos de pago a 8 pt. Nunca se achica la letra:
 // si no cabe, primero se junta el interlineado y, si ni así, se avisa y no se imprime.
 // Corrimiento por impresora (cada equipo arrastra la hoja distinto): se guarda en este equipo, no en la nube
@@ -57,16 +56,18 @@ export function FacturaFormaLibre({ cobro: c, direccion, telefono, sugerido, edi
   const [compacto, setCompacto] = useState(false);
   const [desborde, setDesborde] = useState(false);
   const [ofrecerRelacion, setOfrecerRelacion] = useState(false);
+  const alto = altoDisponible(ajuste.arriba);
+  const transferencias = useMemo(() => transferenciasTalonario(datosPago), [datosPago]);
   const contenido = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     try {
       const a = JSON.parse(localStorage.getItem(CLAVE) ?? "null") as Ajuste | null;
-      if (a && Number.isFinite(a.arriba) && Number.isFinite(a.izquierda)) setAjuste(a);
+      if (a && Number.isFinite(a.arriba) && Number.isFinite(a.izquierda)) setAjuste({arriba: ajustarMargenTalonario("arriba", a.arriba), izquierda: ajustarMargenTalonario("izquierda", a.izquierda)});
     } catch {}
   }, []);
   const mover = (k: keyof Ajuste, v: number) => {
-    const a = { ...ajuste, [k]: Math.max(-20, Math.min(20, Math.round(v * 2) / 2)) };
+    const a = { ...ajuste, [k]: ajustarMargenTalonario(k, v) };
     setAjuste(a);
     try { localStorage.setItem(CLAVE, JSON.stringify(a)); } catch {}
   };
@@ -97,13 +98,17 @@ export function FacturaFormaLibre({ cobro: c, direccion, telefono, sugerido, edi
   useLayoutEffect(() => {
     const el = contenido.current;
     if (!el) return;
-    const alto = () => el.scrollHeight / (96 / 25.4);
-    el.dataset.compacto = "0";
-    let junto = false;
-    if (alto() > ALTO) { el.dataset.compacto = "1"; junto = true; }
-    setCompacto(junto);
-    setDesborde(alto() > ALTO + 0.5);
-  }, [renglones, numero, emision, direccion, tasa, condiciones, datosPago]);
+    let activo = true;
+    const medir = () => {
+      if (!activo) return;
+      const m = medirTalonario(el, alto);
+      setCompacto(m.compacto);
+      setDesborde(m.desborde);
+    };
+    medir();
+    void document.fonts.ready.then(medir);
+    return () => { activo = false; };
+  }, [alto, renglones, numero, emision, direccion, tasa, condiciones, datosPago, c.observacion, c.empresa, c.rif, telefono, c.ivaPct, c.igtfPct]);
 
   // Dividir en dos facturas: la primera mitad de los renglones (como salen impresos) se queda; la otra pasa a una nota
   // nueva con su propio total. Cada factura totaliza solo lo suyo.
@@ -134,7 +139,7 @@ export function FacturaFormaLibre({ cobro: c, direccion, telefono, sugerido, edi
 
   // Al imprimir (navegador o escritorio) se guarda el número aunque no se haya salido del campo
   const guardarAntes = useRef(guardarNumero);
-  guardarAntes.current = guardarNumero;
+  guardarAntes.current = (desdeImpresion = false) => { if (!guia && !desborde && numero.trim()) guardarNumero(desdeImpresion); };
   useEffect(() => {
     const antes = () => guardarAntes.current(true);
     // Después de imprimir (navegador; el escritorio avisa por alImprimir) se ofrece la relación de pacientes
@@ -191,12 +196,12 @@ export function FacturaFormaLibre({ cobro: c, direccion, telefono, sugerido, edi
             </summary>
             <div className="mt-3 space-y-2">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <label className="flex items-center gap-1.5">Bajar <Input type="number" step="0.5" min={-20} max={20} value={ajuste.arriba} onChange={(e) => mover("arriba", Number(e.target.value))} className="h-8 w-20" /> mm</label>
-                <label className="flex items-center gap-1.5">A la derecha <Input type="number" step="0.5" min={-20} max={20} value={ajuste.izquierda} onChange={(e) => mover("izquierda", Number(e.target.value))} className="h-8 w-20" /> mm</label>
+                <label className="flex items-center gap-1.5">Bajar <Input type="number" step="0.5" min={-2} max={10} value={ajuste.arriba} onChange={(e) => mover("arriba", Number(e.target.value))} className="h-8 w-20" /> mm</label>
+                <label className="flex items-center gap-1.5">A la derecha <Input type="number" step="0.5" min={-5} max={5} value={ajuste.izquierda} onChange={(e) => mover("izquierda", Number(e.target.value))} className="h-8 w-20" /> mm</label>
                 {(ajuste.arriba !== 0 || ajuste.izquierda !== 0) && <Button size="sm" variant="ghost" onClick={() => { setAjuste({ arriba: 0, izquierda: 0 }); try { localStorage.removeItem(CLAVE); } catch {} }}>Volver a 0</Button>}
               </div>
               <label className="flex items-center gap-2"><input type="checkbox" checked={guia} onChange={(e) => setGuia(e.target.checked)} /> Hoja de prueba: imprime la franja en papel blanco para calibrar</label>
-              <p className="text-xs text-muted-foreground">Se guarda en este equipo. Papel «Media carta» u hoja personalizada de 20,6 × 14,6 cm, horizontal, escala 100 % y sin encabezados. Pon la hoja de prueba sobre una del talonario a contraluz y corrige aquí si quedó corrida.</p>
+              <p className="text-xs text-muted-foreground">Se guarda en este equipo. Papel personalizado de 206 × 146 mm, horizontal, escala 100 % y sin encabezados. Pon la hoja de prueba sobre una del talonario a contraluz y corrige aquí si quedó corrida.</p>
             </div>
           </details>
         </div>
@@ -247,33 +252,33 @@ export function FacturaFormaLibre({ cobro: c, direccion, telefono, sugerido, edi
       </div>
 
       {/* La hoja del talonario: en pantalla se dibujan en gris el membrete y la leyenda preimpresos (no se imprimen) */}
+      {desborde && <p className="hidden print:block">La factura no cabe en la zona segura. Revisa los renglones antes de imprimir.</p>}
       <div className="overflow-x-auto px-4 print:overflow-visible print:px-0">
-      <section className="relative mx-auto mb-8 h-[146mm] w-[206mm] overflow-hidden bg-white font-doc text-[#111] shadow-[0_1px_2px_rgba(0,0,0,.08),0_12px_40px_rgba(16,40,36,.14)] [page:formalibre] print:m-0 print:h-[145.5mm] print:shadow-none">
+      <section data-desborde={desborde ? "1" : "0"} className="talonario-hoja relative mx-auto mb-8 h-[146mm] w-[206mm] overflow-hidden bg-white font-doc text-[#111] shadow-[0_1px_2px_rgba(0,0,0,.08),0_12px_40px_rgba(16,40,36,.14)] [page:formalibre] print:m-0 print:h-[145.5mm] print:shadow-none">
         <div aria-hidden className="pointer-events-none absolute inset-x-[10mm] top-0 h-[30mm] border-b-2 border-dashed border-sky-300 print:hidden">
           <span className="absolute bottom-1 left-0 text-[10px] uppercase tracking-wide text-sky-400">Membrete preimpreso</span>
         </div>
-        <div aria-hidden className="pointer-events-none absolute inset-x-[10mm] top-[135mm] bottom-0 border-t-2 border-dashed border-sky-300 print:hidden">
-          <span className="absolute top-1 left-0 text-[10px] uppercase tracking-wide text-sky-400">Leyenda legal preimpresa</span>
+        <div aria-hidden className="pointer-events-none absolute inset-x-[10mm] top-[120mm] bottom-0 border-t-2 border-dashed border-sky-300 print:hidden">
+          <span className="absolute top-1 left-0 text-[10px] uppercase tracking-wide text-sky-400">Reserva para la leyenda preimpresa</span>
         </div>
         <div
           className={`absolute overflow-hidden ${guia ? "outline outline-1 outline-neutral-500" : ""}`}
-          style={{ top: `${FRANJA.arriba + ajuste.arriba}mm`, left: `${FRANJA.lado + ajuste.izquierda}mm`, width: `${206 - 2 * FRANJA.lado}mm`, height: `${ALTO}mm` }}
+          style={{ top: `${FRANJA.arriba + ajuste.arriba}mm`, left: `${FRANJA.lado + ajuste.izquierda}mm`, width: `${206 - 2 * FRANJA.lado}mm`, height: `${alto}mm` }}
         >
-          {guia && <span className="absolute right-1 top-0.5 font-mono text-[8px] text-neutral-500">franja 33–135 mm · {ajuste.arriba >= 0 ? "+" : ""}{ajuste.arriba} / {ajuste.izquierda >= 0 ? "+" : ""}{ajuste.izquierda} mm</span>}
+          {guia && <span className="absolute right-1 top-0.5 print:hidden font-mono text-[8px] text-neutral-500">franja 38–124 mm · {ajuste.arriba >= 0 ? "+" : ""}{ajuste.arriba} / {ajuste.izquierda >= 0 ? "+" : ""}{ajuste.izquierda} mm</span>}
           <div ref={contenido} data-compacto="0" className="group/fl text-[9pt] leading-snug data-[compacto=1]:leading-tight">
-            <div className="mb-1.5 flex items-baseline justify-between gap-4">
-              <div className="text-[11pt] font-bold tracking-wide">FACTURA</div>
-              <div className="flex items-baseline gap-5">
-                <span>Nº <b className="font-mono text-[11pt]">{limpiarNumeroFactura(numero) || "______"}</b></span>
-                <span>Fecha de emisión: <b>{fecha(emision)}</b></span>
+            <div className="fl-empresa">
+              <div className="fl-id">
+                <b className="min-w-0 break-words">{c.empresa}</b>
+                <span className="fl-numero">N.º <b>{limpiarNumeroFactura(numero) || "______"}</b></span>
+                <span className="whitespace-nowrap">Emisión <b>{fecha(emision)}</b></span>
               </div>
-            </div>
-            <div className="mb-2 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 border-y border-neutral-500 py-1">
-              <div className="truncate"><span className="text-neutral-600">Nombre o razón social:</span> <b>{c.empresa}</b></div>
-              <div><span className="text-neutral-600">RIF:</span> <b>{c.rif}</b></div>
-              <div className="truncate"><span className="text-neutral-600">Domicilio fiscal:</span> {direccion || "—"}</div>
-              <div>{telefono && <><span className="text-neutral-600">Teléfono:</span> {telefono}</>}</div>
-              {c.desde && <div className="col-span-2"><span className="text-neutral-600">Período:</span> del {fecha(c.desde)} al {fecha(c.hasta ?? c.desde)}</div>}
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 pb-1">
+                <div className="min-w-0 break-words">Domicilio fiscal: {direccion || "—"}</div>
+                <div>RIF: <b>{c.rif}</b></div>
+                {c.desde && <div>Período: del {fecha(c.desde)} al {fecha(c.hasta ?? c.desde)}</div>}
+                {telefono && <div>Teléfono: {telefono}</div>}
+              </div>
             </div>
             <table className="w-full border-collapse">
               <thead>
@@ -308,23 +313,25 @@ export function FacturaFormaLibre({ cobro: c, direccion, telefono, sugerido, edi
                 ))}
               </tbody>
             </table>
-            <div className="mt-1.5 flex items-start justify-between gap-6">
-              <div className="max-w-[100mm] text-[8pt] text-neutral-700">
-                {c.ivaPct === 0 && <div>(E) Exento del IVA.</div>}
-                {/* La fecha solo cuando la tasa es la del BCV leída para ese día; una escrita a mano no se atribuye a una fecha */}
-                {tasa && <div>Tasa BCV{auto && auto.tasa === tasa ? ` del ${fecha(auto.fecha)}` : ""}: Bs. {cifraTasa(tasa)} por dólar.</div>}
-                {condiciones && <div className="font-semibold text-neutral-900">{condiciones}</div>}
-                {c.observacion && <div>{c.observacion}</div>}
-                {datosPago && <div className="mt-0.5 whitespace-pre-line text-[8pt] leading-tight"><b>Datos para el pago:</b>{"\n"}{datosPago}</div>}
-              </div>
-              <div className="w-[72mm] shrink-0 space-y-[1px]">
-                <div className="flex justify-between"><span>{c.ivaPct === 0 ? "Monto exento" : "Base imponible"}</span><span className="font-mono tabular-nums">{num(enMoneda(t.subtotal))}</span></div>
-                {c.ivaPct > 0 && <div className="flex justify-between"><span>IVA {c.ivaPct} %</span><span className="font-mono tabular-nums">{num(enMoneda(t.iva))}</span></div>}
-                {c.igtfPct > 0 && <div className="flex justify-between"><span>IGTF {c.igtfPct} %</span><span className="font-mono tabular-nums">{num(enMoneda(t.igtf))}</span></div>}
-                <div className="flex justify-between border-t border-neutral-800 pt-0.5 text-[10pt] font-bold"><span>TOTAL A PAGAR {moneda}</span><span className="font-mono tabular-nums">{num(enMoneda(t.total))}</span></div>
-                {tasa && <div className="flex justify-between text-[10pt] font-bold"><span>TOTAL EN DÓLARES $</span><span className="font-mono tabular-nums">{num(t.total)}</span></div>}
-              </div>
+            <div className="fl-totales">
+                <div className="fl-importe"><span>{c.ivaPct === 0 ? "Monto exento" : "Base imponible"}</span><span className="font-mono tabular-nums">{num(enMoneda(t.subtotal))}</span></div>
+                {c.ivaPct > 0 && <div className="fl-importe"><span>IVA {c.ivaPct} %</span><span className="font-mono tabular-nums">{num(enMoneda(t.iva))}</span></div>}
+                {c.igtfPct > 0 && <div className="fl-importe"><span>IGTF {c.igtfPct} %</span><span className="font-mono tabular-nums">{num(enMoneda(t.igtf))}</span></div>}
+                <div className="fl-total"><span>TOTAL A PAGAR {moneda}</span><span className="font-mono tabular-nums">{num(enMoneda(t.total))}</span></div>
+                {tasa && <div className="fl-total"><span>TOTAL EN DÓLARES $</span><span className="font-mono tabular-nums">{num(t.total)}</span></div>}
             </div>
+            <div className="fl-notas">
+              {c.ivaPct === 0 && <span>(E) Exento del IVA. </span>}
+              {tasa && <span>Tasa BCV{auto && auto.tasa === tasa ? ` del ${fecha(auto.fecha)}` : ""}: Bs. {cifraTasa(tasa)} por dólar. </span>}
+              {condiciones && <span>{transferencias.bancos.length ? condicionesTransferencia(condiciones) : condiciones} </span>}
+              {c.observacion && <span>{c.observacion}</span>}
+            </div>
+            {(transferencias.titular.length > 0 || transferencias.bancos.length > 0) && (
+              <div className="fl-bancos">
+                {transferencias.titular.length > 0 && <div><b>Titular </b>{transferencias.titular.join(" · ")}</div>}
+                <div className="fl-cuentas">{transferencias.bancos.map((banco, i) => <span key={i}>{banco}</span>)}</div>
+              </div>
+            )}
           </div>
         </div>
       </section>
