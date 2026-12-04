@@ -10,6 +10,7 @@ import { type Cobro, limpiarNumeroFactura, totales } from "@/lib/facturacion-tip
 import { dividirCobro, guardarNumeroFactura, guardarTasaCobro } from "@/app/(app)/facturacion/acciones";
 import { leerTasaEscrita, tasaParaFecha } from "@/lib/tasa-bcv";
 import { BarraImpresion } from "../../barra";
+import { enEscritorio } from "@/lib/escritorio";
 
 // Medidas del talonario de Cesar (20,6 × 14,6 cm apaisado, 04-nov-2026). El membrete preimpreso llega a ~3 cm y la
 // leyenda legal empieza a los 13,5 cm: todo lo impreso cabe en la franja {FRANJA.arriba}–{FRANJA.abajo} mm desde el borde de arriba.
@@ -145,9 +146,9 @@ export function FacturaFormaLibre({ cobro: c, direccion, telefono, sugerido, edi
   const guardarAntes = useRef(guardarNumero);
   guardarAntes.current = (desdeImpresion = false) => { if (!guia && !desborde && numero.trim()) guardarNumero(desdeImpresion); };
   useEffect(() => {
-    const antes = () => guardarAntes.current(true);
+    const antes = () => { if (!enEscritorio() || document.querySelector('.talonario-hoja[data-perfil="normal"]')) guardarAntes.current(true); };
     // Después de imprimir (navegador; el escritorio avisa por alImprimir) se ofrece la relación de pacientes
-    const despues = () => setOfrecerRelacion(true);
+    const despues = () => { if (!enEscritorio()) setOfrecerRelacion(true); };
     window.addEventListener("beforeprint", antes);
     window.addEventListener("afterprint", despues);
     return () => { window.removeEventListener("beforeprint", antes); window.removeEventListener("afterprint", despues); };
@@ -162,6 +163,8 @@ export function FacturaFormaLibre({ cobro: c, direccion, telefono, sugerido, edi
         titulo={`Factura ${numero ? `Nº ${numero}` : "(sin número)"} · ${c.empresa}`}
         // Sin «ocupado»: al salir del campo Nº se guarda y, si eso apagaba el botón, el clic de imprimir se perdía (06-nov)
         bloqueado={sinNumero || desborde}
+        imprimirDesdePdf={a4}
+        bloqueoPdf={a4 && !guia && (!guardado || limpiarNumeroFactura(numero) !== limpiarNumeroFactura(guardado)) ? "Confirma y guarda el número del talonario antes de abrir el PDF." : undefined}
         alImprimir={() => setOfrecerRelacion(true)}
         siguiente={relacion && <Button variant="outline" asChild><Link href={relacion}><ListChecks /> Relación de pacientes</Link></Button>}
       />
