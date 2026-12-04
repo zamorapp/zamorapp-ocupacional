@@ -20,7 +20,7 @@ const hoy = () => new Date(ahora()).toLocaleDateString("es-VE", { day: "2-digit"
 // el diálogo de impresoras de Windows y «Guardar PDF» pregunta dónde guardar (Documentos\zamorApp\Informes).
 // esperarAnexos: los botones se habilitan cuando los exámenes escaneados terminan de dibujarse (si no, saldrían en blanco).
 // trabajador: documento personal que también sale al celular del trabajador por WhatsApp (enlace de 7 días)
-export function BarraImpresion({ volver, titulo, bloqueado, esperarAnexos, envio, trabajador, siguiente, alImprimir, ocultarFecha }: { volver: string; titulo: string; bloqueado?: boolean; esperarAnexos?: boolean; envio?: EnvioInforme | null; trabajador?: { consultaId: string; tipo: DocTrabajador; version?: number; servicio: string } | null; siguiente?: React.ReactNode; alImprimir?: () => void; ocultarFecha?: boolean }) {
+export function BarraImpresion({ volver, titulo, bloqueado, esperarAnexos, envio, trabajador, siguiente, alImprimir, ocultarFecha, imprimirDesdePdf, bloqueoPdf }: { volver: string; titulo: string; bloqueado?: boolean; esperarAnexos?: boolean; envio?: EnvioInforme | null; trabajador?: { consultaId: string; tipo: DocTrabajador; version?: number; servicio: string } | null; siguiente?: React.ReactNode; alImprimir?: () => void; ocultarFecha?: boolean; imprimirDesdePdf?: boolean; bloqueoPdf?: string }) {
   const [escritorio, setEscritorio] = useState(false);
   const fechaElegida = useFechaImpresion();
   const [ocupado, setOcupado] = useState<"imprimir" | "pdf" | null>(null);
@@ -40,10 +40,13 @@ export function BarraImpresion({ volver, titulo, bloqueado, esperarAnexos, envio
     setOcupado(que);
     try {
       // alImprimir: el escritorio imprime sin el evento «afterprint» del navegador; se avisa aquí al terminar
-      if (que === "imprimir") { await imprimirPagina(); alImprimir?.(); }
+      if (que === "imprimir" && (!escritorio || !imprimirDesdePdf)) { await imprimirPagina(); alImprimir?.(); }
       else {
         const ruta = await guardarPdf(`${titulo} ${!ocultarFecha && fechaElegida ? fechaArchivo(fechaElegida) : hoy()}`);
-        if (ruta) setGuardado(ruta);
+        if (ruta) {
+          setGuardado(ruta);
+          if (que === "imprimir") await mostrarPdf(ruta, true);
+        }
       }
     } catch (e) {
       setError((e as Error).message);
@@ -64,11 +67,11 @@ export function BarraImpresion({ volver, titulo, bloqueado, esperarAnexos, envio
         {trabajador && !bloqueado && <EnviarTrabajador {...trabajador} />}
         {escritorio ? (
           <div className="flex gap-2">
-            <Button variant="outline" disabled={inactivo} onClick={() => hacer("pdf")} data-accion="guardar-pdf">
+            <Button variant="outline" disabled={inactivo || !!bloqueoPdf} onClick={() => hacer("pdf")} data-accion="guardar-pdf">
               {ocupado === "pdf" ? <Loader2 className="animate-spin" /> : <FileDown />} Guardar PDF
             </Button>
-            <Button disabled={inactivo} onClick={() => hacer("imprimir")} data-accion="imprimir">
-              {ocupado === "imprimir" || preparando ? <Loader2 className="animate-spin" /> : <Printer />} {preparando ? "Preparando anexos…" : "Imprimir"}
+            <Button disabled={inactivo || (imprimirDesdePdf && !!bloqueoPdf)} onClick={() => hacer("imprimir")} data-accion="imprimir">
+              {ocupado === "imprimir" || preparando ? <Loader2 className="animate-spin" /> : <Printer />} {preparando ? "Preparando anexos…" : imprimirDesdePdf ? "Abrir PDF para imprimir" : "Imprimir"}
             </Button>
           </div>
         ) : (
@@ -85,6 +88,7 @@ export function BarraImpresion({ volver, titulo, bloqueado, esperarAnexos, envio
         )}
         {siguiente}
       </div>
+      {escritorio && bloqueoPdf && <p role="status" className="mt-2 text-sm text-muted-foreground">{bloqueoPdf}</p>}
       {guardado && (
         <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md bg-ok/10 px-3 py-1.5 text-sm" role="status" data-estado="pdf-guardado">
           <span className="min-w-0 flex-1 break-all">PDF guardado en <span className="font-mono text-xs">{guardado}</span></span>
