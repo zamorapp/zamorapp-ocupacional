@@ -284,6 +284,19 @@
   @bottom-right { content: none; }
 }
 
+/* Talonario: misma zona de impresión del control D, sin girar ni escalar el contenido. */
+@page talonarioa4 {
+  size: A4 portrait;
+  margin: 0;
+  @bottom-right { content: none; }
+}
+@media print {
+  .talonario-hoja[data-perfil="a4"] {
+    page: talonarioa4;
+    margin-left: 2mm;
+  }
+}
+
 @media print {
   body {
     background: white;

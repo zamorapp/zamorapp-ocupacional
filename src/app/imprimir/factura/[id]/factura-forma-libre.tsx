@@ -18,6 +18,7 @@ import { altoDisponible, franjaTalonario as FRANJA, medirTalonario, transferenci
 // si no cabe, primero se junta el interlineado y, si ni así, se avisa y no se imprime.
 // Corrimiento por impresora (cada equipo arrastra la hoja distinto): se guarda en este equipo, no en la nube
 const CLAVE = "zamorapp.factura-forma-libre.ajuste";
+const PERFIL = "zamorapp.factura-forma-libre.perfil";
 type Ajuste = { arriba: number; izquierda: number };
 
 const num = (n: number) => n.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -50,6 +51,7 @@ export function FacturaFormaLibre({ cobro: c, direccion, telefono, sugerido, edi
   };
   const [detallar, setDetallar] = useState(false);
   const [guia, setGuia] = useState(false);
+  const [a4, setA4] = useState(true);
   const [ajuste, setAjuste] = useState<Ajuste>({ arriba: 0, izquierda: 0 });
   const [aviso, setAviso] = useState<{ ok: boolean; mensaje: string } | null>(null);
   const [ocupado, iniciar] = useTransition();
@@ -63,6 +65,7 @@ export function FacturaFormaLibre({ cobro: c, direccion, telefono, sugerido, edi
 
   useEffect(() => {
     try {
+      setA4(localStorage.getItem(PERFIL) !== "normal");
       const a = JSON.parse(localStorage.getItem(CLAVE) ?? "null") as Ajuste | null;
       if (a && Number.isFinite(a.arriba) && Number.isFinite(a.izquierda)) setAjuste({arriba: ajustarMargenTalonario("arriba", a.arriba), izquierda: ajustarMargenTalonario("izquierda", a.izquierda)});
     } catch {}
@@ -190,6 +193,19 @@ export function FacturaFormaLibre({ cobro: c, direccion, telefono, sugerido, edi
           <div className="flex flex-col justify-start gap-1.5 pt-5">
             <label className="flex items-center gap-2"><input type="checkbox" checked={detallar} onChange={(e) => setDetallar(e.target.checked)} /> Un renglón por trabajador (sin agrupar)</label>
           </div>
+          <div className="space-y-1 sm:col-span-4">
+            <label className="flex items-center gap-2 font-medium">
+              <input type="checkbox" checked={a4} onChange={(e) => {
+                const activo = e.currentTarget.checked;
+                setA4(activo);
+                try { localStorage.setItem(PERFIL, activo ? "a4" : "normal"); } catch {}
+              }} />
+              Talonario por el lado largo · Todas las impresoras
+            </label>
+            <p className="text-xs text-muted-foreground" role="status">
+              {a4 ? "Se conserva al cambiar de impresora en este equipo. Elige A4 vertical, escala 100 % y sin ajuste a página. La factura ocupa la parte superior del PDF. Con una impresora nueva, prueba primero en papel blanco." : "Formato habitual de 206 × 146 mm, horizontal. Escala 100 % y sin encabezados."}
+            </p>
+          </div>
           <details className="group sm:col-span-4" open={ajuste.arriba !== 0 || ajuste.izquierda !== 0 || guia}>
             <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground">
               <Ruler className="size-4" /> Ajustar a mi impresora (mm)
@@ -202,7 +218,7 @@ export function FacturaFormaLibre({ cobro: c, direccion, telefono, sugerido, edi
                 {(ajuste.arriba !== 0 || ajuste.izquierda !== 0) && <Button size="sm" variant="ghost" onClick={() => { setAjuste({ arriba: 0, izquierda: 0 }); try { localStorage.removeItem(CLAVE); } catch {} }}>Volver a 0</Button>}
               </div>
               <label className="flex items-center gap-2"><input type="checkbox" checked={guia} onChange={(e) => setGuia(e.target.checked)} /> Hoja de prueba: imprime la franja en papel blanco para calibrar</label>
-              <p className="text-xs text-muted-foreground">Se guarda en este equipo. Papel personalizado de 206 × 146 mm, horizontal, escala 100 % y sin encabezados. Pon la hoja de prueba sobre una del talonario a contraluz y corrige aquí si quedó corrida.</p>
+              <p className="text-xs text-muted-foreground">Se guarda en este equipo. Pon la hoja de prueba sobre una del talonario a contraluz y corrige aquí si quedó corrida.</p>
             </div>
           </details>
         </div>
@@ -255,7 +271,7 @@ export function FacturaFormaLibre({ cobro: c, direccion, telefono, sugerido, edi
       {/* La hoja del talonario: en pantalla se dibujan en gris el membrete y la leyenda preimpresos (no se imprimen) */}
       {desborde && <p className="hidden print:block">La factura no cabe en la zona segura. Revisa los renglones antes de imprimir.</p>}
       <div className="overflow-x-auto px-4 print:overflow-visible print:px-0">
-      <section data-desborde={desborde ? "1" : "0"} className="talonario-hoja relative mx-auto mb-8 h-[146mm] w-[206mm] overflow-hidden bg-white font-doc text-[#111] shadow-[0_1px_2px_rgba(0,0,0,.08),0_12px_40px_rgba(16,40,36,.14)] [page:formalibre] print:m-0 print:h-[145.5mm] print:shadow-none">
+      <section data-perfil={a4 ? "a4" : "normal"} data-desborde={desborde ? "1" : "0"} className="talonario-hoja relative mx-auto mb-8 h-[146mm] w-[206mm] overflow-hidden bg-white font-doc text-[#111] shadow-[0_1px_2px_rgba(0,0,0,.08),0_12px_40px_rgba(16,40,36,.14)] [page:formalibre] print:m-0 print:h-[145.5mm] print:shadow-none">
         <div aria-hidden className="pointer-events-none absolute inset-x-[10mm] top-0 h-[30mm] border-b-2 border-dashed border-sky-300 print:hidden">
           <span className="absolute bottom-1 left-0 text-[10px] uppercase tracking-wide text-sky-400">Membrete preimpreso</span>
         </div>
