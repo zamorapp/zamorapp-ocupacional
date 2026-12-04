@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {franjaTalonario as f,altoDisponible,transferenciasTalonario,medirTalonario,ajustarMargenTalonario,condicionesTransferencia} from '../../src/lib/talonario.ts';
+import {franjaTalonario as f,altoDisponible,transferenciasTalonario,medirTalonario,ajustarMargenTalonario,condicionesTransferencia,destacarCondicionBCV} from '../../src/lib/talonario.ts';
 test('respeta las franjas preimpresas y un desplazamiento hacia abajo',()=>{
  assert.equal(f.arriba,33);assert.equal(f.abajo,120);assert.equal(altoDisponible(0),87);assert.equal(altoDisponible(6)+f.arriba+6,120);
 });
@@ -21,4 +21,11 @@ test('una corrección anterior no invade el membrete ni el borde físico',()=>{
 });
 test('preserva las condiciones y retenciones al quitar medios alternativos',()=>{
  assert.equal(condicionesTransferencia('Tasa oficial. Se acepta Binance Pay, pago móvil o transferencia bancaria. Envíe el comprobante.'),'Tasa oficial. Envíe el comprobante.');
+});
+
+test('solo resalta la cláusula estándar de la tasa al emitir el pago',()=>{
+ const original='Abono recibido. Los pagos en bolívares se calculan a la tasa oficial del Banco Central de Venezuela (BCV) vigente el día del pago. Si aplica retención, envíe el comprobante.';
+ const c=destacarCondicionBCV(original);
+ assert.equal(c.antes,'Abono recibido. ');assert.match(c.frase,/el día en que se emite el pago/);assert.equal(c.despues,' Si aplica retención, envíe el comprobante.');
+ for(const especial of ['', 'Los pagos se realizan a la tasa oficial del Banco Central de Venezuela vigente el día de emisión de la factura.'])assert.deepEqual(destacarCondicionBCV(especial),{antes:especial,frase:'',despues:''});
 });

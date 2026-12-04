@@ -30,3 +30,12 @@ export function condicionesTransferencia(texto: string) {
   // Las condiciones de pago, retenciones y cualquier otra instrucción siguen intactas.
   return texto.replace(/\bSe acepta Binance Pay, pago m[oó]vil o transferencia bancaria\.(?:\s+|$)/gi, "").trim();
 }
+
+// La cláusula estándar se identifica completa para respetar los acuerdos particulares de cada empresa.
+export function destacarCondicionBCV(texto: string) {
+  const frase = "Los pagos en bolívares se calculan a la tasa oficial del Banco Central de Venezuela (BCV) vigente el día en que se emite el pago.";
+  const patron = /(?:^|(?<=[.!?]\s))Los pagos(?: en bolívares)? se (?:calculan|realizan) a la tasa oficial del Banco Central de Venezuela(?: \(BCV\))? vigente el día (?:del pago|en que se emite el pago)(?:\.|$)/iu;
+  const m = patron.exec(texto);
+  if (!m) return { antes: texto, frase: "", despues: "" };
+  return { antes: texto.slice(0, m.index), frase, despues: texto.slice(m.index + m[0].length) };
+}

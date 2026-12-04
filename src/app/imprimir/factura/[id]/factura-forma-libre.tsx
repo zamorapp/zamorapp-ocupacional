@@ -13,7 +13,7 @@ import { BarraImpresion } from "../../barra";
 
 // Medidas del talonario de Cesar (20,6 × 14,6 cm apaisado, 04-nov-2026). El membrete preimpreso llega a ~3 cm y la
 // leyenda legal empieza a los 13,5 cm: todo lo impreso cabe en la franja {FRANJA.arriba}–{FRANJA.abajo} mm desde el borde de arriba.
-import { altoDisponible, franjaTalonario as FRANJA, medirTalonario, transferenciasTalonario, ajustarMargenTalonario, condicionesTransferencia } from "@/lib/talonario";
+import { altoDisponible, franjaTalonario as FRANJA, medirTalonario, transferenciasTalonario, ajustarMargenTalonario, condicionesTransferencia, destacarCondicionBCV } from "@/lib/talonario";
 // Letra mínima (Diseño, 12-nov): renglones y texto a 9 pt, notas y datos de pago a 8 pt. Nunca se achica la letra:
 // si no cabe, primero se junta el interlineado y, si ni así, se avisa y no se imprime.
 // Corrimiento por impresora (cada equipo arrastra la hoja distinto): se guarda en este equipo, no en la nube
@@ -58,6 +58,7 @@ export function FacturaFormaLibre({ cobro: c, direccion, telefono, sugerido, edi
   const [ofrecerRelacion, setOfrecerRelacion] = useState(false);
   const alto = altoDisponible(ajuste.arriba);
   const transferencias = useMemo(() => transferenciasTalonario(datosPago), [datosPago]);
+  const condicionPago = destacarCondicionBCV(transferencias.bancos.length ? condicionesTransferencia(condiciones) : condiciones);
   const contenido = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -325,7 +326,7 @@ export function FacturaFormaLibre({ cobro: c, direccion, telefono, sugerido, edi
             <div className="fl-notas">
               {c.ivaPct === 0 && <span>(E) Exento del IVA. </span>}
               {tasa && <span>Tasa BCV{auto && auto.tasa === tasa ? ` del ${fecha(auto.fecha)}` : ""}: Bs. {cifraTasa(tasa)} por dólar. </span>}
-              {condiciones && <span>{transferencias.bancos.length ? condicionesTransferencia(condiciones) : condiciones} </span>}
+              {condiciones && <span>{condicionPago.antes}{condicionPago.frase && <strong><em className="fl-condicion-bcv">{condicionPago.frase}</em></strong>}{condicionPago.despues} </span>}
               {c.observacion && <span>{c.observacion}</span>}
             </div>
             {(transferencias.titular.length > 0 || transferencias.bancos.length > 0) && (

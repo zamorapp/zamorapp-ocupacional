@@ -375,3 +375,5 @@ html[data-menu="botones"] aside[data-barra-lateral] {
 .talonario-hoja [data-compacto="1"] .fl-id { padding-bottom: .3mm; }
 
 .talonario-hoja [data-compacto="1"] .fl-totales { margin-top: 4mm; }
+
+.talonario-hoja .fl-condicion-bcv { font-family: Arial, sans-serif; font-weight: 700; font-style: italic; }
