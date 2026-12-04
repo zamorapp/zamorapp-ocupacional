@@ -428,6 +428,34 @@ try {
   }
 
   if (IMPRIMIR) {
+    await paso("permisos de impresión directa del talonario", async () => {
+      const ruta = "/imprimir/factura/00000000-0000-4000-8000-000000000000";
+      await pagina.evaluate((destino) => {
+        const enlace = document.createElement("a");
+        enlace.id = "prueba-acceso-talonario";
+        enlace.href = destino;
+        enlace.target = "_blank";
+        enlace.textContent = "Prueba de acceso al talonario";
+        enlace.style.cssText = "position:fixed;top:0;left:0;z-index:2147483647;background:white;color:black";
+        document.body.append(enlace);
+      }, ruta);
+      const enlace = pagina.locator("#prueba-acceso-talonario");
+      await enlace.click();
+      await enlace.evaluate((e) => e.remove());
+      let factura;
+      for (const limite = Date.now() + 20_000; !factura && Date.now() < limite; await esperar(300)) {
+        factura = navegador.contexts().flatMap((c) => c.pages()).find((p) => p !== pagina && p.url().endsWith(ruta));
+      }
+      if (!factura) throw new Error("No se abrió la ventana local de factura.");
+      await factura.waitForFunction(() => typeof window.__TAURI_INTERNALS__?.invoke === "function");
+      try {
+        const r = await factura.evaluate(() => window.__TAURI_INTERNALS__.invoke("impresoras_talonario"));
+        if (!Array.isArray(r.impresoras)) throw new Error("La lista nativa de impresoras no está disponible.");
+      } finally {
+        await factura.close();
+      }
+    });
+
     const documento = await paso("abrir el informe de vigilancia en su propia ventana", async () => {
       await pagina.goto(new URL("/reportes", pagina.url()).href, { waitUntil: "domcontentloaded" });
       const enlace = pagina.getByRole("link", { name: /Imprimir informe trimestral/ });

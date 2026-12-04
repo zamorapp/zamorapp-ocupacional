@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "talonario",
+  "description": "Impresión directa de facturas desde ventanas de documentos en la app local.",
+  "windows": ["documento-*"],
+  "remote": {
+    "urls": ["http://127.0.0.1:54332/*", "http://localhost:54332/*"]
+  },
+  "permissions": ["allow-impresoras-talonario", "allow-pdf-talonario", "allow-enviar-talonario"]
+}
