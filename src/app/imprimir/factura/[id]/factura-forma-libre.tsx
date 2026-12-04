@@ -163,8 +163,8 @@ export function FacturaFormaLibre({ cobro: c, direccion, telefono, sugerido, edi
         titulo={`Factura ${numero ? `Nº ${numero}` : "(sin número)"} · ${c.empresa}`}
         // Sin «ocupado»: al salir del campo Nº se guarda y, si eso apagaba el botón, el clic de imprimir se perdía (06-nov)
         bloqueado={sinNumero || desborde}
-        imprimirDesdePdf={a4}
-        bloqueoPdf={a4 && !guia && (!guardado || limpiarNumeroFactura(numero) !== limpiarNumeroFactura(guardado)) ? "Confirma y guarda el número del talonario antes de abrir el PDF." : undefined}
+        talonarioDirecto={a4}
+        bloqueoPdf={a4 && !guia && (!guardado || limpiarNumeroFactura(numero) !== limpiarNumeroFactura(guardado)) ? "Confirma y guarda el número del talonario antes de imprimir." : undefined}
         alImprimir={() => setOfrecerRelacion(true)}
         siguiente={relacion && <Button variant="outline" asChild><Link href={relacion}><ListChecks /> Relación de pacientes</Link></Button>}
       />
