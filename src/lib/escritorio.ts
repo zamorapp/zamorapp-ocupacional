@@ -10,6 +10,64 @@ function puente(): Puente | null {
 
 export const enEscritorio = () => puente() !== null;
 
+export async function listarImpresorasTalonario(): Promise<string[]> {
+  const p = puente();
+  if (!p) return [];
+  try {
+    const r = await p.invoke("impresoras_talonario") as { impresoras: string[] };
+    return r.impresoras;
+  } catch (e) {
+    throw new Error(mensaje(e));
+  }
+}
+
+export async function imprimirTalonario(impresora: string): Promise<number> {
+  const p = puente();
+  if (!p) throw new Error("La impresión directa está disponible en ZamorApp Escritorio.");
+  try {
+    await document.fonts.ready;
+    const pdf = await p.invoke("pdf_talonario") as string;
+    const pdfjs = await import("pdfjs-dist");
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+    const documento = await pdfjs.getDocument({ data: Uint8Array.from(atob(pdf), c => c.charCodeAt(0)), isEvalSupported: false }).promise;
+    let imagen: string;
+    try {
+      if (documento.numPages !== 1) throw new Error("La factura debe caber en una sola hoja.");
+      const pagina = await documento.getPage(1);
+      const medidas = pagina.getViewport({ scale: 25.4 / 72 });
+      if (Math.abs(medidas.width - 210) > 0.6 || Math.abs(medidas.height - 297) > 0.6 || pagina.rotate !== 0) {
+        throw new Error("El documento no quedó en A4 vertical.");
+      }
+      const vista = pagina.getViewport({ scale: 300 / 72 });
+      const lienzo = document.createElement("canvas");
+      lienzo.width = 2480; // 210 mm a 300 ppp
+      lienzo.height = Math.ceil(vista.height);
+      const contexto = lienzo.getContext("2d", { alpha: false, willReadFrequently: true });
+      if (!contexto) throw new Error("No se pudo preparar la imagen de impresión.");
+      await pagina.render({ canvasContext: contexto, viewport: vista, background: "#fff" }).promise;
+      const franja = 1417; // 120 mm a 300 ppp. Queda 1 cm antes de la leyenda.
+      const resto = contexto.getImageData(0, franja, lienzo.width, lienzo.height - franja).data;
+      if (resto.some((canal, indice) => indice % 4 !== 3 && canal < 250)) {
+        throw new Error("La factura invade el margen inferior. Ajusta los renglones antes de imprimir.");
+      }
+      const salida = document.createElement("canvas");
+      salida.width = lienzo.width;
+      salida.height = franja;
+      const recorte = salida.getContext("2d", { alpha: false });
+      if (!recorte) throw new Error("No se pudo preparar la zona del talonario.");
+      recorte.drawImage(lienzo, 0, 0);
+      imagen = salida.toDataURL("image/png").split(",")[1];
+    } finally {
+      await documento.destroy();
+    }
+    const r = await p.invoke("enviar_talonario", { impresora, imagen }) as { trabajo: number };
+    if (!(r.trabajo > 0)) throw new Error("Windows no confirmó el trabajo.");
+    return r.trabajo;
+  } catch (e) {
+    throw new Error(mensaje(e));
+  }
+}
+
 // Abre un documento en otra ventana. Si la dirección sale de algo asíncrono (guardar antes, pedir un enlace firmado):
 // en la web la pestaña se abre ya con el clic (si se abre después, el navegador la bloquea) y luego se dirige; en el
 // escritorio se pide la ventana ya con la dirección final, porque el programa abre ventanas propias y window.open

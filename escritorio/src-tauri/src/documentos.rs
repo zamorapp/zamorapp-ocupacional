@@ -179,6 +179,81 @@ pub async fn imprimir<R: Runtime>(ventana: WebviewWindow<R>) -> Result<(), Strin
     ventana.print().map_err(|e| e.to_string())
 }
 
+fn confirmar_ventana_talonario<R: Runtime>(ventana: &WebviewWindow<R>) -> Result<(), String> {
+    let url = ventana.url().map_err(|e| e.to_string())?;
+    let id = url.path().strip_prefix("/imprimir/factura/").unwrap_or("");
+    if !es_de_la_app(&url) || id.len() != 36 || !id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
+        return Err("La impresión directa se abre desde la factura del talonario.".into());
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn ejecutar_impresion_talonario(pedido: serde_json::Value) -> Result<serde_json::Value, String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use std::{io::Write, process::Stdio};
+
+    let system_root = std::env::var_os("SystemRoot").ok_or("Windows no indicó su carpeta de sistema.")?;
+    let powershell = PathBuf::from(system_root).join("System32/WindowsPowerShell/v1.0/powershell.exe");
+    let script = include_str!("impresion-talonario.ps1");
+    let utf16: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let mut proceso = crate::comando(&powershell)
+        .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", &STANDARD.encode(utf16)])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| "No se pudo iniciar el servicio de impresión de Windows.".to_string())?;
+    let datos = serde_json::to_vec(&pedido).map_err(|e| e.to_string())?;
+    let enviado = proceso.stdin.take().ok_or("No se pudo preparar el documento.")?.write_all(&datos);
+    let salida = proceso.wait_with_output().map_err(|_| "Windows dejó de responder al imprimir.")?;
+    let valor: serde_json::Value = serde_json::from_slice(&salida.stdout)
+        .map_err(|_| "No se pudo confirmar la respuesta de Windows. Revisa la cola de impresión.")?;
+    if let Some(error) = valor.get("error").and_then(|v| v.as_str()) {
+        return Err(error.into());
+    }
+    if enviado.is_err() || !salida.status.success() {
+        return Err("Windows no confirmó el trabajo. Revisa la cola antes de reintentar.".into());
+    }
+    Ok(valor)
+}
+
+#[tauri::command]
+pub async fn impresoras_talonario<R: Runtime>(ventana: WebviewWindow<R>) -> Result<serde_json::Value, String> {
+    confirmar_ventana_talonario(&ventana)?;
+    #[cfg(windows)]
+    return tauri::async_runtime::spawn_blocking(|| ejecutar_impresion_talonario(serde_json::json!({"operacion": "listar"})))
+        .await.map_err(|e| e.to_string())?;
+    #[cfg(not(windows))]
+    Err("La impresión directa del talonario está disponible en Windows.".into())
+}
+
+#[tauri::command]
+pub async fn pdf_talonario<R: Runtime>(ventana: WebviewWindow<R>) -> Result<String, String> {
+    confirmar_ventana_talonario(&ventana)?;
+    #[cfg(windows)]
+    return tauri::async_runtime::spawn_blocking(move || {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        webview2::generar_pdf(&ventana).map(|pdf| STANDARD.encode(pdf))
+    }).await.map_err(|e| e.to_string())?;
+    #[cfg(not(windows))]
+    Err("La impresión directa del talonario está disponible en Windows.".into())
+}
+
+#[tauri::command]
+pub async fn enviar_talonario<R: Runtime>(ventana: WebviewWindow<R>, impresora: String, imagen: String) -> Result<serde_json::Value, String> {
+    confirmar_ventana_talonario(&ventana)?;
+    if impresora.is_empty() || impresora.len() > 1024 || !imagen.starts_with("iVBORw0KGgo") || imagen.len() > 5_000_000 {
+        return Err("La impresora o la imagen del talonario no es válida.".into());
+    }
+    #[cfg(windows)]
+    return tauri::async_runtime::spawn_blocking(move || {
+        ejecutar_impresion_talonario(serde_json::json!({"operacion": "imprimir", "impresora": impresora, "imagen": imagen}))
+    }).await.map_err(|e| e.to_string())?;
+    #[cfg(not(windows))]
+    Err("La impresión directa del talonario está disponible en Windows.".into())
+}
+
 // Diálogo «Guardar como» de Windows, sobre la ventana del documento
 #[cfg(windows)]
 async fn elegir_ruta<R: Runtime>(ventana: &WebviewWindow<R>, carpeta: PathBuf, archivo: String) -> Result<Option<PathBuf>, String> {
