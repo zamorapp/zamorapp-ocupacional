@@ -1,7 +1,7 @@
-// Medidas en milímetros del papel preimpreso. Se reservan los últimos 26 mm para la leyenda y las tolerancias de arrastre.
-export const franjaTalonario = { arriba: 33, abajo: 120, lado: 12 } as const;
+// El papel mide 146 mm de alto. Los últimos 30 mm quedan reservados para la leyenda.
+export const franjaTalonario = { arriba: 33, abajo: 116, lado: 12 } as const;
 export function altoDisponible(desplazamiento: number) {
-  return franjaTalonario.abajo - franjaTalonario.arriba - Math.max(0, desplazamiento);
+  return franjaTalonario.abajo - franjaTalonario.arriba - desplazamiento;
 }
 // En el formato de transferencias se mantienen literalmente los datos escritos por la organización.
 // Una línea de pago móvil puede mencionar un banco sin ser una cuenta de transferencia.
@@ -14,10 +14,13 @@ export function transferenciasTalonario(texto: string) {
   return { titular, bancos };
 }
 export function medirTalonario(el: HTMLElement, mm: number) {
-  const limite = mm * 96 / 25.4;
+  const limite = Math.round(mm * 96 / 25.4);
+  el.dataset.midiendo = "1";
   el.dataset.compacto = "0";
   if (el.scrollHeight > limite) el.dataset.compacto = "1";
-  return { compacto: el.dataset.compacto === "1", desborde: el.scrollHeight > limite || el.scrollWidth > el.clientWidth + 1 };
+  const resultado = { compacto: el.dataset.compacto === "1", desborde: el.scrollHeight > limite || el.scrollWidth > el.clientWidth + 1 };
+  delete el.dataset.midiendo;
+  return resultado;
 }
 
 
