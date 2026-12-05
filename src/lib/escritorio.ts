@@ -1,6 +1,8 @@
 // Puente con zamorApp Escritorio (Tauri). En la web no existe y todo sigue con el navegador (window.print).
 // En el programa de escritorio la página pide al programa el diálogo de impresoras de Windows y el «Guardar como» del PDF.
 
+import { franjaTalonario, MAX_COPIAS_TALONARIO } from "@/lib/talonario";
+
 type Puente = { invoke: (comando: string, args?: Record<string, unknown>) => Promise<unknown> };
 
 function puente(): Puente | null {
@@ -21,9 +23,10 @@ export async function listarImpresorasTalonario(): Promise<string[]> {
   }
 }
 
-export async function imprimirTalonario(impresora: string): Promise<number> {
+export async function imprimirTalonario(impresora: string, copias: number): Promise<number> {
   const p = puente();
   if (!p) throw new Error("La impresión directa está disponible en ZamorApp Escritorio.");
+  if (!Number.isInteger(copias) || copias < 1 || copias > MAX_COPIAS_TALONARIO) throw new Error(`Indica de 1 a ${MAX_COPIAS_TALONARIO} copias.`);
   try {
     await document.fonts.ready;
     const pdf = await p.invoke("pdf_talonario") as string;
@@ -45,7 +48,7 @@ export async function imprimirTalonario(impresora: string): Promise<number> {
       const contexto = lienzo.getContext("2d", { alpha: false, willReadFrequently: true });
       if (!contexto) throw new Error("No se pudo preparar la imagen de impresión.");
       await pagina.render({ canvasContext: contexto, viewport: vista, background: "#fff" }).promise;
-      const franja = 1417; // 120 mm a 300 ppp. Queda 1 cm antes de la leyenda.
+      const franja = Math.round(franjaTalonario.abajo * 300 / 25.4);
       const resto = contexto.getImageData(0, franja, lienzo.width, lienzo.height - franja).data;
       if (resto.some((canal, indice) => indice % 4 !== 3 && canal < 250)) {
         throw new Error("La factura invade el margen inferior. Ajusta los renglones antes de imprimir.");
@@ -60,7 +63,7 @@ export async function imprimirTalonario(impresora: string): Promise<number> {
     } finally {
       await documento.destroy();
     }
-    const r = await p.invoke("enviar_talonario", { impresora, imagen }) as { trabajo: number };
+    const r = await p.invoke("enviar_talonario", { impresora, imagen, copias }) as { trabajo: number };
     if (!(r.trabajo > 0)) throw new Error("Windows no confirmó el trabajo.");
     return r.trabajo;
   } catch (e) {

@@ -1,5 +1,6 @@
-// El papel mide 146 mm de alto. Los últimos 30 mm quedan reservados para la leyenda.
-export const franjaTalonario = { arriba: 33, abajo: 116, lado: 12 } as const;
+// Deja 4 mm antes de la leyenda preimpresa que comienza cerca de los 130 mm.
+export const franjaTalonario = { arriba: 33, abajo: 126, lado: 12 } as const;
+export const MAX_COPIAS_TALONARIO = 99;
 export function altoDisponible(desplazamiento: number) {
   return franjaTalonario.abajo - franjaTalonario.arriba - desplazamiento;
 }

@@ -241,14 +241,17 @@ pub async fn pdf_talonario<R: Runtime>(ventana: WebviewWindow<R>) -> Result<Stri
 }
 
 #[tauri::command]
-pub async fn enviar_talonario<R: Runtime>(ventana: WebviewWindow<R>, impresora: String, imagen: String) -> Result<serde_json::Value, String> {
+pub async fn enviar_talonario<R: Runtime>(ventana: WebviewWindow<R>, impresora: String, imagen: String, copias: u8) -> Result<serde_json::Value, String> {
     confirmar_ventana_talonario(&ventana)?;
+    if !(1..=99).contains(&copias) {
+        return Err("Indica de 1 a 99 copias.".into());
+    }
     if impresora.is_empty() || impresora.len() > 1024 || !imagen.starts_with("iVBORw0KGgo") || imagen.len() > 5_000_000 {
         return Err("La impresora o la imagen del talonario no es válida.".into());
     }
     #[cfg(windows)]
     return tauri::async_runtime::spawn_blocking(move || {
-        ejecutar_impresion_talonario(serde_json::json!({"operacion": "imprimir", "impresora": impresora, "imagen": imagen}))
+        ejecutar_impresion_talonario(serde_json::json!({"operacion": "imprimir", "impresora": impresora, "imagen": imagen, "copias": copias}))
     }).await.map_err(|e| e.to_string())?;
     #[cfg(not(windows))]
     Err("La impresión directa del talonario está disponible en Windows.".into())
