@@ -364,6 +364,9 @@ html[data-menu="botones"] aside[data-barra-lateral] {
 /* Contenido fiscal sobre una forma preimpresa, sin modificar el formato de otros documentos. */
 .talonario-hoja .fl-numero { font: bold 12pt/1.12 Arial, sans-serif; letter-spacing: .3pt; white-space: nowrap; }
 .talonario-hoja .fl-totales { margin-top: 5.5mm; display: flex; justify-content: space-between; flex-wrap: wrap; column-gap: 3mm; row-gap: .7mm; padding: 1mm 0; border-bottom: .2mm solid #555; }
+.talonario-hoja .fl-contenido { display: flex; min-height: 100%; flex-direction: column; }
+.talonario-hoja .fl-contenido[data-midiendo="1"] { min-height: 0; }
+.talonario-hoja .fl-pie { margin-top: auto; display: flow-root; }
 .talonario-hoja .fl-total, .talonario-hoja .fl-importe { display: inline-flex; gap: 1.4mm; align-items: baseline; font-size: 9pt; line-height: 1.12; }
 .talonario-hoja .fl-total { font-weight: bold; font-size: 10.5pt; }
 .talonario-hoja .fl-notas, .talonario-hoja .fl-bancos { margin-top: .7mm; font-size: 8pt; line-height: 1.12; overflow-wrap: anywhere; }
@@ -387,6 +390,8 @@ html[data-menu="botones"] aside[data-barra-lateral] {
 .talonario-hoja [data-compacto="1"] .fl-empresa { line-height: 1.08; }
 .talonario-hoja [data-compacto="1"] .fl-id { padding-bottom: .3mm; }
 
-.talonario-hoja [data-compacto="1"] .fl-totales { margin-top: 4mm; }
+.talonario-hoja [data-compacto="1"] .fl-totales { margin-top: 2mm; }
+.talonario-hoja [data-compacto="1"] tbody td { padding-block: .5px; }
+.talonario-hoja [data-compacto="1"] tbody > tr:first-child > td { padding-top: calc(.5px + 1mm); }
 
 .talonario-hoja .fl-condicion-bcv { font-family: Arial, sans-serif; font-weight: 700; font-style: italic; }

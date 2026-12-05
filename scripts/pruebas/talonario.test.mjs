@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {franjaTalonario as f,altoDisponible,transferenciasTalonario,medirTalonario,ajustarMargenTalonario,condicionesTransferencia,destacarCondicionBCV} from '../../src/lib/talonario.ts';
 test('respeta las franjas preimpresas y un desplazamiento hacia abajo',()=>{
- assert.equal(f.arriba,33);assert.equal(f.abajo,120);assert.equal(altoDisponible(0),87);assert.equal(altoDisponible(6)+f.arriba+6,120);
+ assert.equal(f.arriba,33);assert.equal(146-f.abajo,30);assert.equal(altoDisponible(0),83);
+ for(const ajuste of [-2,0,6]) assert.equal(altoDisponible(ajuste)+f.arriba+ajuste,f.abajo);
 });
 test('separación de titular, transferencias y otros medios',()=>{
  const {titular,bancos}=transferenciasTalonario('Titular ficticio · ID 123\r\nBanco de Venezuela, cuenta DEMO-A\nBanesco, cuenta DEMO-B\nPago móvil (Banco de Venezuela) DEMO-C\nZelle DEMO-D');

@@ -278,7 +278,7 @@ export function FacturaFormaLibre({ cobro: c, direccion, telefono, sugerido, edi
         <div aria-hidden className="pointer-events-none absolute inset-x-[10mm] top-0 h-[30mm] border-b-2 border-dashed border-sky-300 print:hidden">
           <span className="absolute bottom-1 left-0 text-[10px] uppercase tracking-wide text-sky-400">Membrete preimpreso</span>
         </div>
-        <div aria-hidden className="pointer-events-none absolute inset-x-[10mm] top-[120mm] bottom-0 border-t-2 border-dashed border-sky-300 print:hidden">
+        <div aria-hidden style={{ top: `${FRANJA.abajo}mm` }} className="pointer-events-none absolute inset-x-[10mm] bottom-0 border-t-2 border-dashed border-sky-300 print:hidden">
           <span className="absolute top-1 left-0 text-[10px] uppercase tracking-wide text-sky-400">Reserva para la leyenda preimpresa</span>
         </div>
         <div
@@ -286,7 +286,7 @@ export function FacturaFormaLibre({ cobro: c, direccion, telefono, sugerido, edi
           style={{ top: `${FRANJA.arriba + ajuste.arriba}mm`, left: `${FRANJA.lado + ajuste.izquierda}mm`, width: `${206 - 2 * FRANJA.lado}mm`, height: `${alto}mm` }}
         >
           {guia && <span className="absolute right-1 top-0.5 print:hidden font-mono text-[8px] text-neutral-500">franja {FRANJA.arriba}–{FRANJA.abajo} mm · {ajuste.arriba >= 0 ? "+" : ""}{ajuste.arriba} / {ajuste.izquierda >= 0 ? "+" : ""}{ajuste.izquierda} mm</span>}
-          <div ref={contenido} data-compacto="0" className="group/fl text-[9pt] leading-snug data-[compacto=1]:leading-tight">
+          <div ref={contenido} data-compacto="0" className="fl-contenido group/fl text-[9pt] leading-snug data-[compacto=1]:leading-tight">
             <div className="fl-empresa">
               <div className="fl-id">
                 <div className="fl-identidad">
@@ -335,25 +335,27 @@ export function FacturaFormaLibre({ cobro: c, direccion, telefono, sugerido, edi
                 ))}
               </tbody>
             </table>
-            <div className="fl-totales">
-                <div className="fl-importe"><span>{c.ivaPct === 0 ? "Monto exento" : "Base imponible"}</span><span className="font-mono tabular-nums">{num(enMoneda(t.subtotal))}</span></div>
-                {c.ivaPct > 0 && <div className="fl-importe"><span>IVA {c.ivaPct} %</span><span className="font-mono tabular-nums">{num(enMoneda(t.iva))}</span></div>}
-                {c.igtfPct > 0 && <div className="fl-importe"><span>IGTF {c.igtfPct} %</span><span className="font-mono tabular-nums">{num(enMoneda(t.igtf))}</span></div>}
-                <div className="fl-total"><span>TOTAL A PAGAR {moneda}</span><span className="font-mono tabular-nums">{num(enMoneda(t.total))}</span></div>
-                {tasa && <div className="fl-total"><span>TOTAL EN DÓLARES $</span><span className="font-mono tabular-nums">{num(t.total)}</span></div>}
-            </div>
-            <div className="fl-notas">
-              {c.ivaPct === 0 && <span>(E) Exento del IVA. </span>}
-              {tasa && <span>Tasa BCV{auto && auto.tasa === tasa ? ` del ${fecha(auto.fecha)}` : ""}: Bs. {cifraTasa(tasa)} por dólar. </span>}
-              {condiciones && <span>{condicionPago.antes}{condicionPago.frase && <strong><em className="fl-condicion-bcv">{condicionPago.frase}</em></strong>}{condicionPago.despues} </span>}
-              {c.observacion && <span>{c.observacion}</span>}
-            </div>
-            {(transferencias.titular.length > 0 || transferencias.bancos.length > 0) && (
-              <div className="fl-bancos">
-                {transferencias.titular.length > 0 && <div><b>Titular </b>{transferencias.titular.join(" · ")}</div>}
-                <div className="fl-cuentas">{transferencias.bancos.map((banco, i) => <span key={i}>{banco}</span>)}</div>
+            <div className="fl-pie">
+              <div className="fl-totales">
+                  <div className="fl-importe"><span>{c.ivaPct === 0 ? "Monto exento" : "Base imponible"}</span><span className="font-mono tabular-nums">{num(enMoneda(t.subtotal))}</span></div>
+                  {c.ivaPct > 0 && <div className="fl-importe"><span>IVA {c.ivaPct} %</span><span className="font-mono tabular-nums">{num(enMoneda(t.iva))}</span></div>}
+                  {c.igtfPct > 0 && <div className="fl-importe"><span>IGTF {c.igtfPct} %</span><span className="font-mono tabular-nums">{num(enMoneda(t.igtf))}</span></div>}
+                  <div className="fl-total"><span>TOTAL A PAGAR {moneda}</span><span className="font-mono tabular-nums">{num(enMoneda(t.total))}</span></div>
+                  {tasa && <div className="fl-total"><span>TOTAL EN DÓLARES $</span><span className="font-mono tabular-nums">{num(t.total)}</span></div>}
               </div>
-            )}
+              <div className="fl-notas">
+                {c.ivaPct === 0 && <span>(E) Exento del IVA. </span>}
+                {tasa && <span>Tasa BCV{auto && auto.tasa === tasa ? ` del ${fecha(auto.fecha)}` : ""}: Bs. {cifraTasa(tasa)} por dólar. </span>}
+                {condiciones && <span>{condicionPago.antes}{condicionPago.frase && <strong><em className="fl-condicion-bcv">{condicionPago.frase}</em></strong>}{condicionPago.despues} </span>}
+                {c.observacion && <span>{c.observacion}</span>}
+              </div>
+              {(transferencias.titular.length > 0 || transferencias.bancos.length > 0) && (
+                <div className="fl-bancos">
+                  {transferencias.titular.length > 0 && <div><b>Titular </b>{transferencias.titular.join(" · ")}</div>}
+                  <div className="fl-cuentas">{transferencias.bancos.map((banco, i) => <span key={i}>{banco}</span>)}</div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </section>
