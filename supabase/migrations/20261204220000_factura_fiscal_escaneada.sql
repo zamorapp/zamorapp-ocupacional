@@ -13,6 +13,9 @@ create table public.facturas_fiscales (
   tipo text not null check (tipo in ('application/pdf','image/jpeg','image/png')),
   creado_en timestamptz not null default public.ahora()
 );
+create index facturas_fiscales_org_idx on public.facturas_fiscales(org_id);
+create index facturas_fiscales_empresa_idx on public.facturas_fiscales(empresa_id);
+
 create table fiscal_privado.destinatarios (
   cobro_id uuid not null references public.facturas_fiscales(cobro_id),
   usuario_id uuid not null references auth.users(id) on delete cascade,
