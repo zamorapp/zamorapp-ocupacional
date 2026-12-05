@@ -11,6 +11,7 @@ import { EnviarInforme, type EnvioInforme } from "./enviar-informe";
 import { EnviarTrabajador } from "./enviar-trabajador";
 import type { DocTrabajador } from "@/lib/whatsapp-trabajador";
 import { ahora } from "@/lib/fecha";
+import { MAX_COPIAS_TALONARIO } from "@/lib/talonario";
 import { CampoFechaImpresion, fechaArchivo, useFechaImpresion } from "./fecha-impresion";
 
 const AYUDA_PDF = "Para guardarlo como archivo, en «Destino» elige «Guardar como PDF». Desmarca «Encabezados y pies de página».";
@@ -28,7 +29,10 @@ export function BarraImpresion({ volver, titulo, bloqueado, esperarAnexos, envio
   const [error, setError] = useState("");
   const [impresoras, setImpresoras] = useState<string[] | null>(null);
   const [impresora, setImpresora] = useState("");
-  const [trabajo, setTrabajo] = useState<number | null>(null);
+  const [copias, setCopias] = useState("1");
+  const [trabajo, setTrabajo] = useState<{ id: number; copias: number } | null>(null);
+  const cantidad = Number(copias);
+  const copiasValidas = /^[0-9]+$/.test(copias) && cantidad >= 1 && cantidad <= MAX_COPIAS_TALONARIO;
   const [preparando, setPreparando] = useState(Boolean(esperarAnexos));
   useEffect(() => setEscritorio(enEscritorio()), []);
   useEffect(() => {
@@ -45,6 +49,7 @@ export function BarraImpresion({ volver, titulo, bloqueado, esperarAnexos, envio
       // alImprimir: el escritorio imprime sin el evento «afterprint» del navegador; se avisa aquí al terminar
       if (que === "imprimir" && escritorio && talonarioDirecto) {
         setTrabajo(null);
+        setCopias("1");
         const distintas = await listarImpresorasTalonario();
         if (!distintas.length) throw new Error("Windows no tiene impresoras instaladas.");
         let anterior = "";
@@ -67,14 +72,14 @@ export function BarraImpresion({ volver, titulo, bloqueado, esperarAnexos, envio
   const ver = (abrir: boolean) => guardado && mostrarPdf(guardado, abrir).catch((e: Error) => setError(e.message));
   const inactivo = bloqueado || preparando || !!ocupado;
   const enviarDirecto = async () => {
-    if (inactivo || bloqueoPdf || !impresora || !impresoras?.includes(impresora)) return;
+    if (inactivo || bloqueoPdf || !copiasValidas || !impresora || !impresoras?.includes(impresora)) return;
     setOcupado("imprimir");
     setError("");
     setTrabajo(null);
     try {
-      const trabajo = await imprimirTalonario(impresora);
+      const id = await imprimirTalonario(impresora, cantidad);
       try { localStorage.setItem("zamorapp.talonario.impresora", impresora); } catch {}
-      setTrabajo(trabajo);
+      setTrabajo({ id, copias: cantidad });
       setImpresoras(null);
       alImprimir?.();
     } catch (e) {
@@ -124,12 +129,16 @@ export function BarraImpresion({ volver, titulo, bloqueado, esperarAnexos, envio
               {impresoras.map((nombre) => <option key={nombre}>{nombre}</option>)}
             </select>
           </label>
+          <label className="grid gap-1 text-sm">Copias
+            <input type="number" inputMode="numeric" min={1} max={MAX_COPIAS_TALONARIO} step={1} value={copias} disabled={!!ocupado}
+              aria-invalid={!copiasValidas} onChange={(e) => setCopias(e.currentTarget.value)} className="h-9 w-24 rounded-md border bg-background px-2" />
+          </label>
           <Button variant="outline" disabled={!!ocupado} onClick={() => { setImpresoras(null); setError(""); }}>Cancelar</Button>
-          <Button disabled={inactivo || !impresora || !!bloqueoPdf} onClick={enviarDirecto}>Enviar a impresora</Button>
-          <p className="basis-full text-xs text-muted-foreground">Una copia, A4 vertical y al 100 %. Carga el talonario por el lado largo.</p>
+          <Button disabled={inactivo || !impresora || !!bloqueoPdf || !copiasValidas} onClick={enviarDirecto}>Enviar a impresora</Button>
+          <p className="basis-full text-xs text-muted-foreground">A4 vertical al 100 %. Carga el talonario por el lado largo. {copiasValidas ? "La cantidad incluye la primera hoja." : `Introduce de 1 a ${MAX_COPIAS_TALONARIO} copias.`}</p>
         </div>
       )}
-      {trabajo && <p role="status" className="mt-2 text-sm">Windows recibió el trabajo {trabajo}. Comprueba la salida en la impresora.</p>}
+      {trabajo && <p role="status" className="mt-2 text-sm">Windows recibió el trabajo {trabajo.id} de {trabajo.copias} {trabajo.copias === 1 ? "hoja" : "hojas"}. Comprueba la salida en la impresora.</p>}
       {guardado && (
         <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md bg-ok/10 px-3 py-1.5 text-sm" role="status" data-estado="pdf-guardado">
           <span className="min-w-0 flex-1 break-all">PDF guardado en <span className="font-mono text-xs">{guardado}</span></span>

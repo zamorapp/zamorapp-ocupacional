@@ -75,7 +75,8 @@ public static class TalonarioWindows {
         if (!tieneContenido) throw new InvalidOperationException("La página quedó en blanco.");
     }
 
-    public static int Enviar(string nombre, string contenido, bool comprobar, string salidaPrueba) {
+    public static int Enviar(string nombre, string contenido, bool comprobar, string salidaPrueba, int copias) {
+        if (copias < 1 || copias > 99) throw new ArgumentOutOfRangeException("copias");
         IntPtr impresora;
         if (!OpenPrinter(nombre, out impresora, IntPtr.Zero)) throw new InvalidOperationException("Windows no pudo abrir la impresora.");
         IntPtr entrada = IntPtr.Zero, modo = IntPtr.Zero, dc = IntPtr.Zero;
@@ -109,10 +110,10 @@ public static class TalonarioWindows {
                 throw new InvalidOperationException("El controlador sustituyó A4 vertical. No se envió la factura.");
             if (comprobar) return 0;
 
-            int franja = Puntos(120, ry);
+            int franja = Puntos(126, ry);
             using (var stream = new MemoryStream(Convert.FromBase64String(contenido)))
             using (var original = new Bitmap(stream)) {
-                if (original.Width != 2480 || original.Height != 1417)
+                if (original.Width != 2480 || original.Height != 1488)
                     throw new InvalidOperationException("La imagen no conserva la escala del talonario.");
                 using (var imagen = original.Clone(new Rectangle(0, 0, original.Width, original.Height), PixelFormat.Format32bppRgb)) {
                     var pixeles = imagen.LockBits(new Rectangle(0, 0, imagen.Width, imagen.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
@@ -124,11 +125,16 @@ public static class TalonarioWindows {
                         int trabajo = StartDoc(dc, ref doc);
                         if (trabajo <= 0) throw new InvalidOperationException("Windows no aceptó el trabajo de impresión.");
                         iniciado = true;
-                        if (StartPage(dc) <= 0 || GetDeviceCaps(dc, 110) != ancho || GetDeviceCaps(dc, 111) != alto)
-                            throw new InvalidOperationException("El controlador cambió el formato al preparar la página.");
-                        SetStretchBltMode(dc, 4);
-                        int lineas = StretchDIBits(dc, -ox, -oy, ancho, franja, 0, 0, imagen.Width, imagen.Height, pixeles.Scan0, ref cabecera, 0, 0x00CC0020);
-                        if (lineas <= 0 || EndPage(dc) <= 0 || EndDoc(dc) <= 0)
+                        // Una página por hoja dentro del mismo trabajo. El controlador recibe una sola copia.
+                        for (int hoja = 0; hoja < copias; hoja++) {
+                            if (StartPage(dc) <= 0 || GetDeviceCaps(dc, 110) != ancho || GetDeviceCaps(dc, 111) != alto)
+                                throw new InvalidOperationException("El controlador cambió el formato. Revisa la cola antes de reintentar.");
+                            SetStretchBltMode(dc, 4);
+                            int lineas = StretchDIBits(dc, -ox, -oy, ancho, franja, 0, 0, imagen.Width, imagen.Height, pixeles.Scan0, ref cabecera, 0, 0x00CC0020);
+                            if (lineas <= 0 || EndPage(dc) <= 0)
+                                throw new InvalidOperationException("Una hoja no terminó de prepararse. Revisa la cola antes de reintentar.");
+                        }
+                        if (EndDoc(dc) <= 0)
                             throw new InvalidOperationException("Windows no confirmó el envío. Revisa la cola antes de volver a imprimir.");
                         iniciado = false;
                         return trabajo;
@@ -146,10 +152,10 @@ public static class TalonarioWindows {
 }
 '@
     if ($pedido.operacion -eq 'imprimir') {
-        $trabajo = [TalonarioWindows]::Enviar($pedido.impresora, $pedido.imagen, $false, $null)
+        $trabajo = [TalonarioWindows]::Enviar($pedido.impresora, $pedido.imagen, $false, $null, $pedido.copias)
         ConvertTo-Json -Compress -InputObject @{ trabajo = $trabajo }
     } elseif ($pedido.operacion -eq 'comprobar') {
-        [void][TalonarioWindows]::Enviar($pedido.impresora, $null, $true, $null)
+        [void][TalonarioWindows]::Enviar($pedido.impresora, $null, $true, $null, 1)
         '{"ok":true}'
     } else { throw 'Operación de impresión desconocida.' }
 } catch {
