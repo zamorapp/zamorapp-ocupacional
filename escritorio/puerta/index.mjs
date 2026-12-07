@@ -46,8 +46,16 @@ const bloques = new Bloques(estado, nube, motor, replica, registro);
 // nube cuando llega el archivo), salen los correos en cola (su fila y su PDF ya subieron), se reponen bloques y se
 // anotan respaldos pendientes
 let adjuntos = null; // lo crea la puerta (crearPuerta)
+const sincronizarRegistros = async () => {
+  await nube.comprobar();
+  await bandeja.subir();
+  await replica.ciclo();
+};
 const sincronizar = async () => {
-  await nube.comprobar(); await bandeja.subir(); await replica.ciclo();
+  await sincronizarRegistros();
+  await sincronizarArchivosYEnvios();
+};
+const sincronizarArchivosYEnvios = async () => {
   if (adjuntos) await adjuntos.subir().catch((e) => registro(`[adjuntos] ${e.message}`));
   // Los archivos que la PC aún no tiene (subidos desde la web u otra PC), con tope por ciclo y por día
   if (adjuntos) await adjuntos.bajarPendientes(replica.usuarioSincronia()).catch((e) => registro(`[adjuntos] ${e.message}`));
@@ -78,10 +86,24 @@ async function principal() {
     // La ventana lee esta línea para saber el puerto final
     process.stdout.write(`PUERTA_LISTA ${puerto}\n`);
   });
-  // Cada ciclo sincroniza (filas, bajada, adjuntos, correos en cola, bloques); una vez al día, además, deja el respaldo automático
-  const ciclo = async () => { await sincronizar(); if (respaldo.vencido()) await respaldo.hacer({ sincronizar: false, automatico: true }); };
-  ciclo();
-  setInterval(ciclo, CONFIG.cadaSincronia).unref?.();
+  // Los registros tienen prioridad. Una pasada lenta no arranca otra en paralelo.
+  let proximaTarea = 0;
+  const ciclo = async () => {
+    const inicio = performance.now();
+    try {
+      await sincronizarRegistros();
+      if (performance.now() >= proximaTarea) {
+        proximaTarea = performance.now() + CONFIG.cadaTareasSincronia;
+        await sincronizarArchivosYEnvios();
+        if (respaldo.vencido()) await respaldo.hacer({ sincronizar: false, automatico: true });
+      }
+    } catch (e) {
+      registro("[sincronía] ciclo incompleto (" + (e?.code || e?.name || "error") + ")");
+    } finally {
+      setTimeout(ciclo, Math.max(500, CONFIG.cadaSincronia - (performance.now() - inicio))).unref?.();
+    }
+  };
+  void ciclo();
 }
 
 const salir = () => { motor.detener(); process.exit(0); };

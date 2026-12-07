@@ -48,10 +48,10 @@ export function IndicadorSincronia() {
         <p className="text-muted-foreground">
           {e.pendientes
             ? `${e.pendientes} cambio${e.pendientes === 1 ? "" : "s"} guardado${e.pendientes === 1 ? "" : "s"} en esta PC ${e.enLinea ? "subiendo a la nube." : "por subir. Suben solos cuando vuelva internet."}`
-            : "Todo lo de esta PC ya está en la nube."}
+            : problemas ? "Los cambios que requieren revisión siguen guardados en esta PC." : "Todo lo de esta PC ya está en la nube."}
         </p>
         <p className="text-xs text-muted-foreground">
-          {hora ? `Última sincronía: ${hora}. ` : ""}Con internet se sincroniza sola cada 30 segundos.
+          {hora ? `Última sincronía: ${hora}. ` : ""}Con internet revisa cambios aproximadamente cada 10 segundos.
         </p>
         {problemas > 0 && (
           <p className="text-alerta-texto">
@@ -61,7 +61,7 @@ export function IndicadorSincronia() {
           </p>
         )}
         {atascada && (
-          <p className="text-aviso-texto">No se pudieron bajar los cambios de la nube. {e.motivo ?? "Se reintenta sola cada 30 segundos."} Lo guardado en esta PC está a salvo.</p>
+          <p className="text-aviso-texto">No se pudieron bajar los cambios de la nube. {e.motivo ?? "Se reintenta automáticamente."} Lo guardado en esta PC está a salvo.</p>
         )}
         {e.apartadas > 0 && (
           <p className="text-xs text-muted-foreground">
