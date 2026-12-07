@@ -1,7 +1,7 @@
 "use client";
 
 // zamorApp Escritorio (local primero): lo que la puerta local dice de la conexión y de la bandeja de salida
-// (/zamorapp/estado). Una sola consulta cada 10 s para toda la ventana; en la web no hace nada.
+// (/zamorapp/estado). Una sola consulta cada 5 s para toda la ventana; en la web no hace nada.
 import { useSyncExternalStore } from "react";
 import { ESCRITORIO } from "@/lib/escritorio-actualizar";
 import { crearClienteNavegador } from "@/lib/supabase/client";
@@ -32,6 +32,7 @@ export async function refrescarEstado(): Promise<EstadoEscritorio> {
   if (!ESCRITORIO || !PUERTA) return estado;
   try {
     const r = await fetch(`${PUERTA}/zamorapp/estado`, { credentials: "include", cache: "no-store" });
+    if (!r.ok) return estado;
     const j = await r.json();
     const b = j?.bandeja ?? {};
     const nuevo: EstadoEscritorio = {
@@ -60,7 +61,7 @@ function suscribir(o: () => void) {
   oyentes.add(o);
   if (!reloj && ESCRITORIO) {
     void refrescarEstado();
-    reloj = setInterval(refrescarEstado, 10e3);
+    reloj = setInterval(refrescarEstado, 5e3);
   }
   return () => {
     oyentes.delete(o);
@@ -83,10 +84,13 @@ export async function sincronizarAhora(): Promise<string> {
     if (!r.ok) throw new Error();
     const e = await refrescarEstado();
     if (!e.enLinea) return "Sin internet: los cambios siguen guardados en esta PC y suben solos al volver la conexión.";
-    // Subir y bajar son dos pasos: si la bajada falló, se dice qué pasó y que lo de esta PC sí subió (o sigue en camino)
-    const subida = e.pendientes ? `Quedan ${e.pendientes} por subir; siguen en camino.` : "Lo de esta PC ya está en la nube.";
-    if (e.errorSincronia) return `${subida} No se pudieron bajar los cambios de la nube. ${e.motivo ?? "Se reintenta sola cada 30 segundos."}`;
-    if (e.pendientes) return subida;
+    const porRevisar = e.conflictos + e.rechazados;
+    const subida = [
+      e.pendientes ? "Quedan " + e.pendientes + " por subir." : "",
+      porRevisar ? porRevisar + " cambios siguen en Conflictos y rechazados." : "",
+    ].filter(Boolean).join(" ") || "Los cambios de esta PC se subieron.";
+    if (e.errorSincronia) return `${subida} No se pudieron bajar los cambios de la nube. ${e.motivo ?? "Se reintenta automáticamente."}`;
+    if (e.pendientes || porRevisar) return subida;
     return e.apartadas ? `Todo está al día, salvo ${e.apartadas === 1 ? "1 registro de la nube que todavía no entra en esta PC; se reintenta solo" : `${e.apartadas} registros de la nube que todavía no entran en esta PC; se reintentan solos`}.` : "Todo está al día en la nube.";
   } catch {
     return "No se pudo sincronizar ahora. Tus cambios siguen guardados en esta PC.";
