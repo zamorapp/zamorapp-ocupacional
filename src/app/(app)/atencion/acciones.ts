@@ -282,9 +282,11 @@ export async function iniciarConsulta(trabajadorId: string, motivoId?: string, c
   if (sesion.rol === "enfermeria") return { ok: false, mensaje: "La consulta la abre el médico. Enfermería registra su atención o su evolución en Enfermería." };
   const supabase = await crearClienteServidor();
 
+  let distancia = extra?.distancia ?? false;
   // Cita pospuesta con su borrador (Posponer, 16-nov): «Atender» retoma ese borrador con la fecha de hoy, no abre otro
   if (citaId) {
-    const { data: suya } = await supabase.from("citas").select("consulta_id").eq("id", citaId).maybeSingle();
+    const { data: suya } = await supabase.from("citas").select("consulta_id, telemedicina").eq("id", citaId).maybeSingle();
+    distancia ||= Boolean(suya?.telemedicina);
     const borrador = suya?.consulta_id
       ? (await supabase.from("consultas").select("id, estado, fecha").eq("id", suya.consulta_id).maybeSingle()).data
       : null;
@@ -293,7 +295,7 @@ export async function iniciarConsulta(trabajadorId: string, motivoId?: string, c
       if (borrador.fecha !== hoy) await supabase.from("consultas").update({ fecha: hoy }).eq("id", borrador.id).eq("estado", "borrador");
       await supabase.from("citas").update({ estado: "en_consulta" }).eq("id", citaId);
       revalidatePath("/panel");
-      redirect(`/atencion/${borrador.id}${extra?.distancia ? "?distancia=1" : ""}`);
+      redirect(`/atencion/${borrador.id}${distancia ? "?distancia=1" : ""}`);
     }
   }
 
@@ -365,7 +367,7 @@ export async function iniciarConsulta(trabajadorId: string, motivoId?: string, c
   }
   // Con la caché de 30 s del navegador (staleTimes), el Inicio y la cola no deben mostrar la consulta sin abrir
   revalidatePath("/panel");
-  redirect(`/atencion/${data.id}${extra?.distancia ? "?distancia=1" : ""}`);
+  redirect(`/atencion/${data.id}${distancia ? "?distancia=1" : ""}`);
 }
 
 async function tomarCitaEnEspera(citaId: string, trabajadorId: string, motivoId?: string): Promise<Resultado | null> {

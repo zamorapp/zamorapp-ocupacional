@@ -60,7 +60,7 @@ export default async function ImprimirOrden({ params, searchParams }: { params: 
 
 function HojaOrden({ o, citas, parte, d }: { o: Orden; citas: OrdenCita[]; parte: string | null; d: Awaited<ReturnType<typeof docEmpresa>> }) {
   const fechas = [...new Set(citas.map((c) => c.fecha))].sort();
-  const motivos = [...new Set(citas.map((c) => c.motivo ?? "La define el médico"))];
+  const motivos = [...new Set(citas.map((c) => (c.motivo ?? "La define el médico") + (c.telemedicina ? " · Telemedicina" : "")))];
   const notas = [...new Set(citas.map((c) => c.nota).filter(Boolean))];
   const numero = String(o.numero).padStart(5, "0");
   return (
@@ -97,7 +97,7 @@ function HojaOrden({ o, citas, parte, d }: { o: Orden; citas: OrdenCita[]; parte
             {citas.map((c, i) => (
               <tr key={c.id} className="break-inside-avoid border-b border-doc-linea">
                 <td className="px-2 py-1.5 font-cifra text-doc-tenue">{i + 1}</td>
-                <td className="px-2 py-1.5 font-semibold">{c.paciente}{motivos.length > 1 && c.motivo && <span className="block text-[10px] font-normal text-doc-tenue">{c.motivo}</span>}</td>
+                <td className="px-2 py-1.5 font-semibold">{c.paciente}{motivos.length > 1 && <span className="block text-[10px] font-normal text-doc-tenue">{c.motivo}{c.telemedicina && " · Telemedicina"}</span>}</td>
                 <td className="px-2 py-1.5 font-cifra">{c.cedula}</td>
                 <td className="px-2 py-1.5">{c.cargo ?? "—"}</td>
                 <td className="px-2 py-1.5 font-cifra">{fechaCorta(c.fecha)}{c.hora && ` · ${hora12(c.hora)}`}</td>

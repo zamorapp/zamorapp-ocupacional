@@ -1,5 +1,6 @@
 "use client";
 
+import { CompartirOrden } from "@/components/app/compartir-orden";
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { CalendarPlus, CheckCircle2, FileText, Loader2, Search, UserPlus, X } from "lucide-react";
 import { Aviso, Campo, CampoSelect } from "@/components/app/campo";
@@ -8,6 +9,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Label } from "@/components/ui/label";
 import { buscarPacientes, type PacienteEncontrado } from "../atencion/acciones";
 import { solicitarCita } from "./acciones";
+import { normalizarCedula } from "@/lib/importar";
+import { celularOrden } from "@/lib/orden-individual";
 import { ElegirHora } from "./elegir-hora";
 
 type Nuevo = { cedula: string; nombres: string; apellidos: string };
@@ -29,6 +32,11 @@ export function SolicitarCita({ motivos, manana, empresas, empresaActiva }: { mo
   // Varias personas: una orden para todas o una por trabajador (Cesar, 06-nov)
   const [ordenPor, setOrdenPor] = useState<"lote" | "trabajador">("lote");
   const [empresaNuevos, setEmpresaNuevos] = useState(empresaActiva ?? empresas[0]?.id ?? "");
+  const [numeros, setNumeros] = useState<Record<string, string>>({});
+  const destinatarios = [
+    ...elegidos.map((p) => ({ clave: p.id, nombre: p.nombre })),
+    ...nuevos.map((n) => ({ clave: normalizarCedula(n.cedula) || n.cedula, nombre: n.nombres + " " + n.apellidos })),
+  ];
   const total = elegidos.length + nuevos.length;
   const [buscando, iniciar] = useTransition();
   const [estado, accion, enviando] = useActionState(solicitarCita, null);
@@ -39,7 +47,7 @@ export function SolicitarCita({ motivos, manana, empresas, empresaActiva }: { mo
   }, [texto]);
 
   useEffect(() => {
-    if (estado?.ok) { setAbierto(false); setElegidos([]); setNuevos([]); setFicha(null); setTexto(""); }
+    if (estado?.ok) { setAbierto(false); setNumeros({}); setElegidos([]); setNuevos([]); setFicha(null); setTexto(""); }
   }, [estado]);
 
   const agregar = (p: PacienteEncontrado) => {
@@ -105,8 +113,8 @@ export function SolicitarCita({ motivos, manana, empresas, empresaActiva }: { mo
                 <div className="flex items-center justify-end gap-2 sm:col-span-3">
                   <span className="mr-auto text-xs text-muted-foreground">Llena los tres datos y toca «Agregar».</span>
                   <Button type="button" variant="ghost" size="sm" onClick={() => setFicha(null)}>Cancelar</Button>
-                  <Button type="button" size="sm" disabled={ficha.cedula.replace(/\D/g, "").length < 5 || !ficha.nombres.trim() || !ficha.apellidos.trim()}
-                    onClick={() => { setNuevos((l) => (l.some((x) => x.cedula === ficha.cedula) ? l : [...l, { cedula: ficha.cedula.trim(), nombres: ficha.nombres.trim(), apellidos: ficha.apellidos.trim() }])); setFicha(null); }}>
+                  <Button type="button" size="sm" disabled={!normalizarCedula(ficha.cedula) || !ficha.nombres.trim() || !ficha.apellidos.trim()}
+                    onClick={() => { setNuevos((l) => (l.some((x) => normalizarCedula(x.cedula) === normalizarCedula(ficha.cedula)) ? l : [...l, { cedula: ficha.cedula.trim(), nombres: ficha.nombres.trim(), apellidos: ficha.apellidos.trim() }])); setFicha(null); }}>
                     Agregar
                   </Button>
                 </div>
@@ -124,10 +132,26 @@ export function SolicitarCita({ motivos, manana, empresas, empresaActiva }: { mo
               </ul>
             )}
           </div>
+          {total > 0 && <fieldset className="space-y-2 sm:col-span-2">
+            <legend className="text-sm font-medium">WhatsApp del trabajador (opcional)</legend>
+            <p className="text-xs text-muted-foreground">Después de solicitar la cita podrá enviar la orden individual. Este número solo se usará para ese envío.</p>
+            <div className="max-h-48 space-y-2 overflow-y-auto">
+              {destinatarios.map(({ clave, nombre }) => <label key={clave} className="grid gap-1 text-sm">
+                {nombre}
+                <input type="tel" autoComplete="off" name={"wa_" + clave} value={numeros[clave] || ""} maxLength={25}
+                  onChange={(e) => setNumeros({ ...numeros, [clave]: e.target.value })} placeholder="0414-1234567" className="h-10 rounded-md border bg-transparent px-3" />
+                {numeros[clave]?.trim() && !celularOrden(numeros[clave]) && <span className="text-xs text-destructive">Revise el número.</span>}
+              </label>)}
+            </div>
+          </fieldset>}
           <ElegirHora empresaId={empresaNuevos || empresas[0]?.id || ""} min={manana} etiqueta={<><Paso n={2} /> ¿Qué día y a qué hora?</>} personas={Math.max(total, 1)} />
           <CampoSelect id="motivo_id" etiqueta={<><Paso n={3} /> Tipo de evaluación</>} defaultValue="" className="sm:col-span-2">
             <option value="">No sé / que lo defina el médico</option>
             {motivos.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+          </CampoSelect>
+          <CampoSelect id="modalidad" etiqueta="Modalidad de atención" defaultValue="presencial" className="sm:col-span-2">
+            <option value="presencial">Presencial</option>
+            <option value="telemedicina">Telemedicina · sujeta a confirmación del servicio médico</option>
           </CampoSelect>
           <Campo id="nota" etiqueta="Nota (opcional)" className="sm:col-span-2" />
           {total > 1 && (
@@ -154,6 +178,9 @@ export function SolicitarCita({ motivos, manana, empresas, empresaActiva }: { mo
       </DialogContent>
     </Dialog>
     {estado?.ok && <p className="flex items-center gap-1.5 text-sm text-ok-texto"><CheckCircle2 className="size-4 shrink-0" /> {estado.mensaje}</p>}
+    {estado?.ok && !!estado.envios?.length && <div className="flex max-h-52 flex-wrap justify-end gap-2 overflow-y-auto">
+      {estado.envios.map((e) => <CompartirOrden key={e.cita} cita={e.cita} nombre={e.nombre} telefono={e.telefono} />)}
+    </div>}
     {/* La orden de evaluación queda lista al pedir: un toque para verla, imprimirla o guardarla en PDF */}
     {estado?.ok && !!estado.ordenes?.length && (
       <a href={`/imprimir/orden/${estado.ordenes.map((o) => o.id).join(",")}`} className="flex items-center gap-1.5 rounded-md border border-primary/40 bg-primary/5 px-2.5 py-1 text-sm font-medium text-primary hover:bg-primary/10">

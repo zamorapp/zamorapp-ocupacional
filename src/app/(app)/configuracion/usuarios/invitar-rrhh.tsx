@@ -27,7 +27,7 @@ const dia = (iso: string) => new Intl.DateTimeFormat("es-VE", { day: "2-digit", 
 
 // Qué hace cada rol al entrar (lo que lee el administrador antes de crear el enlace)
 const QUE_HACE: Partial<Record<Rol, string>> = {
-  gerente_empresa: "Entra al portal de su empresa para pedir evaluaciones y ver resultados. Nunca ve diagnósticos.",
+  gerente_empresa: "Acceso para Recursos Humanos, Seguridad Laboral o Relaciones Laborales. Elige los permisos de la empresa, incluido solicitar evaluaciones presenciales o por telemedicina.",
   enfermeria: "Registra atenciones de enfermería de su empresa y lee las historias del médico. No firma ni cambia lo del médico.",
   medico: "Atiende y firma consultas; ve las historias clínicas.",
   gerente_medico: "Lo del médico, más reportes, auditoría y ajustes clínicos.",

@@ -11,7 +11,8 @@ const texto = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, m
 
 // documentos: el servicio le dejó documentos para descargar (la página se recarga y los muestra)
 export async function enviarRegistro(token: string, datos: Record<string, string>, salud?: Salud): Promise<{ ok: boolean; mensaje: string; documentos?: boolean }> {
-  if (!TOKEN_REGISTRO.test(token)) return { ok: false, mensaje: "Enlace no válido." };
+  const orden = /^[0-9a-f]{64}$/.test(token);
+  if (!orden && !TOKEN_REGISTRO.test(token)) return { ok: false, mensaje: "Enlace no válido." };
   // Campo trampa invisible: solo un robot lo llena. Se le responde «listo» sin guardar nada.
   if (datos.sitio_web) return { ok: true, mensaje: "" };
   const limpio: Record<string, unknown> = Object.fromEntries(Object.entries(datos).filter(([k, v]) => k !== "sitio_web" && typeof v === "string" && v.length <= 1000));
@@ -23,9 +24,10 @@ export async function enviarRegistro(token: string, datos: Record<string, string
   }
   const supabase = clienteAnonimo();
   if (!supabase) return { ok: false, mensaje: "El servicio no está disponible. Intente más tarde." };
-  const { data, error } = await supabase.rpc("enviar_solicitud_paciente", { p_token: token, p_datos: limpio });
+  const { data, error } = await supabase.rpc(orden ? "completar_orden_individual" : "enviar_solicitud_paciente", { p_token: token, p_datos: limpio });
   if (error) return { ok: false, mensaje: "No se pudo enviar. Revise su conexión e inténtelo de nuevo." };
   if (data !== "ok") return { ok: false, mensaje: String(data ?? "No se pudo enviar.") };
+  if (orden) return { ok: true, mensaje: "" };
   const { data: docs } = await supabase.rpc("documentos_registro_paciente", { p_token: token });
   return { ok: true, mensaje: "", documentos: Boolean(docs) };
 }

@@ -52,7 +52,7 @@ function Seccion({ titulo, ayuda, children }: { titulo: string; ayuda?: string; 
 const opcionesDe = <T extends string>(o: Record<T, string>) => (Object.entries(o) as [T, string][]).map(([v, t]) => ({ v, t }));
 
 // Trabajador ya registrado: no escribe nada si su ficha está completa; si falta algo, se le pide solo eso
-function FormularioRegistrado({ token, hoy, faltan, verificar, telefono }: { token: string; hoy: string; faltan: string[]; verificar: boolean; telefono?: string | null }) {
+export function FormularioRegistrado({ token, hoy, faltan, verificar, telefono, orden = false }: { orden?: boolean; token: string; hoy: string; faltan: string[]; verificar: boolean; telefono?: string | null }) {
   const [sexo, setSexo] = useState<"F" | "M" | "">("");
   const [error, setError] = useState<string | null>(null);
   const [enviando, iniciar] = useTransition();
@@ -74,7 +74,7 @@ function FormularioRegistrado({ token, hoy, faltan, verificar, telefono }: { tok
         <label>Sitio web<input name="sitio_web" tabIndex={-1} autoComplete="off" /></label>
       </div>
       {verificar && (
-        <Seccion titulo="Confirme que es usted" ayuda="Así nadie más puede abrir sus documentos si este enlace llega a otra persona.">
+        <Seccion titulo="Confirme que es usted" ayuda={orden ? "Confirme su identidad para completar los datos de su ficha." : "Así nadie más puede abrir sus documentos si este enlace llega a otra persona."}>
           <div>
             <Label htmlFor="ultimos4" className="mb-1.5">Últimos 4 números de su cédula *</Label>
             <Input id="ultimos4" name="ultimos4" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="off"
@@ -124,7 +124,7 @@ function FormularioRegistrado({ token, hoy, faltan, verificar, telefono }: { tok
         </p>
       )}
       <Button type="submit" size="lg" className="h-12 w-full text-base" disabled={enviando}>
-        {enviando ? <Loader2 className="animate-spin" /> : <FileDown />} {faltan.length ? "Guardar y ver mis documentos" : "Ver mis documentos"}
+        {enviando ? <Loader2 className="animate-spin" /> : <FileDown />} {orden ? "Guardar mis datos" : faltan.length ? "Guardar y ver mis documentos" : "Ver mis documentos"}
       </Button>
     </form>
   );
