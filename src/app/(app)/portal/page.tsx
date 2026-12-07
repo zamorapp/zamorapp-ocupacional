@@ -152,7 +152,7 @@ export default async function Portal() {
                 ))}
               </ul>
             )}
-            <p className="px-6 pt-2 text-[11px] text-muted-foreground">Se actualiza solo cada 30 segundos.</p>
+            <p className="px-6 pt-2 text-[11px] text-muted-foreground">Se actualiza automáticamente mientras tienes el portal abierto.</p>
           </CardContent>
         </Card>
 
@@ -182,7 +182,7 @@ export default async function Portal() {
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
           <CardTitle className="flex items-center gap-2 text-base"><CheckCircle2 className="size-5 text-ok-texto" /> Evaluaciones recientes</CardTitle>
-          {veRelacion && <Link href="/portal/ordenes" className="flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"><ClipboardList className="size-4" /> Órdenes y relación del mes</Link>}
+          {veRelacion && <Link href="/portal/ordenes" className="flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"><ClipboardList className="size-4" /> Órdenes y relación de atendidos</Link>}
         </CardHeader>
         <CardContent className="px-0">
           {evaluados.length === 0 ? <p className="px-6 py-6 text-center text-sm text-muted-foreground">Aún no hay evaluaciones.</p> : (
@@ -290,7 +290,7 @@ async function EvaluacionesFirmadas({ org, empresa, descargas }: { org: string; 
                   : <span className="text-sm text-muted-foreground">Constancia aún no disponible</span>)}
               </li>
             ))}
-          </ul> : <p className="text-sm text-muted-foreground">No hay evaluaciones firmadas en los últimos 30 días.</p>}
+          </ul> : <p className="text-sm text-muted-foreground">No hay evaluaciones realizadas o firmadas recientemente.</p>}
         {descargas && <a className="mt-3 inline-block text-sm text-primary underline" href="#solicitudes">Otros documentos en Solicitudes</a>}
       </CardContent>
     </Card>

@@ -6,67 +6,80 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { empresaActivaId } from "@/lib/empresa-activa";
 import { listarEmpresas, soloEmpresas } from "@/lib/empresas";
-import { sumarMeses } from "@/lib/fecha";
-import { listarOrdenes, rangoMes, relacionMensual, resumenRelacion } from "@/lib/ordenes";
+import { listarOrdenes, rangoRelacion, relacionMensual, resumenRelacion, type FiltroRelacion } from "@/lib/ordenes";
 import { fecha } from "@/lib/pacientes";
 import { puedePortal } from "@/lib/permisos-portal";
 import { obtenerSesion } from "@/lib/sesion";
 import { cn } from "@/lib/utils";
+import { Refrescar } from "../refrescar";
 
-export const metadata: Metadata = { title: "Órdenes y relación del mes" };
+export const metadata: Metadata = { title: "Órdenes y relación de atendidos" };
 export const dynamic = "force-dynamic";
 
-const nombreMes = (m: string) => {
-  const t = new Intl.DateTimeFormat("es-VE", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${m}-15T12:00:00Z`));
-  return t.charAt(0).toUpperCase() + t.slice(1);
-};
 const nOrden = (n: number) => String(n).padStart(5, "0");
 
-// RR. HH.: sus órdenes de evaluación del mes y la relación de lo realizado, para cotejar con la nota de cobro y la
+// RR. HH.: sus órdenes de evaluación del período y la relación de lo realizado, para cotejar con la nota de cobro y la
 // factura. Sin datos médicos (la base solo entrega fecha, trabajador, tipo de evaluación, orden y cobro).
-export default async function OrdenesYRelacion({ searchParams }: { searchParams: Promise<{ empresa?: string; mes?: string }> }) {
+export default async function OrdenesYRelacion({ searchParams }: { searchParams: Promise<{ empresa?: string } & FiltroRelacion> }) {
   const q = await searchParams;
-  // RR. HH. sin el permiso «Ver los atendidos del mes» (Usuarios y roles) no entra aquí
+  // RR. HH. sin el permiso «Ver relación de atendidos» (Usuarios y roles) no entra aquí
   if (!puedePortal(await obtenerSesion(), "relacion")) notFound();
   const [todas, activa] = await Promise.all([listarEmpresas(true), empresaActivaId()]);
   const empresas = soloEmpresas(todas);
   const empresa = empresas.find((e) => e.id === q.empresa) ?? empresas.find((e) => e.id === activa) ?? empresas[0] ?? null;
-  const { mes, desde, hasta } = rangoMes(q.mes);
+  const { mes, desde, hasta, periodo, etiqueta, consulta, referencia, anterior, siguiente } = rangoRelacion(q);
   const [ordenes, filas] = empresa ? await Promise.all([listarOrdenes(empresa.id, desde, hasta), relacionMensual(empresa.id, desde, hasta)]) : [[], []];
   const r = resumenRelacion(filas);
-  const enlace = (m: string) => `/portal/ordenes?${new URLSearchParams({ ...(empresa ? { empresa: empresa.id } : {}), mes: m })}`;
-  const qs = new URLSearchParams({ ...(empresa ? { empresa: empresa.id } : {}), mes }).toString();
+  const parametros = (filtro: FiltroRelacion) => new URLSearchParams({ ...(empresa ? { empresa: empresa.id } : {}), ...filtro }).toString();
+  const enlace = (filtro: FiltroRelacion) => `/portal/ordenes?${parametros(filtro)}`;
+  const qs = parametros(consulta);
   const trabajadores = ordenes.reduce((s, o) => s + o.total, 0);
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
+      <Refrescar />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <Link href="/portal" className="mb-1 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> Portal</Link>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Órdenes y relación del mes</h1>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Órdenes y relación de atendidos</h1>
           <p className="text-sm text-muted-foreground">{empresa?.razonSocial ?? "Sin empresa asignada"}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center rounded-md border">
-            <Button variant="ghost" size="icon" asChild><Link href={enlace(sumarMeses(`${mes}-01`, -1).slice(0, 7))} aria-label="Mes anterior"><ChevronLeft /></Link></Button>
-            <span className="min-w-36 text-center text-sm font-medium">{nombreMes(mes)}</span>
-            <Button variant="ghost" size="icon" asChild><Link href={enlace(sumarMeses(`${mes}-01`, 1).slice(0, 7))} aria-label="Mes siguiente"><ChevronRight /></Link></Button>
+            <Button variant="ghost" size="icon" asChild><Link href={enlace(anterior)} aria-label="Período anterior"><ChevronLeft /></Link></Button>
+            <span className="min-w-36 px-1 text-center text-sm font-medium">{etiqueta}</span>
+            <Button variant="ghost" size="icon" asChild><Link href={enlace(siguiente)} aria-label="Período siguiente"><ChevronRight /></Link></Button>
           </div>
           <Button variant="outline" asChild><a href={`/imprimir/relacion?${qs}`}><Printer /> Imprimir relación</a></Button>
           <Button variant="outline" asChild><a href={`/portal/ordenes/excel?${qs}`}><FileSpreadsheet /> Excel</a></Button>
         </div>
       </div>
 
-      {empresas.length > 1 && (
-        <form className="flex flex-wrap items-center gap-2 text-sm">
-          <input type="hidden" name="mes" value={mes} />
-          <label htmlFor="empresa" className="text-muted-foreground">Empresa</label>
-          <select id="empresa" name="empresa" defaultValue={empresa?.id} className="h-9 rounded-md border bg-background px-2">
-            {empresas.map((e) => <option key={e.id} value={e.id}>{e.razonSocial}</option>)}
-          </select>
+      <div className="flex flex-wrap items-center gap-3">
+        <nav aria-label="Agrupar atenciones" className="flex gap-1">
+          {([["dia", "Día"], ["semana", "Semana"], ["mes", "Mes"]] as const).map(([valor, nombre]) => (
+            <Button key={valor} size="sm" variant={valor === periodo ? "secondary" : "ghost"} asChild>
+              <Link aria-current={valor === periodo ? "page" : undefined} href={enlace(valor === "mes" ? { mes: referencia.slice(0, 7) } : { periodo: valor, fecha: referencia })}>{nombre}</Link>
+            </Button>
+          ))}
+        </nav>
+        <form key={qs} className="flex flex-wrap items-center gap-2 text-sm">
+          {periodo !== "mes" && <input type="hidden" name="periodo" value={periodo} />}
+          <label htmlFor="periodo-atendidos" className="text-muted-foreground">{periodo === "mes" ? "Mes" : periodo === "semana" ? "Fecha de la semana" : "Fecha"}</label>
+          <input id="periodo-atendidos" type={periodo === "mes" ? "month" : "date"} name={periodo === "mes" ? "mes" : "fecha"}
+            placeholder={periodo === "mes" ? "AAAA-MM" : "AAAA-MM-DD"}
+            defaultValue={periodo === "mes" ? mes : referencia} required className="h-9 rounded-md border bg-background px-2" />
+          {empresas.length > 1 ? (
+            <>
+              <label htmlFor="empresa" className="text-muted-foreground">Empresa</label>
+              <select id="empresa" name="empresa" defaultValue={empresa?.id} className="h-9 rounded-md border bg-background px-2">
+                {empresas.map((e) => <option key={e.id} value={e.id}>{e.razonSocial}</option>)}
+              </select>
+            </>
+          ) : empresa && <input type="hidden" name="empresa" value={empresa.id} />}
           <Button type="submit" size="sm" variant="secondary">Ver</Button>
         </form>
-      )}
+      </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
@@ -88,7 +101,7 @@ export default async function OrdenesYRelacion({ searchParams }: { searchParams:
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2 text-base"><ClipboardList className="size-5 text-primary" /> Órdenes de evaluación</CardTitle></CardHeader>
         <CardContent className="px-0">
-          {ordenes.length === 0 ? <p className="px-6 py-6 text-center text-sm text-muted-foreground">No hay órdenes en {nombreMes(mes).toLowerCase()}. Se crean solas al usar «Solicitar cita» en el portal.</p> : (
+          {ordenes.length === 0 ? <p className="px-6 py-6 text-center text-sm text-muted-foreground">No hay órdenes en este período. Se crean al usar «Solicitar cita» en el portal.</p> : (
             <ul className="divide-y">
               {ordenes.map((o, k) => (
                 <li key={`${o.id}-${k}`} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-6 py-3 text-sm">
@@ -112,7 +125,7 @@ export default async function OrdenesYRelacion({ searchParams }: { searchParams:
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Users className="size-5 text-primary" /> Relación de evaluaciones realizadas</CardTitle></CardHeader>
         <CardContent className="px-0">
-          {filas.length === 0 ? <p className="px-6 py-6 text-center text-sm text-muted-foreground">Aún no hay evaluaciones realizadas en {nombreMes(mes).toLowerCase()}.</p> : (
+          {filas.length === 0 ? <p className="px-6 py-6 text-center text-sm text-muted-foreground">No hay evaluaciones realizadas en este período.</p> : (
             <>
               {/* Celular: tarjetas; computadora: tabla para cotejar renglón por renglón con la nota de cobro */}
               <ul className="divide-y md:hidden">
