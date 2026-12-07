@@ -141,13 +141,15 @@ export async function vencimientosInicio(): Promise<VencimientoEmpresa[]> {
   return (await conteosInicio())?.vencimientos ?? [];
 }
 
-const ESTADO_CITA: Record<string, string> = { citado: "Citado", en_espera: "En espera", en_consulta: "En consulta", atendido: "Atendido" };
-export async function agendaInicio(): Promise<typeof AGENDA_DEMO> {
-  if (!supabaseConfigurado) return AGENDA_DEMO;
-  const citas = await listarCitas(hoyCaracas());
+const ESTADO_CITA: Record<string, string> = { solicitada: "Por confirmar", citado: "Confirmada", en_espera: "En espera", en_consulta: "En consulta", atendido: "Atendido", no_asistio: "No asistió" };
+export async function agendaInicio(desde: string, hasta: string) {
+  const hoy = hoyCaracas();
+  if (!supabaseConfigurado) return hoy >= desde && hoy <= hasta ? AGENDA_DEMO.map((c, i) => ({ ...c, id: String(i), fecha: hoy, propuesta: null })) : [];
+  const citas = await listarCitas(desde, hasta);
   return citas
     .filter((c) => ESTADO_CITA[c.estado])
-    .map((c) => ({ hora: c.hora ?? "—", paciente: c.paciente, motivo: c.motivo ?? "Sin motivo", empresa: c.empresa, estado: ESTADO_CITA[c.estado] }));
+    .map((c) => ({ id: c.id, fecha: c.fecha, hora: c.hora, paciente: c.paciente, motivo: c.motivo ?? "Sin motivo", empresa: c.empresa,
+      estado: c.propuesta ? "Horario propuesto" : c.porConfirmar ? "Por confirmar" : ESTADO_CITA[c.estado], propuesta: c.propuesta }));
 }
 
 // Sin empresas todavía: la guía de primeros pasos

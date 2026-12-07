@@ -5,14 +5,15 @@ import { seguimientosDistancia } from "@/lib/telemedicina";
 import { datosOrganizacion } from "@/lib/organizacion";
 import { TarjetaSalaDistancia } from "../atencion/a-distancia/sala";
 import { Suspense } from "react";
-import { AlertTriangle, ArrowRight, Bot, History, BarChart3, Building2, CalendarClock, CalendarPlus, CheckCircle2, ClipboardPlus, FilePlus2, FileSpreadsheet, HardHat, Plus, Receipt, UserPlus, UsersRound } from "lucide-react";
+import { AlertTriangle, ArrowRight, Bot, History, BarChart3, Building2, CalendarPlus, CheckCircle2, ClipboardPlus, FilePlus2, FileSpreadsheet, HardHat, Plus, Receipt, UserPlus, UsersRound } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { NOMBRE_ESTADO, Semaforo } from "@/components/app/semaforo";
-import { accidentabilidadInicio, agendaInicio, alertasInicio, aptitudInicio, indicadoresInicio, panelVacio, tareasInicio, vencimientosInicio } from "@/lib/panel";
+import { accidentabilidadInicio, alertasInicio, aptitudInicio, indicadoresInicio, panelVacio, tareasInicio, vencimientosInicio } from "@/lib/panel";
 import { accionesDelRol } from "@/lib/panel-rol";
 import { AccidentabilidadAnual, VencimientosPorEmpresa } from "./tableros";
+import { AgendaSemanal } from "./agenda-semanal";
 import { AjustarAlerta } from "./ajustar-alerta";
 import { FranjaRespaldo } from "./franja-respaldo";
 import { cn } from "@/lib/utils";
@@ -35,20 +36,13 @@ const ZONA = "America/Caracas";
 
 const ICONOS = { consulta: ClipboardPlus, paciente: UserPlus, accidente: HardHat, constancia: FilePlus2, cita: CalendarPlus, cobro: Receipt, reporte: BarChart3, usuarios: UsersRound };
 
-const ESTILO_CITA: Record<string, string> = {
-  Atendido: "bg-ok/15 text-ok-texto",
-  "En consulta": "bg-primary/15 text-primary",
-  "En espera": "bg-aviso/20 text-aviso-texto",
-  Citado: "bg-muted text-muted-foreground",
-};
-
 function saludo() {
   const hora = Number(new Intl.DateTimeFormat("es-VE", { hour: "numeric", hourCycle: "h23", timeZone: ZONA }).format(new Date(ahora())));
   return hora < 12 ? "Buenos días" : hora < 19 ? "Buenas tardes" : "Buenas noches";
 }
 
-export default async function Panel() {
-  const sesion = await obtenerSesion();
+export default async function Panel({ searchParams }: { searchParams: Promise<{ semana?: string }> }) {
+  const [sesion, { semana }] = await Promise.all([obtenerSesion(), searchParams]);
   // El recordatorio y el centinela no esperan a la base: corren con after(), cuando la página ya salió
   await Promise.all([recordarResultados(sesion), vigilarPlazos(sesion), barrerConstancias()]);
   const hoy = new Intl.DateTimeFormat("es-VE", { weekday: "long", day: "numeric", month: "long", timeZone: ZONA }).format(new Date(ahora()));
@@ -90,17 +84,7 @@ export default async function Panel() {
       <Suspense fallback={<Esqueleto filas={4} alto="h-32" columnas="grid-cols-2 lg:grid-cols-4" />}><Indicadores /></Suspense>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <CalendarClock className="size-5 text-primary" /> Agenda de hoy
-              <Button variant="ghost" size="sm" className="-my-2 ml-auto" asChild><Link href="/atencion">Ver cola</Link></Button>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="px-0">
-            <Suspense fallback={<Lineas />}><Agenda /></Suspense>
-          </CardContent>
-        </Card>
+        <Suspense fallback={<Lineas />}><AgendaSemanal semana={semana} /></Suspense>
 
         <Suspense fallback={<div role="status" aria-label="Cargando las alertas" className="h-64 animate-pulse rounded-xl border bg-muted/40" />}><Alertas /></Suspense>
       </div>
@@ -318,26 +302,6 @@ async function Indicadores() {
         ))}
     </div>
   );
-}
-
-async function Agenda() {
-  const agenda = await agendaInicio();
-  return agenda.length === 0 ? (
-              <p className="px-6 py-8 text-center text-sm text-muted-foreground">No hay citas para hoy. Agéndalas en Atención médica.</p>
-            ) : (
-              <ul className="divide-y">
-                {agenda.map((c) => (
-                  <li key={c.hora + c.paciente} className="flex items-center gap-4 px-6 py-3 transition-colors hover:bg-muted/50">
-                    <span className="w-12 font-mono text-sm text-muted-foreground">{c.hora}</span>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate font-medium">{c.paciente}</div>
-                      <div className="truncate text-sm text-muted-foreground">{c.motivo} · {c.empresa}</div>
-                    </div>
-                    <span className={`hidden rounded-full px-2.5 py-0.5 text-xs font-medium sm:inline ${ESTILO_CITA[c.estado]}`}>{c.estado}</span>
-                  </li>
-                ))}
-              </ul>
-            );
 }
 
 async function Alertas() {
