@@ -54,6 +54,42 @@ export function rangoMes(mes?: string | null) {
   return { mes: m, desde, hasta };
 }
 
+export type FiltroRelacion = { periodo?: string; fecha?: string; mes?: string };
+
+export function rangoRelacion({ periodo, fecha, mes }: FiltroRelacion) {
+  const hoy = hoyCaracas();
+  const fechaValida = fecha && /^\d{4}-\d{2}-\d{2}$/.test(fecha) &&
+    Number.isFinite(Date.parse(`${fecha}T12:00:00Z`)) && sumarDias(fecha, 0) === fecha;
+  const fechaBase = fechaValida ? fecha : hoy;
+  const corto = (dia: string) => dia.split("-").reverse().join("/");
+
+  if (periodo === "dia" || periodo === "semana") {
+    const semana = periodo === "semana";
+    const desplazamiento = semana ? (new Date(`${fechaBase}T12:00:00Z`).getUTCDay() + 6) % 7 : 0;
+    const desde = sumarDias(fechaBase, -desplazamiento);
+    const hasta = semana ? sumarDias(desde, 6) : desde;
+    const paso = semana ? 7 : 1;
+    return {
+      periodo, desde, hasta, mes: desde.slice(0, 7), referencia: fechaBase, clave: `${periodo}-${desde}`,
+      etiqueta: semana ? `${corto(desde)} al ${corto(hasta)}` : corto(desde),
+      anterior: { periodo, fecha: sumarDias(desde, -paso) },
+      siguiente: { periodo, fecha: sumarDias(desde, paso) },
+      consulta: { periodo, fecha: desde },
+    };
+  }
+
+  const rango = rangoMes(mes ?? fechaBase.slice(0, 7));
+  const nombre = new Intl.DateTimeFormat("es-VE", { month: "long", year: "numeric", timeZone: "UTC" })
+    .format(new Date(`${rango.desde}T12:00:00Z`));
+  return {
+    ...rango, periodo: "mes" as const, referencia: fechaBase.startsWith(rango.mes) ? fechaBase : rango.desde,
+    clave: rango.mes, etiqueta: nombre.charAt(0).toUpperCase() + nombre.slice(1),
+    anterior: { mes: sumarMeses(rango.desde, -1).slice(0, 7) },
+    siguiente: { mes: sumarMeses(rango.desde, 1).slice(0, 7) },
+    consulta: { mes: rango.mes },
+  };
+}
+
 // La crea la base (solo con citas propias del portal, aún pendientes): una por empresa
 export async function crearOrdenes(citas: string[], porTrabajador = false): Promise<{ id: string; numero: number }[]> {
   if (!supabaseConfigurado || !citas.length) return [];
@@ -103,7 +139,7 @@ export async function obtenerOrdenes(ids: string[]): Promise<Orden[]> {
 
 // Órdenes de una empresa creadas en el período, con cuántas ya se atendieron
 export async function listarOrdenes(empresaId: string, desde: string, hasta: string): Promise<OrdenResumen[]> {
-  if (!supabaseConfigurado) return DEMO_ORDENES;
+  if (!supabaseConfigurado) return DEMO_ORDENES.filter((o) => o.creadoEn.slice(0, 10) >= desde && o.creadoEn.slice(0, 10) <= hasta);
   const supabase = await crearClienteServidor();
   const { data } = await supabase.from("ordenes_evaluacion").select("id, numero, citas, solicitante, creado_en")
     .eq("empresa_id", empresaId)
@@ -139,7 +175,7 @@ export async function ordenesDeCitas(): Promise<Map<string, { id: string; numero
 }
 
 export async function relacionMensual(empresaId: string, desde: string, hasta: string): Promise<FilaRelacion[]> {
-  if (!supabaseConfigurado) return DEMO_RELACION;
+  if (!supabaseConfigurado) return DEMO_RELACION.filter((f) => f.fecha >= desde && f.fecha <= hasta);
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc("relacion_mensual", { p_empresa: empresaId, p_desde: desde, p_hasta: hasta });
   if (error) throw error;
