@@ -59,10 +59,10 @@ function CuerpoConstancia({ d, copia }: { d: DatosDocumento; copia?: string }) {
   const apt = d.datos.aptitud;
   const clase = apt.clasificacion || null;
   return (
-    <Hoja>
+    <Hoja className="doc-hoja-compacta print:block">
       <Membrete d={d} />
       <Titulo d={d} prefijo="CA" copia={copia} sub={d.motivo?.nombre ? `Evaluación ${d.motivo.nombre.toLowerCase()}` : null}>{a.titulo_constancia || "Constancia de aptitud"}</Titulo>
-      <DatosPaciente d={d} />
+      <DatosPaciente d={d} omitirFichaVacia />
       <Bloque titulo="Resultado de la evaluación">
         {clase ? (
           <Veredicto
@@ -87,11 +87,13 @@ function CuerpoConstancia({ d, copia }: { d: DatosDocumento; copia?: string }) {
       {/* Una recomendación elegida para los dos sale una sola vez (en la del trabajador, que va primero) */}
       {sinRepetidas(d.datos.recomendacionesEmpresa, apt.observacion).trim() && <Bloque titulo={esParticular(d.empresa) ? "Recomendaciones" : "Recomendaciones a la empresa"}><Lista texto={sinRepetidas(d.datos.recomendacionesEmpresa, apt.observacion)} /></Bloque>}
       {(a.observacion_idoneidad ?? NOTA_IDONEIDAD) && <p className="mt-1 border-l-[3px] border-doc-linea py-1 pl-2.5 text-[10px] text-doc-tenue">{a.observacion_idoneidad ?? NOTA_IDONEIDAD}</p>}
-      <Firmas>
-        {a.firma_paciente_constancia ? <FirmaTrabajador d={d} /> : <span />}
-        {a.firma_medico_ocupacional !== false && <FirmaMedico d={d} etiqueta="Médico ocupacional" />}
-      </Firmas>
-      <Pie d={d} />
+      <div className="doc-cierre mt-auto break-inside-avoid">
+        <Firmas compacto>
+          {a.firma_paciente_constancia ? <FirmaTrabajador d={d} /> : <span />}
+          {a.firma_medico_ocupacional !== false && <FirmaMedico d={d} etiqueta="Médico ocupacional" />}
+        </Firmas>
+        <Pie d={d} compacto />
+      </div>
     </Hoja>
   );
 }
@@ -255,28 +257,32 @@ function ColumnaExamen({ titulo, filas }: { titulo: string; filas: FilaExamen[] 
   if (!detalle.length && !normales.length) return null;
   return (
     <div className="min-w-0">
-      <div className="mb-0.5 text-[9.5px] font-bold uppercase tracking-[.1em] text-doc-tenue">{titulo}</div>
-      {detalle.map((x) => {
-        const alterado = x.normal.trim() !== "";
-        return (
-          <p key={x.clave} className="break-inside-avoid">
-            <b className={alterado ? "font-bold" : "font-semibold"}>{x.nombre}:</b>{" "}
-            <span className={alterado ? "font-semibold" : undefined}>{x.valor.trim()}</span>
-            {alterado && <span className="ml-1 rounded-full border border-doc-linea px-1.5 text-[8.5px] font-normal text-doc-tenue">alterado</span>}
+      <div className="mb-0.5 break-after-avoid text-[9.5px] font-bold uppercase tracking-[.1em] text-doc-tenue">{titulo}</div>
+      <div className="doc-examen-lista">
+        {detalle.map((x) => {
+          const alterado = x.normal.trim() !== "";
+          return (
+            <p key={x.clave} className="break-inside-avoid">
+              <b className={alterado ? "font-bold" : "font-semibold"}>{x.nombre}:</b>{" "}
+              <span className={alterado ? "font-semibold" : undefined}>{x.valor.trim()}</span>
+              {alterado && <span className="ml-1 rounded-full border border-doc-linea px-1.5 text-[8.5px] font-normal text-doc-tenue">alterado</span>}
+            </p>
+          );
+        })}
+        {normales.map(([texto, nombres]) => nombres.length === 1 && !ABREVIATURAS[texto] ? (
+          <p key={texto} className="break-inside-avoid"><b className="font-semibold">{nombres[0]}:</b> {texto}</p>
+        ) : (
+          <p key={texto} className="break-inside-avoid">
+            <b className="font-semibold">{texto}</b>
+            {ABREVIATURAS[texto] && <span className="text-doc-tenue"> ({ABREVIATURAS[texto]})</span>}: <span className="text-doc-tenue">{nombres.join(" · ")}</span>
           </p>
-        );
-      })}
-      {normales.map(([texto, nombres]) => (
-        <p key={texto} className="break-inside-avoid">
-          <b className="font-semibold">{texto}</b>
-          {ABREVIATURAS[texto] && <span className="text-doc-tenue"> ({ABREVIATURAS[texto]})</span>}: <span className="text-doc-tenue">{nombres.join(" · ")}</span>
-        </p>
-      ))}
+        ))}
+      </div>
     </div>
   );
 }
 
-// Funcional y físico lado a lado en una sola sección; si solo hay uno, ocupa todo el ancho
+// El informe da a cada examen todo el ancho para repartir sus propias entradas. La historia conserva sus columnas.
 function ExamenCompacto({ funcional, fisico }: { funcional: FilaExamen[]; fisico: FilaExamen[] }) {
   const hayF = funcional.some((x) => x.valor.trim());
   const hayX = fisico.some((x) => x.valor.trim());
@@ -284,7 +290,7 @@ function ExamenCompacto({ funcional, fisico }: { funcional: FilaExamen[]; fisico
   return (
     <div data-prueba="bloque" className="mb-2.5 border-t-[1.5px] border-doc-acento pt-1.5">
       <div className="mb-1 text-[10px] font-extrabold uppercase tracking-[.13em] text-doc-acento">Examen funcional y físico</div>
-      <div className={`grid gap-x-6 gap-y-1.5 text-[11px] leading-snug ${hayF && hayX ? "grid-cols-2" : "grid-cols-1"}`}>
+      <div className={`doc-examen grid gap-x-6 gap-y-1.5 text-[11px] leading-snug ${hayF && hayX ? "grid-cols-2" : "grid-cols-1"}`}>
         <ColumnaExamen titulo="Funcional" filas={funcional} />
         <ColumnaExamen titulo="Físico" filas={fisico} />
       </div>
@@ -311,21 +317,17 @@ export function Informe({ d, variante = "completo", identificar = true }: { d: D
   const laboral = variante === "completo";
   const certificacion = laboral ? (esParticular(d.empresa) ? CERTIFICACION_PARTICULAR : d.org.ajustes.certificacion_trabajador ?? CERTIFICACION_TRABAJADOR) : null;
   const [prefijo, titulo] = TITULO_INFORME[variante];
-  // Flujo normal al imprimir: el informe suele ocupar dos hojas y así no deja huecos al pasar de página
   return (
-    <Hoja className="print:block">
+    <Hoja className="doc-hoja-compacta print:block">
       {identificar && <IdentHojas texto={[d.trabajador.nombre.toUpperCase(), d.trabajador.cedula, titulo, `Folio ${folio(prefijo, d.datos.id)}`].join(" · ")} />}
       <Membrete d={d} />
       <Titulo d={d} prefijo={prefijo} sub={[d.motivo?.nombre, d.datos.tipo].filter(Boolean).join(" · ")}>{titulo}</Titulo>
-      <DatosPaciente d={d} completo={variante !== "trabajador"} />
-      {/* Secciones más juntas que en los documentos de una hoja: la consulta completa cabe en dos hojas (Cesar, 09-nov-2026) */}
-      {/* Las secciones pueden pasar de hoja entre líneas (no saltan enteras dejando media hoja en blanco); el título
-          nunca queda solo al pie: va pegado a su primera línea */}
-      <div className="leading-[1.35] [&_[data-prueba=bloque]]:mb-1.5 [&_[data-prueba=bloque]]:pt-1 [&_[data-prueba=bloque]]:break-inside-auto [&_[data-prueba=bloque]>div:first-child]:break-after-avoid [&_tr]:break-inside-avoid">
-        <CuerpoConsulta c={d.datos} sin={d.sin} ajustes={d.org.ajustes} variante={variante} particular={esParticular(d.empresa)} />
+      <DatosPaciente d={d} completo={variante !== "trabajador"} omitirFichaVacia />
+      <div className="[&_tr]:break-inside-avoid">
+        <CuerpoConsulta c={d.datos} sin={d.sin} ajustes={d.org.ajustes} variante={variante} particular={esParticular(d.empresa)} compacto />
       </div>
       {/* Certificación y firmas juntas: la firma nunca queda sola en una hoja aparte */}
-      <div className="mt-auto break-inside-avoid">
+      <div className="doc-cierre mt-auto break-inside-avoid">
         {certificacion && <p className="mt-1 border-l-[3px] border-doc-linea py-0.5 pl-2.5 text-[8.5pt] leading-snug text-doc-tenue"><b className="text-[#15201e]">Certificación del {esParticular(d.empresa) ? "paciente" : "trabajador"}.</b> {certificacion}</p>}
         <Firmas compacto>
           {certificacion ? <FirmaTrabajador d={d} /> : <span />}
@@ -339,8 +341,8 @@ export function Informe({ d, variante = "completo", identificar = true }: { d: D
 
 // Contenido clínico de una consulta, igual en el informe y en cada consulta de la historia clínica.
 // antecedentes=false: la historia los omite cuando no cambiaron desde la consulta anterior.
-export function CuerpoConsulta({ c, sin, ajustes, variante = "completo", antecedentes = true, particular = false }: {
-  c: DatosConsulta; sin: OpcionImpresion[]; ajustes: AjustesDocumentos; variante?: VarianteInforme; antecedentes?: boolean; particular?: boolean;
+export function CuerpoConsulta({ c, sin, ajustes, variante = "completo", antecedentes = true, particular = false, compacto = false }: {
+  c: DatosConsulta; sin: OpcionImpresion[]; ajustes: AjustesDocumentos; variante?: VarianteInforme; antecedentes?: boolean; particular?: boolean; compacto?: boolean;
 }) {
   const laboral = variante === "completo";
   const sv = c.signos;
@@ -355,23 +357,26 @@ export function CuerpoConsulta({ c, sin, ajustes, variante = "completo", anteced
     ["Peso · Talla", sv.peso || sv.talla ? `${sv.peso ?? "—"} kg · ${sv.talla ?? "—"} cm` : "", ""],
     ["IMC", valImc !== null ? String(valImc).replace(".", ",") : "", clasificarImc(valImc)?.texto.toLowerCase() ?? ""],
   ].filter(([, v]) => v) as [string, string, string][];
+  const motivo = [c.motivoTexto, c.enfermedadActual].filter(Boolean).join("\n");
+  const motivoConSignos = compacto && motivo.length > 0 && motivo.length <= 180 && signos.length > 0 && signos.length <= 3;
+  const diagnosticoBreve = compacto && c.diagnosticos.length === 1 ? c.diagnosticos[0] : null;
   return (
     <>
-      {(c.motivoTexto || c.enfermedadActual) && (
-        <Bloque titulo="Motivo y enfermedad actual">{[c.motivoTexto, c.enfermedadActual].filter(Boolean).join("\n")}</Bloque>
-      )}
-      {signos.length > 0 && (
-        <Bloque titulo="Signos vitales y antropometría">
-          <div className="flex overflow-hidden rounded-lg border border-doc-linea">
-            {signos.map(([k, v, u]) => (
-              <div key={k} className="flex-1 border-r border-doc-linea px-2 py-0.5 text-center last:border-r-0">
-                <div className="text-[6.5pt] font-semibold uppercase leading-tight tracking-[.1em] text-doc-tenue">{k}</div>
-                <span className="whitespace-nowrap"><span className="font-cifra text-[13px] font-medium">{v}</span> <span className="text-[9px] text-doc-tenue">{u}</span></span>
-              </div>
-            ))}
-          </div>
-        </Bloque>
-      )}
+      <div className={motivoConSignos ? "doc-motivo-signos" : "contents"}>
+        {motivo && <Bloque titulo="Motivo y enfermedad actual">{motivo}</Bloque>}
+        {signos.length > 0 && (
+          <Bloque titulo="Signos vitales y antropometría">
+            <div className="flex flex-wrap overflow-hidden rounded-lg border border-doc-linea">
+              {signos.map(([k, v, u]) => (
+                <div key={k} className="flex-1 border-r border-doc-linea px-2 py-0.5 text-center last:border-r-0">
+                  <div className="text-[6.5pt] font-semibold uppercase leading-tight tracking-[.1em] text-doc-tenue">{k}</div>
+                  <span className="whitespace-nowrap"><span className="font-cifra text-[13px] font-medium">{v}</span> <span className="text-[9px] text-doc-tenue">{u}</span></span>
+                </div>
+              ))}
+            </div>
+          </Bloque>
+        )}
+      </div>
       {antecedentes && (
         <Bloque titulo="Antecedentes">
         {/* Personales largos van a todo el ancho: en un tercio de hoja se volvían una columna alta y angosta */}
@@ -398,6 +403,13 @@ export function CuerpoConsulta({ c, sin, ajustes, variante = "completo", anteced
       <Bloque titulo="Diagnósticos">
         {c.sano ? (
           "Trabajador sano de acuerdo con los protocolos de evaluación clínica ocupacional."
+        ) : diagnosticoBreve ? (
+          <p>
+            <b className="font-semibold">{diagnosticoBreve.descripcion}</b>
+            <span className="ml-2 text-[10px] text-doc-tenue">
+              {sinCodigo(diagnosticoBreve.cie10) ? "sin CIE-10" : `CIE-10 ${diagnosticoBreve.cie10}`} · {ETIQUETA_ORIGEN[diagnosticoBreve.origen]}
+            </span>
+          </p>
         ) : c.diagnosticos.length ? (
           <table className="w-full border-collapse text-[11.5px]">
             <thead>

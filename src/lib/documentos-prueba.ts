@@ -16,7 +16,37 @@ const FISICO = [["piel", "Piel"], ["cabeza", "Cabeza"], ["ojos", "Ojos"], ["oido
 const repetir = (frase: string, n: number) => Array.from({ length: n }, () => frase).join(" ");
 
 // «same»: consulta importada del SAME, firmada y emitida allá (leyenda junto a la firma)
-export function documentoDePrueba(caso: "normal" | "largo" | "same" | "particular"): DatosDocumento {
+export function documentoDePrueba(caso: "normal" | "largo" | "same" | "particular" | "habitual"): DatosDocumento {
+  if (caso === "habitual") {
+    const d = documentoDePrueba("normal");
+    const c = d.datos;
+    const normales = [
+      "Piel normocoloreada, hidratada y sin lesiones aparentes.", "Normocéfalo, sin lesiones ni masas palpables.",
+      "Pupilas isocóricas. Conjuntivas rosadas y escleras anictéricas.", "Conductos auditivos permeables y membranas íntegras.",
+      "Narinas permeables, sin secreciones.", "Mucosa oral hidratada, sin lesiones.",
+      "Cuello móvil, sin adenopatías palpables.", "Tórax simétrico, con expansión conservada.",
+      "Ruidos cardíacos rítmicos, sin soplos.", "Murmullo vesicular conservado bilateralmente.",
+      "Abdomen blando, depresible e indoloro.", "No se identifican hernias.",
+      "Sin alteraciones referidas.", "Columna alineada, con movilidad conservada.",
+      "Movilidad y fuerza conservadas en miembros superiores.", "Movilidad y fuerza conservadas en miembros inferiores.",
+      "Sin alteraciones al examen neurológico.", "Consciente, orientada y colaboradora.", "Sin adenopatías palpables.",
+    ];
+    return {
+      ...d,
+      extra: { ...d.extra, ficha: null, tipo: null },
+      datos: {
+        ...c,
+        antecedentes: [], habitos: [], signos: { ta: "120/80", fc: "", fr: "", temp: "", sat: "", peso: "", talla: "" },
+        examenFuncional: c.examenFuncional.map((f, i) => ({ ...f, valor: i === 1 ? "Refiere cefalea ocasional." : f.normal })),
+        examenFisico: c.examenFisico.map((f, i) => ({ ...f, valor: normales[i], normal: normales[i] })),
+        paraclinicos: ["Hematología completa", "Glicemia", "Urea", "Creatinina", "Electrolitos séricos"].map((nombre, i) => ({ id: `habitual-${i}`, nombre, grupo: "Laboratorio", resultado: "" })),
+        diagnosticos: [{ cie10: "", descripcion: "Cefalea de etiología a precisar", sistema: "", origen: "comun", principal: true }],
+        tratamiento: [], interconsultas: [], reposo: { ...c.reposo, activo: false }, reubicacion: { ...c.reubicacion, activa: false },
+        conclusiones: "Se mantuvo en observación y se indicaron los análisis de laboratorio.",
+        recomendacionesTrabajador: "", recomendacionesEmpresa: "",
+      },
+    };
+  }
   const largo = caso === "largo";
   const texto = (corto: string, n: number) => (largo ? repetir(corto, n) : corto);
   return {

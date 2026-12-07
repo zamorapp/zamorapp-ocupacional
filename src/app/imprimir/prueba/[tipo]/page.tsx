@@ -64,5 +64,5 @@ export default async function PruebaImpresion({ params, searchParams }: Props) {
     {controles === "1" && <OpcionesIndicaciones tipo="bienestar" />}
     <Bienestar d={documentoDePrueba("normal")} temas={tema ? temasBienestar(tema) : largo === "largo" ? BOTONES_BIENESTAR.map((t) => t.clave) : ["pausas"]} cambios={leerCambios(c)} />
   </>;
-  return <t.Componente d={documentoDePrueba(caso === "largo" || caso === "same" || caso === "particular" ? caso : "normal")} />;
+  return <t.Componente d={documentoDePrueba(caso === "largo" || caso === "same" || caso === "particular" || caso === "habitual" ? caso : "normal")} />;
 }
