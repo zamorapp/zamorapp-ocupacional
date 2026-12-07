@@ -249,6 +249,79 @@
   }
 }
 
+/* Constancia de aptitud e informe médico. El espacio se gana en los márgenes internos; los textos conservan su tamaño. */
+.doc-hoja-compacta {
+  line-height: 1.32;
+}
+.doc-hoja-compacta .doc-membrete {
+  padding-bottom: 0.375rem;
+}
+.doc-hoja-compacta .doc-membrete img {
+  height: 2.375rem;
+}
+.doc-hoja-compacta .doc-titulo {
+  margin-block: 0.625rem;
+}
+.doc-hoja-compacta .doc-ficha {
+  margin-bottom: 0.625rem;
+  break-inside: avoid;
+}
+.doc-hoja-compacta .doc-ficha > div {
+  padding-block: 0.25rem;
+}
+.doc-hoja-compacta [data-prueba="bloque"] {
+  margin-bottom: 0.4375rem;
+  padding-top: 0.25rem;
+  break-inside: auto;
+}
+.doc-hoja-compacta [data-prueba="bloque"] > div:first-child {
+  margin-bottom: 0.1875rem;
+  break-after: avoid;
+}
+.doc-hoja-compacta .doc-veredicto {
+  padding-block: 0.375rem;
+}
+.doc-hoja-compacta .doc-veredicto > span {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+.doc-hoja-compacta .doc-motivo-signos {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 1rem;
+}
+.doc-hoja-compacta .doc-examen {
+  display: block;
+  columns: 2 68mm;
+  column-gap: 1.25rem;
+}
+.doc-hoja-compacta .doc-examen > div,
+.doc-hoja-compacta .doc-examen-lista {
+  display: contents;
+}
+.doc-hoja-compacta .doc-examen > div + div > div:first-child {
+  margin-top: 0.25rem;
+}
+.doc-hoja-compacta .doc-area-firma {
+  height: 2.5rem;
+}
+.doc-hoja-compacta .doc-casilla-sello {
+  height: 3.5rem;
+}
+.doc-hoja-compacta .doc-cierre footer {
+  margin-top: 0.375rem;
+  padding-top: 0.3125rem;
+}
+@media print {
+  html:has(.doc-hoja-compacta) {
+    background: white;
+    color-scheme: light;
+  }
+  .doc-hoja-compacta {
+    min-height: 0;
+  }
+}
+
 /* Documentos impresos (constancia, reposo, informe, récipe).
    Las casillas vacías del margen anulan el encabezado y pie del navegador (fecha de HOY, título y dirección),
    que Chrome/Edge agregan si «Encabezados y pies de página» está marcado: en la hoja solo sale la fecha que elige

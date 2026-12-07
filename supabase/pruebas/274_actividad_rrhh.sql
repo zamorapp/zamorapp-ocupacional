@@ -14,7 +14,7 @@ update public.miembros set permisos_portal=null
 insert into public.trabajadores (id,org_id,empresa_id,cedula,nombres,apellidos) values
  ('27400000-0000-0000-0000-00000000000a','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-00000000000a','274001','Trabajadora','Ficticia');
 insert into clinico.consultas (id,org_id,empresa_id,trabajador_id,estado,fecha) values
- ('27400000-0000-0000-0000-00000000000c','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-00000000000a','27400000-0000-0000-0000-00000000000a','borrador',public.hoy_caracas());
+ ('27400000-0000-0000-0000-00000000000c','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-00000000000a','27400000-0000-0000-0000-00000000000a','borrador',public.hoy_caracas()-35);
 insert into clinico.aptitudes (org_id,consulta_id,trabajador_id,clasificacion) values
  ('10000000-0000-0000-0000-000000000001','27400000-0000-0000-0000-00000000000c','27400000-0000-0000-0000-00000000000a','elegible');
 
@@ -35,7 +35,7 @@ select 'Excel autorizado produce un registro (debe 1): ' || public.registrar_act
 
 reset role;
 set local "request.jwt.claim.sub" = '';
-update clinico.consultas set estado='firmada' where id='27400000-0000-0000-0000-00000000000c';
+update clinico.consultas set estado='firmada', firmada_en=public.ahora() where id='27400000-0000-0000-0000-00000000000c';
 select 'se avisa de la firma en A (debe 1): ' || count(*) from public.notificaciones
  where usuario_id='27400000-0000-0000-0000-000000000002' and titulo='Evaluación atendida y firmada';
 select 'la firma no se avisa a B (debe 0): ' || count(*) from public.notificaciones
@@ -54,7 +54,7 @@ select 'sin permiso no llega aviso de descarga (debe 0): ' || count(*) from publ
 
 set local role authenticated;
 set local "request.jwt.claim.sub" = '27400000-0000-0000-0000-000000000002';
-select 'A sin permiso ve firma pero no botón (debe 1): ' || count(*) from public.evaluaciones_firmadas_rrhh('10000000-0000-0000-0000-000000000001')
+select 'A sin permiso ve la evaluación histórica recién firmada pero no el botón (debe 1): ' || count(*) from public.evaluaciones_firmadas_rrhh('10000000-0000-0000-0000-000000000001')
  where consulta_id='27400000-0000-0000-0000-00000000000c' and not constancia_lista;
 select 'A sin permiso no descarga por URL directa (debe 0): ' || count(*) from public.entregar_constancia_rrhh('27400000-0000-0000-0000-00000000000c');
 select 'A sin permiso de relación no registra Excel (debe 0): ' || public.registrar_actividad_rrhh('relacion_entregada','20000000-0000-0000-0000-00000000000a','2026-11')::int;

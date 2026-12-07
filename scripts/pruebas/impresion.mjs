@@ -41,6 +41,11 @@ const TEXTO_MALO = /\bNaN\b|\bundefined\b|\[object Object\]|[ap]\. m\.\./;
 
 const contarPaginas = (pdf) => (pdf.toString("latin1").match(/\/Type\s*\/Page(?!s)/g) ?? []).length;
 
+async function esperarAjuste(pagina) {
+  // La app mide la hoja tras montar los componentes. Imprimir antes omite el ajuste que ve el usuario.
+  await pagina.waitForFunction(() => !document.querySelector("section.hoja[data-ajustar]:not([data-zoom])"), { timeout: 30_000 });
+}
+
 const navegador = await chromium.launch();
 // Ancho de una hoja carta (8,5 in a 96 ppp): las medidas de la prueba de firmas son las del papel
 const pagina = await navegador.newPage({ viewport: { width: 816, height: 1056 } });
@@ -51,6 +56,7 @@ for (const [tipo, regla] of Object.entries(DOCUMENTOS)) {
     const url = `${base}/imprimir/prueba/${tipo}?caso=${caso}`;
     const r = await pagina.goto(url, { waitUntil: "networkidle", timeout: 120_000 });
     if (!r || r.status() !== 200) { fallas.push(`${tipo} (${caso}): la página respondió ${r?.status()} (¿falta ZAMORAPP_PRUEBA_IMPRESION=1?)`); continue; }
+    await esperarAjuste(pagina);
     await pagina.emulateMedia({ media: "print" });
     const info = await pagina.evaluate(async () => {
       await document.fonts.ready;
@@ -86,6 +92,27 @@ for (const [tipo, regla] of Object.entries(DOCUMENTOS)) {
     if (malo) fallas.push(`${tipo} (${caso}): aparece «${malo}» en el texto`);
     await pagina.emulateMedia({ media: "screen" });
   }
+}
+// Consulta general con examen físico detallado y examen funcional breve. La ficha no tiene tipo ni número interno.
+for (const tipo of ["constancia", "informe"]) {
+  const caso = "habitual";
+  const respuesta = await pagina.goto(`${base}/imprimir/prueba/${tipo}?caso=${caso}`, { waitUntil: "networkidle", timeout: 120_000 });
+  if (respuesta?.status() !== 200) { fallas.push(`${tipo} (${caso}): la página respondió ${respuesta?.status()}`); continue; }
+  await esperarAjuste(pagina);
+  await pagina.emulateMedia({ media: "print" });
+  const texto = await pagina.locator("section.hoja").innerText();
+  const pdf = await pagina.pdf({ preferCSSPageSize: true, printBackground: true });
+  const paginas = contarPaginas(pdf);
+  if (carpetaPdf) fs.writeFileSync(path.join(carpetaPdf, `${tipo}-${caso}.pdf`), pdf);
+  filas.push(`${tipo.padEnd(20)} ${caso.padEnd(7)} páginas ${paginas}`);
+  if (paginas !== 1) fallas.push(`${tipo} (${caso}): debe ocupar una sola carta, ocupa ${paginas}`);
+  if (!texto.includes("Médico de Prueba") || !texto.includes("Impreso por")) fallas.push(`${tipo} (${caso}): falta la firma o el pie`);
+  if (tipo === "informe") {
+    for (const fragmento of ["Refiere cefalea ocasional", "Miembros inferiores", "Electrolitos séricos", "Se mantuvo en observación"]) {
+      if (!texto.includes(fragmento)) fallas.push(`${tipo} (${caso}): falta «${fragmento}»`);
+    }
+  }
+  await pagina.emulateMedia({ media: "screen" });
 }
 // Las recomendaciones elegidas para el trabajador salen juntas, sin las fichas que no marcó.
 for (const temas of [["insomnio"], ["sueno"], ["sueno", "insomnio"]]) {
