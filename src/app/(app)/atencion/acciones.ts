@@ -282,7 +282,7 @@ export async function iniciarConsulta(trabajadorId: string, motivoId?: string, c
   if (sesion.rol === "enfermeria") return { ok: false, mensaje: "La consulta la abre el médico. Enfermería registra su atención o su evolución en Enfermería." };
   const supabase = await crearClienteServidor();
 
-  let distancia = distancia ?? false;
+  let distancia = extra?.distancia ?? false;
   // Cita pospuesta con su borrador (Posponer, 16-nov): «Atender» retoma ese borrador con la fecha de hoy, no abre otro
   if (citaId) {
     const { data: suya } = await supabase.from("citas").select("consulta_id, telemedicina").eq("id", citaId).maybeSingle();

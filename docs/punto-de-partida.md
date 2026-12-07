@@ -4,10 +4,6 @@
 > Aquí está el estado actual verificado y las recetas de cada procedimiento. **Se actualiza con cada tanda publicada** (misma disciplina que `pendientes.md`). Si algo aquí no cuadra con la realidad, la realidad manda: verificar con los comandos de abajo y corregir este archivo.
 > Profundidad por tema: `AGENTS.md` y el resto de `docs/`.
 
-## Orden individual del portal · 7 de diciembre de 2026
-
-Trabajo local sobre la revisión 99ec4143. En Solicitar cita, escribir un número opcional por trabajador. Tras crear la orden, revisar el destinatario en WhatsApp. Desde Atención médica, probar Enviar enlace con ambos destinatarios. La página pública /registro/orden/[token] consulta la cita vigente. Solo el enlace del servicio permite completar campos vacíos. Ejecutar scripts/pruebas/orden-individual.test.mjs y supabase/pruebas/297_orden_individual.sql en una base de pruebas con las migraciones aplicadas. No usar datos reales.
-
 ## Estado actual verificado (cómo comprobarlo en 1 minuto)
 
 - **La app opera con normalidad completa**: web y celular en producción, escritorio actualizado, base al día.
