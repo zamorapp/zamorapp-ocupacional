@@ -75,7 +75,7 @@ export function Membrete({ d, compacto, sinEmpresa, direccionCompleta }: { d: Pi
   const a = ((d.org as { ajustes?: unknown }).ajustes ?? {}) as AjustesMembrete;
   const titular = a.membrete_titular?.trim();
   return (
-    <header data-prueba="membrete" className={`grid ${d.org.logo ? "grid-cols-[auto_1fr_auto]" : "grid-cols-[1fr_auto]"} items-center gap-4 border-b border-doc-linea ${compacto ? "pb-2" : "pb-3"}`}>
+    <header data-prueba="membrete" className={`doc-membrete grid ${d.org.logo ? "grid-cols-[auto_1fr_auto]" : "grid-cols-[1fr_auto]"} items-center gap-4 border-b border-doc-linea ${compacto ? "pb-2" : "pb-3"}`}>
       <Marca logo={d.org.logo} />
       <div className="min-w-0">
         {/* Servicio primero y, debajo, el titular con su especialidad (Cesar, 04-nov: «mi nombre debajo de OcupaVida») */}
@@ -110,7 +110,7 @@ export function Membrete({ d, compacto, sinEmpresa, direccionCompleta }: { d: Pi
 export function Titulo({ d, children, sub, prefijo, compacto, copia }: { d: DatosDocumento; children: React.ReactNode; sub?: string | null; prefijo: string; compacto?: boolean; copia?: string }) {
   const h = hora12(d.hora);
   return (
-    <div className={`flex items-end justify-between gap-4 ${compacto ? "mt-3 mb-2.5" : "mt-5 mb-4"}`}>
+    <div className={`doc-titulo flex items-end justify-between gap-4 ${compacto ? "mt-3 mb-2.5" : "mt-5 mb-4"}`}>
       <div>
         <h1 className={`font-extrabold leading-tight tracking-tight text-balance ${compacto ? "text-xl" : "text-2xl"}`}>{children}</h1>
         {sub && <span className="mt-1.5 inline-block rounded bg-doc-suave px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-[.08em] text-doc-acento">{sub}</span>}
@@ -128,7 +128,7 @@ export function Titulo({ d, children, sub, prefijo, compacto, copia }: { d: Dato
 // Celdas etiqueta/valor en una cuadrícula con bordes finos
 export function Ficha({ celdas }: { celdas: { k: string; v: React.ReactNode; ancho?: 2 | 4; destacada?: boolean }[] }) {
   return (
-    <div className="mb-4 grid grid-cols-4 overflow-hidden rounded-lg border border-doc-linea [&>div]:-mb-px [&>div]:-mr-px">
+    <div className="doc-ficha mb-4 grid grid-cols-4 overflow-hidden rounded-lg border border-doc-linea [&>div]:-mb-px [&>div]:-mr-px">
       {celdas.map(({ k, v, ancho, destacada }) => (
         <div key={k} className={`border-r border-b border-doc-linea px-3 py-1.5 ${ancho === 2 ? "col-span-2" : ancho === 4 ? "col-span-4" : ""} ${destacada ? "bg-doc-suave" : ""}`}>
           <div className="text-[8.5px] font-semibold uppercase tracking-[.11em] text-doc-tenue">{k}</div>
@@ -144,7 +144,7 @@ export function Datos({ filas, columnas = 2 }: { filas: [string, React.ReactNode
   return <Ficha celdas={filas.map(([k, v]) => ({ k, v, ancho: columnas === 2 ? 2 : undefined }))} />;
 }
 
-export function DatosPaciente({ d, completo = true }: { d: DatosDocumento; completo?: boolean }) {
+export function DatosPaciente({ d, completo = true, omitirFichaVacia = false }: { d: DatosDocumento; completo?: boolean; omitirFichaVacia?: boolean }) {
   const t = d.trabajador;
   const sexo = t.sexo === "F" ? "F" : t.sexo === "M" ? "M" : null;
   const particular = esParticular(d.empresa);
@@ -163,8 +163,9 @@ export function DatosPaciente({ d, completo = true }: { d: DatosDocumento; compl
       { k: "Ingreso · Turno", v: [d.extra.fecha_ingreso && fechaCorta(d.extra.fecha_ingreso), d.extra.turno].filter(Boolean).join(" · ") },
       // Antigüedad en el cargo a la fecha de la consulta (no a la de impresión), como en el SAME
       { k: "Antigüedad en el cargo", v: antiguedad(d.extra.fecha_ingreso_cargo, d.datos.fecha) ?? "" },
-      { k: "Tipo · Ficha", v: [d.extra.tipo?.nombre, d.extra.ficha].filter(Boolean).join(" · ") },
     );
+    const tipoFicha = [d.extra.tipo?.nombre, d.extra.ficha].filter(Boolean).join(" · ");
+    if (tipoFicha || !omitirFichaVacia) celdas.push({ k: "Tipo · Ficha", v: tipoFicha });
   } else celdas[3] = { ...celdas[3], ancho: 4 };
   // Proyecto u obra de la empresa (Empresas › ficha), a todo el ancho después de la identificación (Cesar, 05-nov)
   const proyecto = d.empresa.proyecto?.trim();
@@ -218,7 +219,7 @@ export function Veredicto({ texto, detalle, tono }: { texto: string; detalle?: s
   const color = { ok: "border-[#1d7a46] bg-[#e7f4ec] text-[#1d7a46]", aviso: "border-[#9a6a00] bg-[#fdf4dc] text-[#7a5300]", alerta: "border-[#b42318] bg-[#fdecea] text-[#b42318]", neutro: "border-doc-acento bg-doc-suave text-doc-acento" }[tono];
   const Icono = { ok: Check, aviso: AlertTriangle, alerta: X, neutro: Clock }[tono];
   return (
-    <div className={`grid grid-cols-[auto_1fr] items-center gap-3.5 rounded-[10px] border-2 px-4 py-3 ${color}`}>
+    <div className={`doc-veredicto grid grid-cols-[auto_1fr] items-center gap-3.5 rounded-[10px] border-2 px-4 py-3 ${color}`}>
       <span className="grid size-9 place-items-center rounded-full bg-current">
         <Icono className="size-5 text-white" strokeWidth={3} />
       </span>
@@ -233,7 +234,7 @@ export function Veredicto({ texto, detalle, tono }: { texto: string; detalle?: s
 // Casilla para el sello húmedo del médico
 export function CasillaSello({ className = "h-[84px] w-[150px]", imagen }: { className?: string; imagen?: string | null }) {
   return (
-    <div className={`relative grid shrink-0 place-items-end justify-center rounded-lg border border-dashed border-[#9aa7a4] pb-1 text-[9px] text-[#9aa7a4] ${className}`}>
+    <div className={`doc-casilla-sello relative grid shrink-0 place-items-end justify-center rounded-lg border border-dashed border-[#9aa7a4] pb-1 text-[9px] text-[#9aa7a4] ${className}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {imagen && <img src={imagen} alt="" className="absolute inset-1 m-auto max-h-[88%] max-w-[95%] object-contain" />}
       {!imagen && "Sello"}
@@ -262,7 +263,7 @@ export function FirmaMedico({ d, etiqueta = "Médico evaluador", compacto }: { d
       <div className="w-64 text-center text-[10px] leading-[1.35]">
         {/* Altura fija y la firma DENTRO del recuadro, apoyada en la línea: nunca tapa la línea, el nombre ni el MPPS
             (una firma escaneada con fondo blanco los borraba) ni el texto de arriba */}
-        <div className={`relative mb-1 border-b border-[#15201e] ${compacto ? "h-11" : "h-14"}`}>
+        <div className={`doc-area-firma relative mb-1 border-b border-[#15201e] ${compacto ? "h-11" : "h-14"}`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {img.firma && <img src={img.firma} alt="" className="absolute inset-x-0 bottom-px mx-auto max-h-full max-w-[90%] object-contain" />}
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -293,7 +294,7 @@ export function FirmaMedico({ d, etiqueta = "Médico evaluador", compacto }: { d
 export function FirmaTrabajador({ d }: { d: DatosDocumento }) {
   return (
     <div className="w-56 text-center text-[10.5px]">
-      <div className="mb-1 h-14 border-b border-[#15201e]" />
+      <div className="doc-area-firma mb-1 h-14 border-b border-[#15201e]" />
       <div className="text-[11.5px] font-bold">{d.trabajador.nombre}</div>
       <div className="text-doc-tenue">C.I. {d.trabajador.cedula} · {esParticular(d.empresa) ? "Paciente" : "Trabajador"}</div>
     </div>
