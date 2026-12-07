@@ -20,6 +20,7 @@
     "public.ahora_verificada()",
     "public.avisos_campana_para_celular(p_clave text)",
     "public.catalogo_registro_paciente(p_token text)",
+    "public.completar_orden_individual(p_token text, p_datos jsonb)",
     "public.confiar_equipo(p_nombre text)",
     "public.confirmar_resultado_paciente(p_token text, p_ruta text, p_nombre text)",
     "public.constancias_del_dia(p_clave text)",
@@ -83,6 +84,7 @@
     "public.ver_depuracion_nomina(p_token text, p_dispositivo text)",
     "public.ver_enlace_psicosocial(p_token text)",
     "public.ver_invitacion(p_token text)",
+    "public.ver_orden_individual(p_token text)",
     "public.ver_solicitud_paciente(p_token text)",
     "public.verificar_dos_pasos()"
   ],
