@@ -1,5 +1,6 @@
 "use client";
 
+import { CompartirOrden } from "@/components/app/compartir-orden";
 import { createContext, useContext, useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { BellRing, CalendarCheck2, CheckCircle2, Clock, Loader2, Stethoscope, Ticket, UserCheck, UserX, X } from "lucide-react";
@@ -41,7 +42,7 @@ function Fila({ c, children, detalle, arrastrable }: { c: Cita; children?: React
           </span>
         )}
         {provisional && <Link href="/atencion/por-confirmar" className="ml-1.5 rounded-full bg-aviso/20 px-2 py-px align-[1px] text-[11px] font-semibold whitespace-nowrap text-aviso-texto hover:underline">Por confirmar</Link>}
-        <div className="text-xs text-muted-foreground">{c.motivo}{c.motivo && c.cedula ? " · " : ""}{c.cedula && <span className="whitespace-nowrap">{c.cedula}</span>}{detalle}</div>
+        <div className="text-xs text-muted-foreground">{c.motivo}{c.telemedicina && " · Telemedicina"}{c.motivo && c.cedula ? " · " : ""}{c.cedula && <span className="whitespace-nowrap">{c.cedula}</span>}{detalle}</div>
       </div>
       <div className="ml-auto flex flex-wrap items-center gap-0.5">{children}</div>
     </li>
@@ -128,6 +129,7 @@ export function ColaAtencion({ citas, esHoy, mensaje, pendientes = {}, conAlerta
           {citados.map((c) => (
             <Fila key={c.id} c={c} arrastrable={esHoy} detalle={c.consultaId ? <span className="ml-1.5 rounded-full bg-primary/10 px-2 py-px text-[11px] font-semibold whitespace-nowrap text-primary">Borrador guardado</span> : undefined}>
               {esHoy && <Button size="sm" className="max-sm:min-h-11" onClick={() => estado(c, "en_espera")}><UserCheck /> Registrar llegada</Button>}
+              {c.portal && <CompartirOrden cita={c.id} servicio />}
               <BotonWhatsAppCita telefono={c.telefono} trabajadorId={c.trabajadorId} paciente={c.paciente} texto={textoRecordatorio(c)} titulo="Recordar la cita por WhatsApp" />
               {/* Comprobante de cita para el trabajador: fecha, hora, lugar e indicaciones, con el membrete del servicio */}
               <Button size="icon" variant="ghost" className="size-8 max-sm:size-11" asChild title="Comprobante de cita (imprimir o PDF)">

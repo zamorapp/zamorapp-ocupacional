@@ -33,6 +33,10 @@ Lee este archivo completo antes de tocar nada. Después lee, en este orden, lo q
 9. **Fechas**: zona `America/Caracas`; nunca `Date.now()` / `current_date` para fechas de negocio (usar `hoy_caracas()` / `ahora()`).
 10. **Con Cesar**: español, frases cortas, sin jerga técnica, preguntas sí/no, pasos numerados (doble clic, frase exacta). Avisar ANTES lo que una versión todavía NO hace. Todo aviso tiene «Ignorar»; ninguna espera bloquea.
 
+## Seguimiento del 7 de diciembre de 2026
+
+Enlace individual de órdenes del portal en desarrollo local. Empresa y trabajador salen de la cita. Se probaron la migración 20261207160000 en una base aislada y las vistas de envío con datos ficticios. Antes de publicar, verificar la integración en los tres clientes y aplicar la migración con autorización.
+
 ## Comprobaciones antes de empujar
 ```bash
 npm ci && npx tsc --noEmit && npx eslint && npm run build          # web

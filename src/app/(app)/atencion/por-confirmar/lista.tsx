@@ -1,5 +1,6 @@
 "use client";
 
+import { CompartirOrden } from "@/components/app/compartir-orden";
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { CalendarCheck2, CalendarClock, CalendarX2, Loader2, Trash2 } from "lucide-react";
@@ -121,6 +122,8 @@ export function ListaPorConfirmar({ citas, hoy, servicio, plantilla }: { citas: 
                     {(vencio || c.tipo === "provisional") && cambiando !== c.id && (
                       <Button size="sm" variant="outline" disabled={ocupado} onClick={() => setCambiando(c.id)} className="max-sm:min-h-11"><CalendarClock /> Cambiar fecha</Button>
                     )}
+                    {!vencio && c.tipo === "solicitada" && <CompartirOrden cita={c.id} servicio />}
+                    {c.telemedicina && <span className="text-xs font-medium">Telemedicina</span>}
                     <BotonWhatsAppCita telefono={c.telefono} trabajadorId={c.trabajadorId} paciente={c.paciente} texto={textoMensaje(c)} titulo="Escribirle por WhatsApp" variante="boton" />
                     <Button size="sm" variant="outline" disabled={ocupado} onClick={() => eliminar(c)} className="text-destructive max-sm:min-h-11"><Trash2 /> Eliminar</Button>
                   </div>

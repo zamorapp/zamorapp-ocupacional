@@ -15,6 +15,8 @@ export type Cita = {
   fecha: string;
   hora: string | null;
   horaExacta?: string | null;
+  portal?: boolean;
+  telemedicina?: boolean;
   estado: EstadoCita;
   llegada: string | null;
   trabajadorId: string;
@@ -44,6 +46,8 @@ export type Cita = {
 
 
 type Fila = {
+  origen?: string;
+  telemedicina?: boolean;
   id: string; fecha: string; hora: string | null; estado: EstadoCita; llegada: string | null; trabajador_id: string;
   motivo_id: string | null; consulta_id: string | null; observacion: string | null; por_confirmar?: boolean;
   empresa_id?: string; propuesta_fecha?: string | null; propuesta_desde?: string | null; propuesta_hasta?: string | null;
@@ -78,7 +82,7 @@ export async function listarCitas(desde: string, hasta = desde): Promise<Cita[]>
   const supabase = await crearClienteServidor();
   let q = supabase
     .from("citas")
-    .select(`id, fecha, hora, estado, llegada, trabajador_id, motivo_id, consulta_id, observacion, por_confirmar, creado_en, confirmada_en, en_consulta_en, atendida_en, cerrada_en, ${PROPUESTA}, trabajadores(nombres, apellidos, cedula, telefono), empresas(razon_social), motivo:lista_items(nombre)`)
+    .select(`id, telemedicina, origen, fecha, hora, estado, llegada, trabajador_id, motivo_id, consulta_id, observacion, por_confirmar, creado_en, confirmada_en, en_consulta_en, atendida_en, cerrada_en, ${PROPUESTA}, trabajadores(nombres, apellidos, cedula, telefono), empresas(razon_social), motivo:lista_items(nombre)`)
     .gte("fecha", desde)
     .lte("fecha", hasta)
     .order("fecha")
@@ -90,9 +94,11 @@ export async function listarCitas(desde: string, hasta = desde): Promise<Cita[]>
   if (error) throw error;
   return ((data ?? []) as unknown as Fila[]).map((c) => ({ ...horas(c), ...propuesta(c),
     id: c.id,
+    telemedicina: c.telemedicina,
     fecha: c.fecha,
     hora: c.hora?.slice(0, 5) ?? null,
     horaExacta: c.hora,
+    portal: c.origen === "portal",
     estado: c.estado,
     llegada: c.llegada,
     trabajadorId: c.trabajador_id,
@@ -112,24 +118,25 @@ export async function listarCitas(desde: string, hasta = desde): Promise<Cita[]>
 // que pidieron las empresas por el portal desde hoy. Misma regla que cuenta inicio_conteos; todas las empresas.
 export type CitaPorConfirmar = {
   id: string; fecha: string; hora: string | null; tipo: "provisional" | "solicitada"; paciente: string; cedula: string;
-  telefono: string | null; empresa: string; cargo: string | null; motivo: string | null; observacion: string | null; trabajadorId: string;
+  telemedicina?: boolean; telefono: string | null; empresa: string; cargo: string | null; motivo: string | null; observacion: string | null; trabajadorId: string;
 };
 export async function listarPorConfirmar(): Promise<CitaPorConfirmar[]> {
   if (!supabaseConfigurado) return [];
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase
     .from("citas")
-    .select("id, fecha, hora, estado, observacion, nota_empresa, trabajador_id, trabajadores(nombres, apellidos, cedula, telefono, puestos(nombre)), empresas(razon_social), motivo:lista_items(nombre)")
+    .select("id, telemedicina, fecha, hora, estado, observacion, nota_empresa, trabajador_id, trabajadores(nombres, apellidos, cedula, telefono, puestos(nombre)), empresas(razon_social), motivo:lista_items(nombre)")
     .or(`and(estado.eq.citado,por_confirmar.eq.true),and(estado.eq.solicitada,fecha.gte.${hoyCaracas()})`)
     .order("fecha")
     .order("hora", { nullsFirst: false })
     .limit(500);
   if (error) throw error;
-  type FilaPC = { id: string; fecha: string; hora: string | null; estado: EstadoCita; observacion: string | null; nota_empresa: string | null; trabajador_id: string;
+  type FilaPC = { telemedicina?: boolean; id: string; fecha: string; hora: string | null; estado: EstadoCita; observacion: string | null; nota_empresa: string | null; trabajador_id: string;
     trabajadores: { nombres: string; apellidos: string; cedula: string; telefono: string | null; puestos: { nombre: string } | null } | null;
     empresas: { razon_social: string } | null; motivo: { nombre: string } | null };
   return ((data ?? []) as unknown as FilaPC[]).map((c) => ({
     id: c.id,
+    telemedicina: c.telemedicina,
     fecha: c.fecha,
     hora: c.hora?.slice(0, 5) ?? null,
     tipo: c.estado === "solicitada" ? "solicitada" : "provisional",
@@ -150,7 +157,7 @@ export async function listarSolicitudes(): Promise<Cita[]> {
   const supabase = await crearClienteServidor();
   const { data } = await supabase
     .from("citas")
-    .select(`id, fecha, hora, estado, llegada, trabajador_id, motivo_id, consulta_id, observacion, nota_empresa, ${PROPUESTA}, propuesta_correo_estado, propuesta_correo_error, trabajadores(nombres, apellidos, cedula, telefono), empresas(razon_social), motivo:lista_items(nombre)`)
+    .select(`id, telemedicina, fecha, hora, estado, llegada, trabajador_id, motivo_id, consulta_id, observacion, nota_empresa, ${PROPUESTA}, propuesta_correo_estado, propuesta_correo_error, trabajadores(nombres, apellidos, cedula, telefono), empresas(razon_social), motivo:lista_items(nombre)`)
     .eq("estado", "solicitada")
     .gte("fecha", hoyCaracas())
     .order("fecha")
@@ -160,6 +167,7 @@ export async function listarSolicitudes(): Promise<Cita[]> {
   return ((data ?? []) as unknown as (Fila & { nota_empresa: string | null })[]).map((c) => ({ ...horas(c), ...propuesta(c),
     orden: ordenes.get(c.id) ?? null,
     id: c.id,
+    telemedicina: c.telemedicina,
     fecha: c.fecha,
     hora: c.hora?.slice(0, 5) ?? null,
     estado: c.estado,

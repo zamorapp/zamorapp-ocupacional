@@ -10,9 +10,10 @@ import { hoyCaracas, sumarDias } from "@/lib/fecha";
 import { supabaseConfigurado } from "@/lib/config";
 import { avisarAlServicio } from "@/lib/aviso-servicio";
 import { hora12 } from "@/lib/propuesta";
+import { celularOrden } from "@/lib/orden-individual";
 import { crearOrdenes } from "@/lib/ordenes";
 
-export type Resultado = { ok: boolean; mensaje: string; ordenes?: { id: string; numero: number }[] };
+export type Resultado = { ok: boolean; mensaje: string; envios?: { cita: string; nombre: string; telefono: string }[]; ordenes?: { id: string; numero: number }[] };
 
 const texto = (d: FormData, k: string) => String(d.get(k) ?? "").trim() || null;
 
@@ -27,6 +28,14 @@ export async function solicitarCita(_: Resultado | null, datos: FormData): Promi
   if (!puedePortal(sesion, "citas")) return { ok: false, mensaje: "Tu usuario no tiene permiso para solicitar consultas. Pídeselo al servicio médico." };
   const ids = [...new Set(datos.getAll("trabajador_id").map(String).filter(Boolean))];
   const nuevos = leerNuevos(datos);
+  const telefonos = new Map<string, string>();
+  for (const clave of [...ids, ...nuevos.map((n) => n.cedula)]) {
+    const valor = texto(datos, "wa_" + clave);
+    if (!valor) continue;
+    const numero = celularOrden(valor);
+    if (!numero) return { ok: false, mensaje: "Revise el WhatsApp de cada trabajador o deje el campo vacío." };
+    telefonos.set(clave, numero);
+  }
   const fecha = texto(datos, "fecha");
   if ((!ids.length && !nuevos.length) || !fecha) return { ok: false, mensaje: "Elige al menos un trabajador y la fecha." };
   if (ids.length + nuevos.length > TOPE_LOTE) return { ok: false, mensaje: `Máximo ${TOPE_LOTE} trabajadores por solicitud.` };
@@ -66,12 +75,13 @@ export async function solicitarCita(_: Resultado | null, datos: FormData): Promi
       if (error.code === "23505") return { ok: false, mensaje: "No se pudo registrar uno de los trabajadores nuevos. Búscalo por cédula; si no aparece, avísale al servicio médico." };
       return { ok: false, mensaje: error.code === "42501" ? "Tu usuario no puede registrar trabajadores en esa empresa." : error.message };
     }
+    for (const c of creados) telefonos.set(c.id, telefonos.get(c.cedula) || "");
     ids.push(...creados.map((c) => c.id));
   }
   // En tandas de 100 para no pasar el límite de largo de la URL (200 UUID ≈ 7,5 KB)
   const tandas = await Promise.all(
     Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) =>
-      supabase.from("trabajadores").select("id, empresa_id").in("id", ids.slice(i * 100, i * 100 + 100)),
+      supabase.from("trabajadores").select("id, empresa_id, nombres, apellidos").in("id", ids.slice(i * 100, i * 100 + 100)),
     ),
   );
   const validos = tandas.flatMap((t) => t.data ?? []);
@@ -86,6 +96,7 @@ export async function solicitarCita(_: Resultado | null, datos: FormData): Promi
     nota_empresa: texto(datos, "nota"),
     estado: "solicitada" as const,
     origen: "portal" as const,
+    telemedicina: datos.get("modalidad") === "telemedicina",
     solicitada_por: sesion.usuarioId,
   };
   // Ids creados aquí: la orden de evaluación los agrupa sin pedir las filas de vuelta
@@ -113,6 +124,7 @@ export async function solicitarCita(_: Resultado | null, datos: FormData): Promi
     lineas: [
       `${sesion.nombre} (RR. HH. de ${nombres}) pidió ${n === 1 ? "una cita" : `${n} citas`} para el ${fecha.split("-").reverse().join("/")}${hora ? ` a las ${hora}` : ""}.`,
       ...(nuevos.length ? [`Registró ${nuevos.length === 1 ? "un trabajador nuevo" : `${nuevos.length} trabajadores nuevos`}: ${nuevos.map((x) => `${x.nombres} ${x.apellidos} (${x.cedula})`).join(", ")}.`] : []),
+      ...(comun.telemedicina ? ["Modalidad solicitada: telemedicina."] : []),
       ...(ordenes.length ? [`Orden de evaluación ${ordenes.map((o) => `Nº ${o.numero}`).join(", ")}.`] : []),
       "Confírmala o propón otra hora en Atención médica.",
     ],
@@ -122,6 +134,7 @@ export async function solicitarCita(_: Resultado | null, datos: FormData): Promi
     ok: true,
     mensaje: `${n === 1 ? "Solicitud enviada" : `${n} solicitudes enviadas`} al servicio médico.${reparto}${rechazados ? ` ${rechazados} no se enviaron: no pertenecen a tus empresas.` : ""}${sinOrden}`,
     ordenes,
+    envios: ordenes.length ? filas.map((f, i) => ({ cita: f.id, nombre: validos[i].nombres + " " + validos[i].apellidos, telefono: telefonos.get(f.trabajador_id) || "" })) : [],
   };
 }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { CompartirOrden } from "@/components/app/compartir-orden";
 import Link from "next/link";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { AlertTriangle, CalendarClock, Check, ChevronDown, Inbox, Loader2, MessageCircle, Send, Undo2, X } from "lucide-react";
@@ -27,7 +28,7 @@ function agrupar(solicitudes: Cita[]): Grupo[] {
   const grupos = new Map<string, Cita[]>();
   for (const c of solicitudes) {
     const p = c.propuesta;
-    const clave = [c.empresaId, c.fecha, c.hora, c.motivoId, c.observacion, p ? `${p.fecha}|${p.desde}|${p.hasta}|${p.modo}` : "", c.respuestaEmpresa].join("·");
+    const clave = [c.empresaId, c.orden?.id, c.telemedicina, c.fecha, c.hora, c.motivoId, c.observacion, p ? `${p.fecha}|${p.desde}|${p.hasta}|${p.modo}` : "", c.respuestaEmpresa].join("·");
     grupos.set(clave, [...(grupos.get(clave) ?? []), c]);
   }
   return [...grupos].map(([clave, citas]) => ({ clave, citas }));
@@ -165,7 +166,7 @@ function Solicitud({ g, contactos, servicio, url }: { g: Grupo; contactos: Recor
             )}
           </div>
           {verTodos && <div className="text-xs text-muted-foreground">{nombres.join(" · ")}</div>}
-          <div className="text-xs text-muted-foreground">{[c.motivo ?? "Sin motivo", nombres.length === 1 && c.cedula, c.observacion].filter(Boolean).join(" · ")}</div>
+          <div className="text-xs text-muted-foreground">{[c.motivo ?? "Sin motivo", c.telemedicina && "Telemedicina", nombres.length === 1 && c.cedula, c.observacion].filter(Boolean).join(" · ")}</div>
         </div>
         {!p && (<>
           <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} aria-label="Día" className="h-8 w-36" />
@@ -180,6 +181,9 @@ function Solicitud({ g, contactos, servicio, url }: { g: Grupo; contactos: Recor
         </Button>
       </div>
 
+      {c.orden && <div className="mt-2 flex flex-wrap gap-2">
+        {g.citas.map((x) => <CompartirOrden key={x.id} cita={x.id} servicio nombre={g.citas.length > 1 ? x.paciente : undefined} />)}
+      </div>}
       {c.respuestaEmpresa === "pidio_otra" && !p && (
         <p className="mt-1.5 inline-flex rounded-full bg-aviso/20 px-2.5 py-0.5 text-xs font-medium text-aviso-texto">RR. HH. pidió otra hora: {c.hora ? hora12(c.hora) : "sin hora"} del {c.fecha.split("-").reverse().join("/")}</p>
       )}

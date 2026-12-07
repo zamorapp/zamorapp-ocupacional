@@ -24,6 +24,7 @@ export type OrdenCita = {
   paciente: string;
   cedula: string;
   cargo: string | null;
+  telemedicina?: boolean;
   motivo: string | null;
   nota: string | null;
 };
@@ -63,6 +64,7 @@ export async function crearOrdenes(citas: string[], porTrabajador = false): Prom
 }
 
 type FilaCita = {
+  telemedicina?: boolean;
   id: string; fecha: string; hora: string | null; estado: string; nota_empresa: string | null;
   trabajadores: { nombres: string; apellidos: string; cedula: string; puestos: { nombre: string } | null } | null;
   motivo: { nombre: string } | null;
@@ -80,7 +82,7 @@ export async function obtenerOrdenes(ids: string[]): Promise<Orden[]> {
   const filas = new Map<string, FilaCita>();
   for (let i = 0; i < todas.length; i += 100) {
     const { data: cs } = await supabase.from("citas")
-      .select("id, fecha, hora, estado, nota_empresa, trabajadores(nombres, apellidos, cedula, puestos(nombre)), motivo:lista_items(nombre)")
+      .select("id, telemedicina, fecha, hora, estado, nota_empresa, trabajadores(nombres, apellidos, cedula, puestos(nombre)), motivo:lista_items(nombre)")
       .in("id", todas.slice(i, i + 100));
     for (const c of (cs ?? []) as unknown as FilaCita[]) filas.set(c.id, c);
   }
@@ -93,7 +95,7 @@ export async function obtenerOrdenes(ids: string[]): Promise<Orden[]> {
       citas: (o.citas as string[]).map((id) => filas.get(id)).filter((c): c is FilaCita => Boolean(c)).map((c) => ({
         id: c.id, fecha: c.fecha, hora: c.hora?.slice(0, 5) ?? null, estado: c.estado, nota: c.nota_empresa,
         paciente: c.trabajadores ? `${c.trabajadores.nombres} ${c.trabajadores.apellidos}` : "",
-        cedula: c.trabajadores?.cedula ?? "", cargo: c.trabajadores?.puestos?.nombre ?? null, motivo: c.motivo?.nombre ?? null,
+        cedula: c.trabajadores?.cedula ?? "", cargo: c.trabajadores?.puestos?.nombre ?? null, telemedicina: c.telemedicina, motivo: c.motivo?.nombre ?? null,
       })),
     };
   });

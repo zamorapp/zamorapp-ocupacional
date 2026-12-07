@@ -199,6 +199,9 @@ export const MANUAL: TemaManual[] = [
     para: "servicio",
     resumen: "Un enlace por WhatsApp para que el paciente llene sus datos, descargue sus indicaciones y luego suba sus resultados; y la biblioteca de recomendaciones que puedes leer y adaptar.",
     pasos: [
+      "En las solicitudes de empresa y las citas del portal, toca «Enviar enlace». La empresa queda fija. Elige «Al trabajador» o «A RR. HH.» para que lo reenvíe. El trabajador ve su orden individual y puede completar lo que falta en su ficha.",
+      "Los responsables de Recursos Humanos, Seguridad Laboral y Relaciones Laborales pueden solicitar citas con una cuenta del portal autorizada para su empresa. Elige el tipo de evaluación y la modalidad presencial o telemedicina. El servicio médico confirma el horario y coordina la llamada.",
+      "En el portal, al solicitar cita, RR. HH. puede escribir el WhatsApp de cada trabajador. Al terminar, toca WhatsApp junto a su nombre, revisa el mensaje y envíalo. La orden muestra si el horario está pendiente o confirmado. El enlace dura hasta la cita o siete días, lo que ocurra primero.",
       "Atención médica › «Enlace al paciente»: escribe su nombre y WhatsApp, elige la empresa o «Particular» y marca qué descarga al terminar: la orden de exámenes con su perfil (sale una orden por clase: laboratorio, rayos X, ecografía, tomografía, resonancia o estudio funcional), el control de tensión de 7 o 14 días, una dieta y los temas de bienestar que elijas.",
       "Si ya lo viste en consulta, marca «Ya lo atendí en consulta»: su pantalla dice «Aquí tienes las indicaciones que conversaste en consulta con el Dr. …»; si no, «Aquí tienes las indicaciones que te envía el Dr. …». «Ver cómo lo verá el paciente» te muestra su pantalla y cada hoja antes de enviarlo.",
       "«Abrir WhatsApp» manda el mensaje ya escrito. El enlace vale 7 días para registrarse y es de un solo uso.",
