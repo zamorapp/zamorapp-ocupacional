@@ -930,6 +930,46 @@ export const TEMAS: TemaBienestar[] = [
     fuente: "OMS, Directrices mundiales para la prevención de la infección del sitio quirúrgico (2018). NICE NG125, Surgical site infections (2020). CDC, Tetanus: wound management. OMS, Higiene de las manos (2009). Cruz Roja / IFRC, Guías internacionales de primeros auxilios (2020).",
   },
   {
+    clave: "posoperatorio",
+    boton: "Herida posoperatoria e infección",
+    titulo: "Cómo cuidar la herida después de una cirugía",
+    palabras: ["postoperatorio", "posoperatorio", "postoperatoria", "herida quirúrgica", "infectada", "curas", "mano", "pulgar", "dedo", "puntos", "vendaje"],
+    grupos: [
+      {
+        titulo: "Busque atención hoy",
+        alarma: true,
+        items: [
+          "Si hay infección, llame ahora al equipo que le operó. Si no consigue atención hoy, acuda a urgencias.",
+          "Consulte aunque no tenga fiebre si sale pus, hay mal olor, se abre la herida o aumentan el dolor, el calor, el enrojecimiento o la hinchazón.",
+          "Si tiene fiebre o escalofríos, avise de inmediato. No espere al próximo control.",
+        ],
+      },
+      {
+        titulo: "Vaya a emergencias ahora",
+        alarma: true,
+        items: [
+          "El dolor es intenso y no cede, la zona roja se extiende rápido o aparecen líneas rojas que suben por la mano o el brazo.",
+          "Un dedo se pone frío, pálido o azul, pierde sensibilidad o de pronto no puede moverlo.",
+          "Hay sangrado abundante, confusión, desmayo o dificultad para respirar.",
+        ],
+      },
+    ],
+    comparar: [
+      { figura: "herida-alcohol-mal", bien: false, texto: "No use alcohol, agua oxigenada ni remedios caseros." },
+      { figura: "herida-tapada-bien", bien: true, texto: "Mantenga el vendaje limpio y seco. Si se moja o ensucia, avise para cambiarlo." },
+      { figura: "herida-costra-mal", bien: false, texto: "No apriete para sacar pus ni quite puntos, costras o férulas." },
+      { figura: "mano-elevada-bien", bien: true, texto: "Apoye la mano por encima del corazón. Evite cargar peso o mojarla." },
+    ],
+    practica: "Cura en casa · solo si el equipo le enseñó y autorizó el cambio",
+    ejercicios: [
+      { figura: "lavar-manos", titulo: "Prepare el material", pasos: ["Limpie la mesa. Prepare gasas y el apósito indicado. Lávese las manos con agua y jabón."], dosis: ["20 segundos"] },
+      { figura: "limpiar-herida", titulo: "Limpie con suavidad", pasos: ["Retire la gasa sin tirar. Si está pegada, consulte. Lávese las manos y use solo la solución indicada. No frote ni sumerja la herida."], dosis: ["Según su plan de curas"] },
+      { figura: "herida-tapada-bien", titulo: "Cubra sin apretar", pasos: ["No toque la cara del apósito que va sobre la herida. Fíjelo, deseche el material usado en una bolsa y lávese las manos."], dosis: ["En cada cambio"] },
+    ],
+    nota: "Las curas por sí solas pueden ser insuficientes. El médico decidirá si necesita drenaje o antibióticos. Tome solo lo recetado, en la dosis y el horario indicados, durante el tiempo indicado. Confirme su próxima cura y control.",
+    fuente: "MedlinePlus, Infecciones de heridas quirúrgicas (007645) y Cuidado de heridas quirúrgicas cerradas (000738). Leeds Teaching Hospitals NHS Trust, Post-operative advice following hand surgery.",
+  },
+  {
     clave: "quemaduras",
     boton: "Quemaduras leves",
     titulo: "Quemaduras leves: primeros cuidados",

@@ -399,7 +399,7 @@ const TEMAS_FIG: Record<string, React.ReactNode> = {
 };
 
 export function FiguraTema({ clave }: { clave: string }) {
-  const f = TEMAS_FIG[clave];
+  const f = TEMAS_FIG[clave === "posoperatorio" ? "heridas" : clave];
   if (!f) return null;
   return (
     <span className="flex h-[17mm] w-[26mm] shrink-0 items-center justify-center rounded-lg bg-white/80">
@@ -635,6 +635,15 @@ const Reloj = ({ x, y, r = 22 }: { x: number; y: number; r?: number }) => (
 
 const HERIDAS: Record<string, React.ReactNode> = {
   // Heridas
+  "mano-elevada-bien": (
+    <g strokeLinecap="round" strokeLinejoin="round">
+      <path d="M10 85 Q26 71 58 80 L115 80 Q136 96 115 104 H16 Q6 101 10 85Z" stroke={V} strokeWidth={3} fill="#d5eee9" />
+      <path d="M16 68 L55 68 Q62 68 64 56 L67 21 Q71 14 76 21 L76 41 L80 12 Q85 5 89 13 L88 40 L94 15 Q101 10 103 18 L99 44 L106 27 Q113 22 115 30 L106 61 Q102 75 85 81 L18 82" fill={PIEL} stroke={T} strokeWidth={3} />
+      <path d="M84 64 Q71 47 57 40 Q47 40 50 49 L67 70" fill={PIEL} stroke={T} strokeWidth={3} />
+      <path d="M55 54 L64 43 L73 49 L63 62Z" fill="white" stroke={V} strokeWidth={2.5} />
+      <path d="M137 70 V20 M125 32 L137 19 L149 32" stroke={V} strokeWidth={5} fill="none" />
+    </g>
+  ),
   "lavar-manos": (<><Grifo x={78} /><Mano><rect x={44} y={58} width={36} height={46} rx={16} transform="rotate(-24 62 81)" /><rect x={76} y={58} width={36} height={46} rx={16} transform="rotate(24 94 81)" /></Mano>{[[40, 52, 7], [118, 54, 8], [128, 74, 5], [32, 72, 5]].map(([x, y, r]) => <circle key={x} cx={x} cy={y} r={r} fill="#fff" stroke={AGUA} strokeWidth={2.5} />)}<Rotulo x={112} y={30} t="20 s" /></>),
   "herida-agua-bien": (<><Antebrazo /><Herida /><Grifo x={80} /><rect x={98} y={30} width={58} height={24} rx={10} fill="#fff" stroke={V} strokeWidth={3} /><text x={127} y={48} textAnchor="middle" fontSize={16} fontWeight={800} fill={V}>jabón</text></>),
   "herida-alcohol-mal": (<><Antebrazo /><Herida /><g transform="rotate(35 58 30)"><rect x={40} y={8} width={34} height={46} rx={5} fill="#fff" stroke={T} strokeWidth={3.5} /><rect x={50} y={0} width={14} height={9} rx={2} fill={T} /></g><path d="M80 50 L80 64" stroke="#8a5a2a" strokeWidth={5} strokeDasharray="5 4" /><Tachar x={80} y={46} r={36} /></>),

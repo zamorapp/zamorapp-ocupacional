@@ -59,7 +59,7 @@ export const AREAS_BIENESTAR: { titulo: string; claves: string[] }[] = [
     "evaluacion-egreso", "evaluacion-reintegro", "evaluacion-cambio-puesto",
   ] },
   { titulo: "Neurología, mareos y equilibrio", claves: ["equilibrio", "vppb", "meniere", "neuritis", "desmayo", "mppp", "cinetosis", "vertigo-trabajo"] },
-  { titulo: "Lesiones, heridas y piel", claves: ["crioterapia-trauma", "heridas", "quemaduras"] },
+  { titulo: "Lesiones, heridas y piel", claves: ["crioterapia-trauma", "heridas", "posoperatorio", "quemaduras"] },
   { titulo: "Pared abdominal", claves: ["hernias"] },
   { titulo: "Respiratorio y alergias", claves: ["viral-respiratorio", "rinitis-alergica", "polvo-quimicos"] },
   { titulo: "Salud mental", claves: ["higiene", "estres", "ansiedad", "animo", "meditacion", "emocional", "sobrecarga", "acoso"] },
