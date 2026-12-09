@@ -217,7 +217,7 @@ export function Bienestar({ d, temas, cambios }: { d: DatosDocumento; temas?: st
         const ilustrado = !!(t.ejercicios?.length || t.comparar?.length);
         return (
         // Un tema con ejercicios ocupa más de media hoja: puede partirse entre tarjetas, nunca dentro de una
-        <div key={t.clave} data-prueba={`tema-${t.clave}`} className={`mb-2 rounded-lg border-l-[3px] border-doc-acento bg-doc-suave/60 px-3 py-1.5 ${!ilustrado || t.clave === "crioterapia-trauma" ? "break-inside-avoid" : ""}`}>
+        <div key={t.clave} data-prueba={`tema-${t.clave}`} className={`${t.clave === "posoperatorio" ? "max-sm:[&>.grid]:grid-cols-1 print:[&>.grid.grid-cols-2]:grid-cols-2 print:[&>.grid.grid-cols-3]:grid-cols-3 print:[&>.grid.grid-cols-4]:grid-cols-4" : ""} mb-2 rounded-lg border-l-[3px] border-doc-acento bg-doc-suave/60 px-3 py-1.5 ${!ilustrado || t.clave === "crioterapia-trauma" ? "break-inside-avoid" : ""}`}>
           {/* Encabezado y «por qué» van juntos: nunca queda el título solo al pie de una hoja */}
           <div className="break-inside-avoid">
           <div className="mb-1 flex items-center gap-3">

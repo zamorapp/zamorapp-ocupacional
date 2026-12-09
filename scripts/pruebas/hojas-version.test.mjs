@@ -57,3 +57,14 @@ test("dieta: los pasos del recuadro de azúcar baja no se pueden vaciar (Analiza
   assert.equal(alarmasQuitadas(dm, { "g-dm-a0": "Tome 15 g de azúcar." }), false);
   assert.equal(alarmasQuitadas(dm, { "g-dm-nota": "" }), false, "lo que no es alarma sí se puede vaciar");
 });
+
+test("la hoja posoperatoria protege ambos niveles de alarma y separa las curas del tratamiento individual", () => {
+  const h = hojaEditable("bienestar-posoperatorio");
+  assert.ok(areasBienestar().find((a) => a.titulo === "Lesiones, heridas y piel").claves.includes(h.clave));
+  for (const i of [0, 1]) assert.ok(alarmasQuitadas(h, { [`${h.clave}-${i}`]: [] }));
+  const tema = TEMAS.find((t) => t.clave === h.clave);
+  assert.match(tema.practica, /autorizó/);
+  assert.equal(tema.ejercicios.length, 3);
+  assert.equal(tema.comparar.length, 4);
+  assert.deepEqual(soloDeLaHoja(h, { indicaciones: "privado", "heridas-0": ["otra ficha"] }), {});
+});
