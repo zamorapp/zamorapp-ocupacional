@@ -68,6 +68,20 @@ export const repososDe = (m: Motor, trabajadorId: string) =>
 export const reposoDeConsulta = (m: Motor, consultaId: string) =>
   [...m.tabla("clinico.reposos").values()].find((r) => r.consulta_id === consultaId) ?? null;
 
+// El teléfono guarda la lista base y la personalizada. Usar la de la organización
+// cuando existe, sin sustituir el identificador de una consulta que se reabre.
+export function motivosMovil(m: Motor, actual: string) {
+  const filas = items(m, "motivo_consulta");
+  const clave = (fila: Fila) => [s(fila.codigo).trim().toUpperCase(), sinAcentos(s(fila.nombre).trim())].join("|");
+  const opciones = new Map<string, Fila>();
+  for (const fila of filas) {
+    const k = clave(fila);
+    const previa = opciones.get(k);
+    if (!previa || fila.id === actual || (previa.id !== actual && !previa.org_id && fila.org_id)) opciones.set(k, fila);
+  }
+  return [...opciones.values()];
+}
+
 export function items(m: Motor, lista: string) {
   const org = m.meta.equipo?.org_id;
   return [...m.tabla("public.lista_items").values()]

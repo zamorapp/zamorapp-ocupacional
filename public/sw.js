@@ -8,7 +8,7 @@ const CACHE = "zamorapp-v5";
 const MOVIL = "zamorapp-movil-v1";
 const SIN_CONEXION = "/sin-conexion.html";
 // El actualizador conserva MOVIL. También debe conservar el logo y la pantalla de recuperación.
-const INTERFAZ = [SIN_CONEXION, "/icono.svg", "/zamorapp-marca.png"];
+const INTERFAZ = [SIN_CONEXION, "/icono.svg", "/zamorapp-marca.png", "/pulso-vital.js"];
 const ESPERA_RED = 4000; // con señal débil, a los 4 s se abre lo guardado
 
 self.addEventListener("install", (e) => {
@@ -72,7 +72,7 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(request.url);
   if (url.origin !== location.origin) return;
   // Recursos públicos de la interfaz, disponibles sin señal. No se guardan páginas ni enlaces privados aquí.
-  if ((url.pathname === "/icono.svg" || url.pathname === "/zamorapp-marca.png") && !url.search) {
+  if ((url.pathname === "/icono.svg" || url.pathname === "/zamorapp-marca.png" || url.pathname === "/pulso-vital.js") && !url.search) {
     e.respondWith(caches.match(request, { cacheName: MOVIL }).then((r) => r ?? fetch(request)));
     return;
   }

@@ -50,6 +50,8 @@ next-env.d.ts
 
 # escritorio
 /escritorio/node_modules
+/escritorio/ventana/pulso-vital.js
+/escritorio/ventana/zamorapp-marca.png
 /escritorio/src-tauri/target
 /escritorio/recursos
 /escritorio/src-tauri/gen

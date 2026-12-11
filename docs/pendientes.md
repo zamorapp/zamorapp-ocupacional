@@ -2,6 +2,10 @@
 
 Actualiza este archivo cada vez que algo se abra o se cierre.
 
+## Procedimientos en consulta · 11 de diciembre de 2026
+
+Publicación autorizada junto con Pulso vital. El selector múltiple en Generales y el formulario móvil guardan la selección en la nota privada sin alterar el motivo. Al desplegar, comprobar la revisión web, los dos paquetes firmados y la apertura de la versión instalada. La prueba local con base desechable no mide el tiempo completo de apertura en cada dispositivo.
+
 ## Interfaz de Inicio · 11 de diciembre de 2026
 
 Al publicar, comprobar la revisión de producción, el manifiesto móvil y la versión firmada de Escritorio. La versión instalada en cada equipo se comprueba por separado. La bitácora privada conserva el resultado de cada canal.

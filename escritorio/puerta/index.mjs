@@ -65,11 +65,13 @@ const sincronizarArchivosYEnvios = async () => {
 const respaldo = new Respaldo({ estado, nube, motor, replica, registro, sincronizar });
 
 async function principal() {
+  motor.avance(1, "Preparando esta PC");
   // Primero el puerto: si lo retiene una puerta anterior, su base también sigue viva y hay que esperarla (o cerrarla)
   // antes de arrancar la base de esta
   await asegurarPuerto(CONFIG.puertoPuerta, { registro });
   // La comprobación de red no depende de PostgreSQL. La puerta espera ambos resultados
   // antes de decidir cómo arranca el reloj y de atender a la aplicación.
+  motor.avance(2, "Comprobando servicios locales");
   await Promise.all([nube.comprobar(), motor.iniciar()]);
   motor.avance(98, "Abriendo zamorApp");
   nube.reloj.arranque(nube.enLinea); // arranques seguidos sin nube: parte del plazo sin conexión
