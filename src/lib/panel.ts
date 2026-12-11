@@ -144,11 +144,12 @@ export async function vencimientosInicio(): Promise<VencimientoEmpresa[]> {
 const ESTADO_CITA: Record<string, string> = { solicitada: "Por confirmar", citado: "Confirmada", en_espera: "En espera", en_consulta: "En consulta", atendido: "Atendido", no_asistio: "No asistió" };
 export async function agendaInicio(desde: string, hasta: string) {
   const hoy = hoyCaracas();
-  if (!supabaseConfigurado) return hoy >= desde && hoy <= hasta ? AGENDA_DEMO.map((c, i) => ({ ...c, id: String(i), fecha: hoy, propuesta: null })) : [];
+  if (!supabaseConfigurado) return hoy >= desde && hoy <= hasta ? AGENDA_DEMO.map((c, i) => ({ ...c, id: String(i), fecha: hoy, propuesta: null, llegada: null, consultaId: null, trabajadorId: null, motivoId: null })) : [];
   const citas = await listarCitas(desde, hasta);
   return citas
     .filter((c) => ESTADO_CITA[c.estado])
     .map((c) => ({ id: c.id, fecha: c.fecha, hora: c.hora, paciente: c.paciente, motivo: c.motivo ?? "Sin motivo", empresa: c.empresa,
+      llegada: c.llegada, consultaId: c.consultaId, trabajadorId: c.trabajadorId, motivoId: c.motivoId,
       estado: c.propuesta ? "Horario propuesto" : c.porConfirmar ? "Por confirmar" : ESTADO_CITA[c.estado], propuesta: c.propuesta }));
 }
 

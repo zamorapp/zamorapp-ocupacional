@@ -45,7 +45,7 @@ export function FormularioLogin({ modoDemo, siguiente = "/panel", modoInicial = 
   // Mensaje claro para cada caso: clave equivocada, demasiados intentos, sin internet o sin conexión con el servicio.
   function mensajeIngreso(error: { message: string; code?: string; status?: number; name?: string }) {
     if (error.message.includes("not confirmed")) return u ? "Confirme su correo antes de ingresar." : "Confirma tu correo antes de ingresar.";
-    if (error.name === "AuthRetryableFetchError" || !error.status) return u ? "No se pudo conectar con el servicio de zamorApp. Revise la conexión y vuelva a intentar." : "No se pudo conectar con el servicio de zamorApp. Revisa la conexión y vuelve a intentar.";
+    if (error.name === "AuthRetryableFetchError" || !error.status) return u ? "No se pudo conectar con el servicio de ZamorApp. Revise la conexión y vuelva a intentar." : "No se pudo conectar con el servicio de ZamorApp. Revisa la conexión y vuelve a intentar.";
     // Avisos propios del programa de escritorio (ya vienen en español) y límites de intentos
     if (["over_request_rate_limit", "session_expired", "user_banned", "offline", "offline_first_login"].includes(error.code ?? "")) return error.message;
     if (error.status === 429) return "Demasiados intentos. Espera unos minutos y vuelve a probar.";

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ShieldCheck, Stethoscope, Timer } from "lucide-react";
 import { APP_NOMBRE, supabaseConfigurado } from "@/lib/config";
 import { connection } from "next/server";
+import { SelectorTema } from "@/components/app/selector-tema";
 import { FormularioLogin } from "./formulario-login";
 
 export const metadata: Metadata = { title: "Ingresar" };
@@ -27,10 +28,10 @@ export default async function PaginaLogin() {
   const helloActivo = await helloActivoEnPC();
   return (
     <main className="grid grid-cols-1 min-h-dvh lg:grid-cols-[1.1fr_1fr]">
-      <section className="relative hidden overflow-hidden bg-gradient-to-br from-teal-700 via-teal-800 to-cyan-950 p-12 text-white lg:flex lg:flex-col lg:justify-between">
+      <section className="relative hidden overflow-hidden bg-gradient-to-br from-[#092442] via-[#0c3050] to-[#0f5254] p-12 text-white lg:flex lg:flex-col lg:justify-between">
         <div className="pointer-events-none absolute -right-24 -top-24 size-96 rounded-full bg-white/5" />
         <div className="pointer-events-none absolute -bottom-32 -left-16 size-[28rem] rounded-full bg-white/5" />
-        <Marca claro />
+        <Marca />
         <div className="relative max-w-md space-y-8">
           <h1 className="text-4xl font-semibold leading-tight tracking-tight">
             Salud ocupacional con datos, no con papeles.
@@ -59,18 +60,18 @@ export default async function PaginaLogin() {
             <p className="text-muted-foreground">Ingresa con tu usuario o tu correo.</p>
           </div>
           <FormularioLogin modoDemo={!supabaseConfigurado} helloActivo={helloActivo} />
+          <SelectorTema />
         </div>
       </section>
     </main>
   );
 }
 
-function Marca({ claro = false }: { claro?: boolean }) {
+function Marca() {
   return (
-    <div className="relative flex items-center gap-3">
+    <div className="za-marca za-login relative">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/icono.svg" alt="" className="size-10 rounded-xl ring-1 ring-white/20" />
-      <span className={claro ? "text-lg font-semibold" : "text-lg font-semibold text-foreground"}>{APP_NOMBRE}</span>
+      <img src="/zamorapp-marca.png" alt={APP_NOMBRE} width="264" height="66" />
     </div>
   );
 }

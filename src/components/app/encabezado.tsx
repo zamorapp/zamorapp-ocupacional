@@ -18,7 +18,7 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 import { BarraLateral } from "./barra-lateral";
 import { BotonMenu } from "./boton-vista-menu";
 import { abrirBuscador } from "./buscador-global";
-import { SelectorTema } from "./selector-tema";
+import { AlternarTema, SelectorTema } from "./selector-tema";
 import { InstalarApp } from "./instalar-app";
 import { IndicadorSincronia } from "./indicador-sincronia";
 import { Notificaciones } from "./notificaciones";
@@ -50,10 +50,14 @@ export function Encabezado({ usuario, empresas, empresaActiva, organizacion, tit
   const cambiar = (id: string | null) => iniciar(() => elegirEmpresa(id));
 
   return (
-    <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b bg-background/85 px-3 backdrop-blur sm:gap-3 sm:px-6">
+    <header className="za-cabecera sticky top-0 z-20 flex items-center">
+      <Link href={portal ? "/portal" : "/panel"} className="za-marca za-marca-cabecera" aria-label="ZamorApp · Inicio">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/zamorapp-marca.png" alt="ZamorApp" width="264" height="66" />
+      </Link>
       <Sheet open={menuAbierto} onOpenChange={setMenuAbierto}>
         <SheetTrigger asChild>
-          <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Abrir menú">
+          <Button variant="ghost" size="icon" className="za-menu lg:hidden" aria-label="Abrir menú">
             <Menu />
           </Button>
         </SheetTrigger>
@@ -66,7 +70,7 @@ export function Encabezado({ usuario, empresas, empresaActiva, organizacion, tit
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" className="min-w-0 max-w-56 flex-1 justify-start gap-2 sm:flex-none">
+          <Button variant="outline" className="za-empresa min-w-0 justify-start gap-2">
             <Building2 className="text-primary" />
             <span className="truncate">{actual}</span>
             <ChevronDown className="ml-auto opacity-60" />
@@ -93,17 +97,18 @@ export function Encabezado({ usuario, empresas, empresaActiva, organizacion, tit
       <button
         type="button"
         onClick={abrirBuscador}
-        className="ml-auto hidden h-10 w-full max-w-sm items-center gap-2 rounded-lg border bg-card px-3 text-sm text-muted-foreground transition hover:border-primary/50 md:flex"
+        className="za-buscar ml-auto hidden h-10 w-full max-w-sm items-center gap-2 rounded-lg border bg-card px-3 text-sm text-muted-foreground transition hover:border-primary/50 md:flex"
       >
         <Search className="size-4" />
-        <span className="flex-1 text-left">Buscar paciente, empresa o función…</span>
+        <span className="flex-1 text-left">Buscar pacientes y citas</span>
         <kbd className="rounded border bg-muted px-1.5 py-0.5 text-[11px]">Ctrl K</kbd>
       </button>
-      <Button variant="ghost" size="icon" className="ml-auto md:hidden" aria-label="Buscar" onClick={abrirBuscador}>
+      <Button variant="ghost" size="icon" className="za-buscar-movil ml-auto md:hidden" aria-label="Buscar" onClick={abrirBuscador}>
         <Search />
       </Button>
 
       <InstalarApp />
+      <AlternarTema />
       <IndicadorSincronia />
       <Notificaciones />
 
@@ -111,11 +116,12 @@ export function Encabezado({ usuario, empresas, empresaActiva, organizacion, tit
         <DropdownMenuTrigger asChild>
           <button aria-label="Mi cuenta" className="flex shrink-0 items-center gap-2 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
             <Avatar className="size-9">
-              <AvatarFallback className="bg-primary/10 font-medium text-primary">{iniciales(usuario.nombre)}</AvatarFallback>
+              <AvatarFallback className="za-avatar font-bold">{iniciales(usuario.nombre)}</AvatarFallback>
             </Avatar>
+            <span className="za-nombre">{usuario.nombre}</span>
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-60">
+        <DropdownMenuContent align="end" className="w-72 max-w-[94vw]">
           <DropdownMenuLabel>
             <div className="truncate font-medium">{usuario.nombre}</div>
             <div className="text-xs font-normal text-muted-foreground">{usuario.rol}{usuario.demo && " · modo demo"}</div>

@@ -1,0 +1,93 @@
+/* Colores de la aplicación. La impresión y los visores de documentos conservan su papel. */
+:root:not(.dark) {
+  --background:#f3f7fa; --foreground:#081f40; --card:#fff; --card-foreground:#081f40;
+  --popover:#fff; --popover-foreground:#081f40; --muted:#edf3f7; --muted-foreground:#50667c;
+  --secondary:#e9f1f7; --secondary-foreground:#163653; --accent:#d4f5f1; --accent-foreground:#063552;
+  --primary:#006e68; --primary-foreground:white; --border:#d9e4eb; --input:#b8cbd9; --ring:#007970;
+  --sidebar:#fff; --sidebar-foreground:#081f40; --sidebar-accent:#d4f5f1; --sidebar-border:#d9e4eb;
+  --za-boton:#092442; --za-letra:#fff; --za-suave:#dcf7f4; --za-linea:#bce8e4; --za-resalte:#075b5a;
+}
+:root.dark {
+  --background:#091421; --foreground:#f0f6fc; --card:#112235; --card-foreground:#f0f6fc;
+  --popover:#14283d; --popover-foreground:#f0f6fc; --muted:#1b3046; --muted-foreground:#afc1d4;
+  --secondary:#1b3046; --secondary-foreground:#dcebf8; --accent:#154143; --accent-foreground:#c6fff5;
+  --primary:#67dfce; --primary-foreground:#042f30; --border:#293f54; --input:#45627b; --ring:#67dfce;
+  --sidebar:#0e1d2e; --sidebar-foreground:#f0f6fc; --sidebar-accent:#154143; --sidebar-border:#293f54;
+  --za-boton:#67dfce; --za-letra:#042f30; --za-suave:#103637; --za-linea:#255754; --za-resalte:#99f1e2;
+}
+body { font-family:var(--font-figtree),var(--font-inter),system-ui,sans-serif }
+.tema-claro { --background:white; color-scheme:light; font-family:var(--font-inter),system-ui,sans-serif }
+@media screen {
+  :root { --za-alto:72px }
+  .za-marca { display:flex; align-items:center; justify-content:center; background:#092442; overflow:hidden; flex:none }
+  .za-marca img { width:100%; height:auto; mix-blend-mode:lighten }
+  .za-marca-lateral { height:var(--za-alto); padding:0 29px }
+  .za-login { width:min(264px,100%); border-radius:14px; padding:10px 16px }
+  .za-cabecera { min-height:var(--za-alto); gap:clamp(6px,1vw,18px); padding:0 clamp(12px,2vw,34px);
+    color:#f4f9ff; background:#092442; box-shadow:0 1px 0 #25405a; --ring:#ffb56d;
+    --muted-foreground:#d5e5f7; --primary:#78e8d9; --primary-foreground:#042f30; --muted:#183c5c;
+    --foreground:#fff; --aviso-texto:#ffdb95; --alerta-texto:#ffada5; --ok-texto:#9df3cd; --accent:#1c405f; --accent-foreground:white }
+  .za-cabecera .za-empresa, .za-cabecera [aria-label="Instalar app"], .za-cabecera .za-menu { background:transparent; border:0; box-shadow:none; color:inherit }
+  .za-empresa { max-width:clamp(150px,19vw,330px) }
+  .za-cabecera .za-buscar { color:#e2ecf6; background:#153350; border-color:#375570; max-width:310px; min-width:42px }
+  .za-buscar span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+  .za-buscar kbd { border-color:#567087; white-space:nowrap }
+  .za-tema { display:grid; place-items:center; border-radius:10px; width:40px; height:40px; flex:none; cursor:pointer }
+  .za-tema svg { width:21px; height:21px }
+  .dark .za-tema { color:#ffd699 }
+  .za-cabecera > button:hover { background:#1b405f }
+  .za-cabecera [aria-label^="Estado de la sincronía"] { max-width:165px; min-width:0 }
+  .za-cabecera [aria-label^="Estado de la sincronía"] span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  @media (max-width:1150px) {
+    .za-cabecera [aria-label^="Estado de la sincronía"] { max-width:115px }
+    .za-cabecera .za-empresa { max-width:170px }
+  }
+  .za-avatar { color:#075c5d; background:#d5f5ed }
+  .dark .za-avatar { color:#a4f8e9; background:#17474f }
+  .za-nombre { font-size:14px; font-weight:700; max-width:145px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+  .za-marca-cabecera { display:none; width:164px }
+  html[data-menu="botones"] .za-marca-cabecera { display:flex }
+  [data-za-secciones] { padding-top:18px }
+  [data-za-secciones] a { color:var(--foreground); border-radius:11px; min-height:41px }
+  [data-za-secciones] a[aria-current] { color:var(--accent-foreground); background:var(--accent); font-weight:750 }
+  [data-za-secciones] a[aria-current] svg { color:var(--primary) }
+  [data-barra-inferior] [aria-current] { font-weight:750 }
+  .za-servicio { background:transparent; border-top:1px solid var(--border); border-radius:0 }
+  [data-slot="card"]:not(.tema-claro *) { border-radius:18px; box-shadow:none }
+  [data-slot="dialog-content"]:not(.tema-claro *) { background:var(--card); border-radius:18px }
+  #titulo-cola, [id^="cita-"] { scroll-margin-top:calc(var(--za-alto) + 18px) }
+  [id^="cita-"]:target { outline:2px solid var(--primary); background:var(--accent) }
+  @media(max-width:1350px) {
+    .za-nombre, .za-buscar kbd, .za-cabecera [aria-label="Instalar app"] span { display:none }
+    .za-cabecera { gap:7px; padding-inline:15px }
+    .za-marca-cabecera { width:144px }
+  }
+  @media(max-width:1023px) {
+    :root { --za-alto:64px }
+    .za-marca-cabecera { display:flex }
+    .za-empresa { max-width:190px }
+    .za-cabecera .za-buscar { width:42px; padding:0; justify-content:center }
+    .za-buscar span { display:none }
+  }
+  @media(max-width:767px) {
+    :root { --za-alto:98px }
+    .za-cabecera { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto auto auto; grid-template-rows:58px 40px; gap:0 4px; padding:0 12px; align-content:start }
+    .za-cabecera .za-menu { grid-column:1; grid-row:1 }
+    .za-cabecera [aria-label^="Estado de la sincronía"] { grid-row:1; grid-column:4; max-width:46px }
+    .za-cabecera [aria-label^="Estado de la sincronía"] span:first-of-type { display:none }
+    .za-cabecera .za-marca-cabecera { grid-column:2; grid-row:1; width:min(148px,100%) }
+    .za-cabecera .za-empresa { grid-row:2; grid-column:1 / 5; width:100%; max-width:none; justify-self:start; padding-inline:4px; color:var(--muted-foreground); font-size:13px }
+    .za-cabecera .za-empresa svg:last-child { margin-left:0 }
+    .za-cabecera [aria-label="Instalar app"] { grid-row:2; grid-column:5; justify-self:end; padding:0; width:34px }
+    .za-cabecera .za-buscar-movil { grid-row:2; grid-column:6; margin:0 }
+    .za-cabecera .za-tema { grid-row:1; grid-column:3 }
+    .za-cabecera [aria-label="Avisos"] { grid-row:1; grid-column:5 }
+    .za-cabecera [aria-label="Mi cuenta"] { grid-row:1; grid-column:6 }
+    .za-marca-lateral { height:64px }
+    .za-cabecera button:not(.za-empresa) { padding-inline:0 }
+  }
+  @media(max-width:370px) {
+    .za-cabecera { padding-inline:6px; column-gap:2px }
+    .za-cabecera .za-tema { width:34px }
+  }
+}

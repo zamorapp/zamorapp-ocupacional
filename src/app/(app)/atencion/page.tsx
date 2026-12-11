@@ -51,8 +51,8 @@ const FILTROS_INICIO = {
   "por-firmar": { estado: "cerrada", titulo: "Consultas por firmar", detalle: "Cerradas sin firma · todas las empresas", vacio: "No hay consultas por firmar." },
 } as const;
 
-export default async function Atencion({ searchParams }: { searchParams: Promise<{ dia?: string; empresas?: string; ver?: string }> }) {
-  const [{ dia: diaParam, empresas: verEmpresas, ver: verParam }, sesion] = await Promise.all([searchParams, obtenerSesion()]);
+export default async function Atencion({ searchParams }: { searchParams: Promise<{ dia?: string; empresas?: string; ver?: string; nueva?: string }> }) {
+  const [{ dia: diaParam, empresas: verEmpresas, ver: verParam, nueva }, sesion] = await Promise.all([searchParams, obtenerSesion()]);
   const hoy = hoyCaracas();
   const dia = diaParam && /^\d{4}-\d{2}-\d{2}$/.test(diaParam) ? diaParam : hoy;
   const desde = sumarDias(hoy, -30);
@@ -109,7 +109,7 @@ export default async function Atencion({ searchParams }: { searchParams: Promise
           <EnlacePaciente habilitado={!sesion.demo} empresas={opcionesEmpresa} motivos={listas.motivo_consulta.map((m) => ({ id: m.id, nombre: m.nombre }))}
             perfiles={resumenPerfiles(listas.grupo_paraclinicos, listas.paraclinico)} {...extrasEnlace(listas.paraclinico, listas.recomendacion_paciente)}
             puedeFirmar={sesion.clinico && ["administrador", "gerente_medico", "medico"].includes(sesion.rol ?? "")} />
-          <NuevaCita principal={sesion.rol === "recepcion"} habilitado={!sesion.demo} fecha={dia} motivos={listas.motivo_consulta.map((m) => ({ id: m.id, nombre: m.nombre, grupo: m.grupo }))} empresas={opcionesEmpresa} empresaActiva={empresas.some((e) => e.id === activa) ? activa : null} />
+          <NuevaCita abrirAlEntrar={nueva === "1" && !sesion.demo} principal={sesion.rol === "recepcion"} habilitado={!sesion.demo} fecha={dia} motivos={listas.motivo_consulta.map((m) => ({ id: m.id, nombre: m.nombre, grupo: m.grupo }))} empresas={opcionesEmpresa} empresaActiva={empresas.some((e) => e.id === activa) ? activa : null} />
           {sesion.rol !== "enfermeria" && <div className="max-sm:order-first max-sm:basis-full max-sm:[&_button]:w-full"><NuevaConsulta secundaria={sesion.rol === "recepcion"} habilitado={!sesion.demo} empresas={opcionesEmpresa} empresaActiva={empresas.some((e) => e.id === activa) ? activa : null} /></div>}
         </div>
       </header>

@@ -43,12 +43,11 @@ export function BarraLateral({ organizacion, titular, portal = false, alNavegar 
   };
   return (
     <div className="flex h-full flex-col">
-      <Link href={portal ? "/portal" : "/panel"} onClick={alNavegar} className="flex h-16 items-center gap-3 px-5">
+      <Link href={portal ? "/portal" : "/panel"} onClick={alNavegar} className="za-marca za-marca-lateral">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/icono.svg" alt="" className="size-8 rounded-lg" />
-        <span className="font-semibold tracking-tight">{APP_NOMBRE}</span>
+        <img src="/zamorapp-marca.png" alt={APP_NOMBRE} width="264" height="66" />
       </Link>
-      <nav aria-label="Secciones" className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
+      <nav data-za-secciones aria-label="Secciones" className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
         {grupos.map(({ titulo, secciones: lista }, i) => (
           <div key={titulo} className={cn(i > 0 && "mt-3")}>
             {titulo && <h2 className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[.08em] text-muted-foreground">{titulo}</h2>}
@@ -103,7 +102,11 @@ export function BarraLateral({ organizacion, titular, portal = false, alNavegar 
           {aviso && <p role="status" className="px-3 pb-1 text-xs text-muted-foreground">{aviso}</p>}
         </div>
       )}
-      <div className="m-3 rounded-lg bg-muted p-3 text-xs text-muted-foreground">
+      <div className="za-servicio m-3 rounded-lg bg-muted p-3 text-xs text-muted-foreground">
+        {/ocupa\s*vida/i.test(organizacion) && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src="/ocupavida-marca.png" alt="OcupaVida" width="150" height="37" className="mb-2 dark:brightness-0 dark:invert" />
+        )}
         <p className="font-medium text-foreground">{organizacion}</p>
         {/* El titular sale de Configuración › Organización › «Médico titular»; vacío = no sale */}
         {titular && <p className="mt-0.5 font-medium text-foreground" data-titular>{titular}</p>}

@@ -2,7 +2,7 @@
 // «sin internet» del celular (/movil) para abrirla sin señal. Los datos de esa pantalla viven cifrados en el teléfono
 // (IndexedDB, src/lib/movil); aquí solo se guardan archivos de la app, nunca datos de pacientes.
 // También muestra los avisos al celular (push) cuando RR. HH. se registra, pide citas o hace solicitudes (lib/push.ts).
-const CACHE = "zamorapp-v4";
+const CACHE = "zamorapp-v5";
 // Caché aparte y estable para /movil: una versión nueva de la app no puede borrar los archivos de la pantalla que
 // el teléfono necesita sin señal. Se renueva entera cada vez que /movil abre con internet.
 const MOVIL = "zamorapp-movil-v1";
@@ -10,7 +10,7 @@ const SIN_CONEXION = "/sin-conexion.html";
 const ESPERA_RED = 4000; // con señal débil, a los 4 s se abre lo guardado
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll([SIN_CONEXION, "/icono.svg"])));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll([SIN_CONEXION, "/icono.svg", "/zamorapp-marca.png"])));
   self.skipWaiting();
 });
 
@@ -69,6 +69,11 @@ self.addEventListener("fetch", (e) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== location.origin) return;
+  // Recursos públicos de la interfaz, disponibles sin señal. No se guardan páginas ni enlaces privados aquí.
+  if ((url.pathname === "/icono.svg" || url.pathname === "/zamorapp-marca.png") && !url.search) {
+    e.respondWith(caches.match(request, { cacheName: CACHE }).then((r) => r ?? fetch(request)));
+    return;
+  }
   if (request.mode === "navigate") {
     if (url.pathname === "/movil") { e.respondWith(abrirMovil(request)); return; }
     // Cualquier otra pantalla sin señal: si el teléfono tiene la pantalla sin internet, se va a ella.
@@ -93,7 +98,7 @@ self.addEventListener("fetch", (e) => {
 self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { cuerpo: e.data ? e.data.text() : "" }; }
-  const mostrar = self.registration.showNotification(d.titulo || "zamorApp", {
+  const mostrar = self.registration.showNotification(d.titulo || "ZamorApp", {
     body: d.cuerpo || "",
     icon: "/icono-192.png",
     badge: "/insignia-aviso.png", // silueta blanca (rama diseno/icono-ocupavida)

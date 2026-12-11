@@ -28,6 +28,7 @@ function Fila({ c, children, detalle, arrastrable }: { c: Cita; children?: React
   const provisional = c.porConfirmar && c.estado === "citado";
   return (
     <li
+      id={"cita-" + c.id}
       draggable={arrastrable}
       onDragStart={arrastrable ? (e) => { e.dataTransfer.setData("text/cita", c.id); e.dataTransfer.effectAllowed = "move"; } : undefined}
       // Provisional: borde punteado y la palabra «Por confirmar» (no solo el color)

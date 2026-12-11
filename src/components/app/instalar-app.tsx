@@ -38,7 +38,7 @@ export function InstalarApp() {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{boton}</DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72 space-y-2 p-3 text-sm">
-        <p className="font-medium">Instalar zamorApp</p>
+        <p className="font-medium">Instalar ZamorApp</p>
         <p><b>Chrome o Edge (PC):</b> menú ⋮ → «Transmitir, guardar y compartir» → «Instalar página como app», o el ícono de instalar al final de la barra de direcciones.</p>
         <p><b>Android:</b> menú ⋮ → «Agregar a la pantalla principal».</p>
         <p><b>iPhone o iPad:</b> botón Compartir → «Agregar a inicio».</p>
