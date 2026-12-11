@@ -4,7 +4,7 @@ Actualiza este archivo cada vez que algo se abra o se cierre.
 
 ## Procedimientos en consulta · 11 de diciembre de 2026
 
-En revisión local. El selector múltiple de Generales conserva el motivo y guarda los procedimientos en la observación privada. Antes de publicar, confirmar la selección con el titular. Al desplegar, comprobar con una consulta ficticia el guardado, la reapertura y la lectura en otro dispositivo. El selector no genera documentos ni solicitudes en el portal de empresa.
+Publicación autorizada junto con Pulso vital. El selector múltiple en Generales y el formulario móvil guardan la selección en la nota privada sin alterar el motivo. Al desplegar, comprobar la revisión web, los dos paquetes firmados y la apertura de la versión instalada. La prueba local con base desechable no mide el tiempo completo de apertura en cada dispositivo.
 
 ## Interfaz de Inicio · 11 de diciembre de 2026
 

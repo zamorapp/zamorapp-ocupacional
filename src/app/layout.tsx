@@ -48,6 +48,8 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       <body className={`${inter.variable} ${figtree.variable} antialiased`}>
         {/* Guarda el aviso de instalación aunque llegue antes de que cargue React (lo usa InstalarApp). */}
         <script dangerouslySetInnerHTML={{ __html: "addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__eventoInstalar=e});" }} />
+        {/* En Windows la apertura ya se mostró mientras se iniciaba la base local. */}
+        {process.env.NEXT_PUBLIC_ESCRITORIO !== "1" && <><div id="za-pulso" /><script async src="/pulso-vital.js" /></>}
         <TemaDelEquipo />
         <TooltipProvider>{children}</TooltipProvider>
         <Confirmador />

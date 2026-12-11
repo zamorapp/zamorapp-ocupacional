@@ -24,6 +24,7 @@
   </style>
 </head>
 <body>
+  <div id="za-pulso" data-nativo></div>
   <div class="c">
     <!-- Símbolo incluido para el arranque antes de iniciar el servidor local. -->
     <svg class="logo" role="img" aria-label="ZamorApp" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
@@ -53,8 +54,13 @@
     // Nunca retrocede: si llegan dos avances fuera de orden, queda el mayor
     let actual = 0;
     window.avance = (pct, texto) => {
-      const n = Math.max(actual, Math.min(100, Math.round(Number(pct) || 0)));
+      if (!Number.isFinite(Number(pct)) || Number(pct) < actual) return;
+      const n = Math.min(100, Math.round(Number(pct)));
       actual = n;
+      const pulso = document.getElementById("za-pulso");
+      pulso.dataset.pct = String(n);
+      if (texto) pulso.dataset.paso = texto;
+      pulso.dispatchEvent(new Event("avance"));
       document.getElementById("avance").hidden = false;
       document.querySelector(".anillo").hidden = true; // con barra, el anillo sobra
       document.querySelector(".barra > i").style.width = n + "%";
@@ -63,5 +69,6 @@
       if (texto) document.getElementById("texto").textContent = texto;
     };
   </script>
+  <script src="pulso-vital.js"></script>
 </body>
 </html>

@@ -70,8 +70,11 @@ export class Motor {
     // Si quedó viva una base de una sesión anterior (el programa se cerró a la fuerza, se apagó la PC o se instaló
     // una versión nueva encima), se detiene con calma antes de arrancar: dos servidores no pueden usar los mismos datos.
     let paradaPrevia = false;
-    const previa = spawnSync(exe("pg_ctl"), ["status", "-D", this.carpetaBase], { stdio: "ignore", windowsHide: true, timeout: 30_000 });
-    if (previa.status === 0) {
+    // Tras un cierre limpio no hay PID. Si existe, pg_ctl sigue comprobando el estado
+    // y deteniendo una sesión anterior antes de iniciar la nueva. PostgreSQL conserva su bloqueo.
+    const previa = fs.existsSync(path.join(this.carpetaBase, "postmaster.pid"))
+      && spawnSync(exe("pg_ctl"), ["status", "-D", this.carpetaBase], { stdio: "ignore", windowsHide: true, timeout: 30_000 });
+    if (previa && previa.status === 0) {
       this.registro?.("[base] había una base local abierta de una sesión anterior; se detiene antes de arrancar");
       spawnSync(exe("pg_ctl"), ["stop", "-D", this.carpetaBase, "-m", "fast", "-w", "-t", "60"], { stdio: "ignore", windowsHide: true, timeout: 90_000 });
       paradaPrevia = true;
@@ -103,10 +106,10 @@ export class Motor {
     await this.#esperar(async () => {
       const c = new pg.Client({ connectionString: this.url().replace("/zamorapp", "/postgres") });
       await c.connect();
-      const { rowCount } = await c.query("select 1 from pg_database where datname = 'zamorapp'");
-      if (!rowCount) await c.query("create database zamorapp");
+      const { rows } = await c.query("select datallowconn from pg_database where datname = 'zamorapp'");
+      if (!rows.length) await c.query("create database zamorapp");
       // Si la PC se apagó a mitad de una restauración, la base pudo quedar con las puertas cerradas
-      else await c.query("alter database zamorapp with allow_connections true");
+      else if (!rows[0].datallowconn) await c.query("alter database zamorapp with allow_connections true");
       await c.end();
     }, "la base local");
   }
@@ -130,7 +133,7 @@ export class Motor {
     const c = new pg.Client({ connectionString: this.url() });
     await c.connect();
     try {
-      await c.query("insert into local.migraciones (nombre) values ($1) on conflict do nothing", [MARCA_ESCRITURA_LOCAL]);
+      if (!hechas.has(MARCA_ESCRITURA_LOCAL)) await c.query("insert into local.migraciones (nombre) values ($1) on conflict do nothing", [MARCA_ESCRITURA_LOCAL]);
       const pasos = [
         ["000_stubs_supabase.sql", CONFIG.stubs],
         ...fs.readdirSync(CONFIG.migraciones).filter((f) => f.endsWith(".sql")).sort().map((f) => [f, path.join(CONFIG.migraciones, f)]),
@@ -148,7 +151,7 @@ export class Motor {
         await c.query("begin");
         try {
           await c.query(fs.readFileSync(archivo, "utf8"));
-          await c.query("insert into local.migraciones (nombre) values ($1) on conflict do nothing", [nombre]);
+          if (!hechas.has(nombre)) await c.query("insert into local.migraciones (nombre) values ($1) on conflict do nothing", [nombre]);
           await c.query("commit");
         } catch (e) {
           await c.query("rollback");
@@ -342,6 +345,9 @@ export class Motor {
     // Todo lo que diga PostgREST queda en puerta.log y, si no arranca, en el mensaje de error.
     let ultimas = [];
     let esquemaListo = false;
+    // Despertar al recibir la señal en vez de esperar al siguiente sondeo de 500 ms.
+    let despertar;
+    let fragmento = "";
     const anotar = (b) => {
       // Nunca a disco ni a pantalla: claves de la base, secreto JWT ni credenciales en una URI
       let texto = String(b).trimEnd().replace(/postgresql:\/\/[^@\s]*@/g, "postgresql://***@");
@@ -350,14 +356,18 @@ export class Motor {
       }
       this.registro?.(`[postgrest] ${texto}`);
       ultimas = [...ultimas, ...texto.split(/\r?\n/)].slice(-6);
-      if (/Schema cache loaded/i.test(texto)) esquemaListo = true;
+      if (!esquemaListo) {
+        const recibido = fragmento + texto;
+        fragmento = recibido.slice(-32);
+        if (/Schema cache loaded/i.test(recibido)) { esquemaListo = true; despertar?.(); }
+      }
     };
     p.stdout.on("data", anotar);
     p.stderr.on("data", anotar);
     // "close" llega cuando el proceso terminó y ya se leyó toda su salida (con "exit" se perdía la última línea)
     let salida = null;
-    p.on("close", (codigo, senal) => { salida = codigo ?? senal ?? "?"; this.hijos = this.hijos.filter((h) => h !== p); });
-    p.on("error", (e) => { salida = e.message; });
+    p.on("close", (codigo, senal) => { salida = codigo ?? senal ?? "?"; despertar?.(); this.hijos = this.hijos.filter((h) => h !== p); });
+    p.on("error", (e) => { salida = e.message; despertar?.(); });
     this.hijos.push(p);
     // En una PC real la primera vez puede tardar: el antivirus revisa postgrest.exe y PostgREST carga el
     // esquema. Se espera hasta 2 minutos, pero si el proceso se cae se avisa de inmediato con su motivo.
@@ -374,7 +384,11 @@ export class Motor {
         if (r.status < 500) break;
       } catch { /* aún no escucha */ }
       if (performance.now() - inicio > 120_000) throw new Error(`No arrancó PostgREST en 2 minutos: ${ultimas.join(" | ") || "sin mensajes"}`);
-      await new Promise((r) => setTimeout(r, 500));
+      if (salida === null) await new Promise((ok) => {
+        const timer = setTimeout(terminar, 500);
+        function terminar() { clearTimeout(timer); despertar = undefined; ok(); }
+        despertar = terminar;
+      });
     }
     this.registro?.(`[postgrest] listo en ${Math.round((performance.now() - inicio) / 1000)} s`);
     // Si después se cae mientras el programa está abierto, se vuelve a lanzar en el mismo puerto

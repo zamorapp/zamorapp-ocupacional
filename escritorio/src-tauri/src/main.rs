@@ -953,6 +953,7 @@ fn main() {
                     Ok(p) => {
                         *manejador.state::<Mutex<Procesos>>().lock().unwrap() = p;
                         let destino = format!("http://127.0.0.1:{PUERTO_PUERTA}/zamorapp/inicio");
+                        let _ = ventana.eval("window.avance && window.avance(100, 'ZamorApp lista')");
                         let _ = ventana.navigate(destino.parse().expect("dirección local"));
                         anotar("ventana abierta en la pantalla de inicio");
                         revisar_actualizacion_anterior(&manejador);

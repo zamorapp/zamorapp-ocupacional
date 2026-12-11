@@ -6,10 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { hoyCaracas, sumarDias } from "@/lib/fecha";
-import { buscarDiagnosticos, consultasDe, items, paciente, reposoDeConsulta } from "@/lib/movil/datos";
+import { buscarDiagnosticos, consultasDe, items, motivosMovil, paciente, reposoDeConsulta } from "@/lib/movil/datos";
 import type { Fila, Motor } from "@/lib/movil/motor";
 import { cn } from "@/lib/utils";
 import type { Antecedente } from "@/lib/consultas-tipos";
+import { guardarProcedimientos, leerProcedimientos } from "@/lib/procedimientos-consulta";
+import { ProcedimientosConsulta } from "@/app/(app)/atencion/[id]/procedimientos-consulta";
 import { Antecedentes } from "@/app/(app)/atencion/[id]/antecedentes";
 
 type Dx = { id?: string; cie10: string; descripcion: string; principal: boolean; origen: string };
@@ -68,13 +70,14 @@ export function FormConsulta({ motor, trabajadorId, consultaId, volver }: { moto
   const [q, setQ] = useState("");
   const [guardando, setGuardando] = useState<string | null>(null);
   const [aviso, setAviso] = useState<{ ok: boolean; t: string } | null>(null);
-  const motivos = useMemo(() => items(motor, "motivo_consulta"), [motor]);
+  const motivos = useMemo(() => motivosMovil(motor, s(c.motivo_id)), [motor, c.motivo_id]);
   const antecedentes = useMemo(() => items(motor, "antecedente_medico")
     .map((i) => ({ id: s(i.id), nombre: s(i.nombre), grupo: i.grupo ? s(i.grupo) : null })), [motor]);
   const sugeridos = useMemo(() => (q.trim().length >= 2 ? buscarDiagnosticos(motor, q) : []), [motor, q]);
 
   if (!p) return <p className="text-sm text-muted-foreground">Paciente no encontrado en el teléfono.</p>;
   const campo = (k: string, v: unknown) => setC((x) => ({ ...x, [k]: v }));
+  const procedimientos = leerProcedimientos(s(c.observacion_privada));
   const signos = (c.signos_vitales ?? {}) as Record<string, string>;
   const examen = lista<Examen>(c.examen_fisico);
   const anormales = examen.filter((x) => x.valor !== x.normal).length;
@@ -89,6 +92,8 @@ export function FormConsulta({ motor, trabajadorId, consultaId, volver }: { moto
       const t = p!.fila;
       const datos: Fila = {
         tipo: c.tipo, motivo_id: c.motivo_id || null, motivo_texto: c.motivo_texto, enfermedad_actual: c.enfermedad_actual,
+        // Solo enviar la nota cuando existe o se editó, sin vaciarla en una consulta anterior.
+        ...(c.observacion_privada !== undefined ? { observacion_privada: c.observacion_privada || null } : {}),
         signos_vitales: c.signos_vitales, examen_fisico: c.examen_fisico, examen_funcional: c.examen_funcional,
         antecedentes: c.antecedentes, habitos: c.habitos, conclusiones: c.conclusiones, recomendaciones_trabajador: c.recomendaciones_trabajador,
         ...(cerrar ? { estado: "cerrada", hora_cierre: ahoraIso } : {}),
@@ -158,6 +163,8 @@ export function FormConsulta({ motor, trabajadorId, consultaId, volver }: { moto
           )}
           <Etiqueta t="Motivo de consulta"><Textarea rows={2} value={s(c.motivo_texto)} onChange={(e) => campo("motivo_texto", e.target.value)} placeholder="¿Qué le pasa?" /></Etiqueta>
           <Etiqueta t="Enfermedad actual"><Textarea rows={3} value={s(c.enfermedad_actual)} onChange={(e) => campo("enfermedad_actual", e.target.value)} /></Etiqueta>
+          <ProcedimientosConsulta bloqueado={soloLectura} seleccion={procedimientos.seleccion}
+            onChange={(lista) => campo("observacion_privada", guardarProcedimientos(procedimientos.nota, lista))} />
         </Bloque>
 
         <Bloque titulo="Signos vitales">
