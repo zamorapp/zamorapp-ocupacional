@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ChevronRight, Clock, CloudOff, ExternalLink, Lock, RefreshCw, Search, UserPlus } from "lucide-react";
+import { AlternarTema } from "@/components/app/selector-tema";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { buscarPacientes, paciente as buscarPorId } from "@/lib/movil/datos";
@@ -72,7 +73,12 @@ export function Trabajo({ a, alBloquear }: { a: Abierta; alBloquear: () => void 
     <div className="min-h-dvh bg-background pb-10">
       <header className="sticky top-0 z-10 border-b bg-background/95 px-4 pb-3 pt-3 backdrop-blur">
         <div className="flex items-center gap-2">
-          <h1 className="flex-1 truncate text-base font-semibold">zamorApp <span className="font-normal text-muted-foreground">· celular</span></h1>
+          <h1 className="mr-auto flex min-w-0 items-center gap-2 text-base font-semibold">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/icono.svg" alt="" width="34" height="34" className="rounded-lg" />
+            <span className="truncate">ZamorApp</span>
+          </h1>
+          <AlternarTema />
           <Button size="icon" variant="ghost" aria-label="Bloquear" onClick={alBloquear}><Lock /></Button>
         </div>
         <button type="button" onClick={() => ir({ v: "pendientes" })}

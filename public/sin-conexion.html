@@ -3,26 +3,37 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sin conexión · zamorApp Ocupacional</title>
+<title>Sin conexión · ZamorApp Ocupacional</title>
+<meta name="theme-color" content="#092442">
+<script>
+  const tema = matchMedia('(prefers-color-scheme: dark)');
+  function apariencia() {
+    let valor;
+    try { valor = localStorage.getItem('zamorapp-tema'); } catch {}
+    document.documentElement.classList.toggle('dark', valor === 'oscuro' || (valor !== 'claro' && tema.matches));
+  }
+  apariencia();
+  tema.addEventListener('change', apariencia);
+</script>
 <style>
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f6f8f8; color: #10201e; font-family: system-ui, sans-serif; padding: 16px; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f3f7fa; color: #10201e; font-family: system-ui, sans-serif; padding: 16px; }
   main { max-width: 26rem; text-align: center; }
-  img { width: 64px; height: 64px; }
+  img { width: 64px; height: 64px; border-radius: 16px; }
   h1 { font-size: 1.4rem; margin: 1rem 0 .5rem; }
   p { color: #4b5d5b; line-height: 1.5; }
-  @media (prefers-color-scheme: dark) { body { background: #0f1716; color: #e6efee; } p { color: #9fb3b1; } a { color: #5eead4; } }
-  button { margin-top: 1rem; border: 0; border-radius: 8px; background: #0f766e; color: #fff; padding: .7rem 1.4rem; font-size: 1rem; cursor: pointer; }
+  html.dark body { background:#091421; color:#f0f6fc } html.dark p { color:#afc1d4 } html.dark a { color:#67dfce }
+  button { margin-top: 1rem; border: 0; border-radius: 8px; background: #092442; color: #fff; padding: .7rem 1.4rem; font-size: 1rem; cursor: pointer; }
 </style>
 </head>
 <body>
 <main>
   <img src="/icono.svg" alt="">
-  <h1>No se pudo conectar con zamorApp</h1>
+  <h1>No se pudo conectar con ZamorApp</h1>
   <p>Revisa que tengas internet y vuelve a intentar; no se perdió nada de lo ya guardado.</p>
-  <p>Si abriste la versión de esta PC (localhost), arráncala primero con el ícono «zamorApp Ocupacional» del escritorio, o usa la versión web: <a href="https://zamorapp-ocupacional.vercel.app">zamorapp-ocupacional.vercel.app</a>.</p>
+  <p>Si abriste la versión de esta PC (localhost), arráncala primero con el ícono «ZamorApp Ocupacional» del escritorio, o usa la versión web: <a href="https://zamorapp-ocupacional.vercel.app">zamorapp-ocupacional.vercel.app</a>.</p>
   <button onclick="location.reload()">Reintentar</button>
   <p id="auto" role="status" style="font-size:.9rem">Reintentando sola en 10 s…</p>
-  <p style="margin-top:1.5rem">En el celular: abre una vez <a href="/movil">zamorApp sin internet</a> con señal y prepáralo; después funciona sin conexión.</p>
+  <p style="margin-top:1.5rem">En el celular: abre una vez <a href="/movil">ZamorApp sin internet</a> con señal y prepáralo; después funciona sin conexión.</p>
 </main>
 <script>
   // Se reintenta sola: al volver la señal y cada 10 s (31-oct: Cesar tocaba «Reintentar» y debía esperar a que

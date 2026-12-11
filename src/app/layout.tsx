@@ -9,10 +9,22 @@ import { APP_NOMBRE } from "@/lib/config";
 import { SCRIPT_TEMA } from "@/lib/tema";
 import { HoraEscritorio } from "@/components/app/hora-escritorio";
 import { desfaseParaLaVentana } from "@/lib/hora-escritorio";
+import { TemaDelEquipo } from "@/components/app/selector-tema";
 import "./globals.css";
+import "./identidad.css";
 
 // Fuente dentro del repo: la compilación y el escritorio sin internet no dependen de Google Fonts
 const inter = localFont({ variable: "--font-inter", src: "../fuentes/inter.woff2", weight: "100 900", display: "swap" });
+
+const figtree = localFont({
+  variable: "--font-figtree",
+  display: "swap",
+  src: [
+    { path: "../fuentes/Figtree-Medium.ttf", weight: "400 550" },
+    { path: "../fuentes/Figtree-Bold.ttf", weight: "600 730" },
+    { path: "../fuentes/Figtree-ExtraBold.ttf", weight: "750 900" },
+  ],
+});
 
 export const metadata: Metadata = {
   title: { default: APP_NOMBRE, template: `%s · ${APP_NOMBRE}` },
@@ -22,10 +34,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#0f766e" },
-    { media: "(prefers-color-scheme: dark)", color: "#0b1514" },
-  ],
+  themeColor: "#092442",
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -36,9 +45,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <script dangerouslySetInnerHTML={{ __html: SCRIPT_TEMA }} />
         {desfase !== null ? <script dangerouslySetInnerHTML={{ __html: `globalThis.__zamorappDesfase=${Math.round(desfase)};` }} /> : null}
       </head>
-      <body className={`${inter.variable} antialiased`}>
+      <body className={`${inter.variable} ${figtree.variable} antialiased`}>
         {/* Guarda el aviso de instalación aunque llegue antes de que cargue React (lo usa InstalarApp). */}
         <script dangerouslySetInnerHTML={{ __html: "addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__eventoInstalar=e});" }} />
+        <TemaDelEquipo />
         <TooltipProvider>{children}</TooltipProvider>
         <Confirmador />
         <RegistroSW />

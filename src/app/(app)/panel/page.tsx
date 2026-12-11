@@ -5,23 +5,24 @@ import { seguimientosDistancia } from "@/lib/telemedicina";
 import { datosOrganizacion } from "@/lib/organizacion";
 import { TarjetaSalaDistancia } from "../atencion/a-distancia/sala";
 import { Suspense } from "react";
-import { AlertTriangle, ArrowRight, Bot, History, BarChart3, Building2, CalendarPlus, CheckCircle2, ClipboardPlus, FilePlus2, FileSpreadsheet, HardHat, Plus, Receipt, UserPlus, UsersRound } from "lucide-react";
+import { AlertTriangle, ArrowRight, Bot, History, BarChart3, Building2, CalendarPlus, CheckCircle2, ClipboardPlus, FilePlus2, FileSpreadsheet, HardHat, Receipt, UserPlus, UsersRound } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { NOMBRE_ESTADO, Semaforo } from "@/components/app/semaforo";
-import { accidentabilidadInicio, alertasInicio, aptitudInicio, indicadoresInicio, panelVacio, tareasInicio, vencimientosInicio } from "@/lib/panel";
+import { accidentabilidadInicio, alertasInicio, aptitudInicio, indicadoresInicio, panelVacio, vencimientosInicio } from "@/lib/panel";
 import { accionesDelRol } from "@/lib/panel-rol";
 import { AccidentabilidadAnual, VencimientosPorEmpresa } from "./tableros";
 import { AgendaSemanal } from "./agenda-semanal";
+import "./agenda.css";
 import { AjustarAlerta } from "./ajustar-alerta";
 import { FranjaRespaldo } from "./franja-respaldo";
 import { cn } from "@/lib/utils";
-import { obtenerSesion, primerNombre, type Sesion } from "@/lib/sesion";
+import { obtenerSesion, type Sesion } from "@/lib/sesion";
 import { recordarResultados } from "@/lib/recordatorios";
 import { vigilarPlazos } from "@/lib/centinela";
 import { estadoRespaldo } from "@/lib/respaldo";
-import { ahora, hoyCaracas } from "@/lib/fecha";
+import { hoyCaracas } from "@/lib/fecha";
 import { esRolEmpresa } from "@/lib/sesion-roles";
 import { OfertaAvisosCelular } from "@/components/app/avisos-celular";
 import { ultimosAtendidos } from "@/lib/ultimos-atendidos";
@@ -32,34 +33,20 @@ import { crearClienteServidor } from "@/lib/supabase/server";
 export const metadata: Metadata = { title: "Inicio" };
 export const dynamic = "force-dynamic";
 
-const ZONA = "America/Caracas";
-
 const ICONOS = { consulta: ClipboardPlus, paciente: UserPlus, accidente: HardHat, constancia: FilePlus2, cita: CalendarPlus, cobro: Receipt, reporte: BarChart3, usuarios: UsersRound };
 
-function saludo() {
-  const hora = Number(new Intl.DateTimeFormat("es-VE", { hour: "numeric", hourCycle: "h23", timeZone: ZONA }).format(new Date(ahora())));
-  return hora < 12 ? "Buenos días" : hora < 19 ? "Buenas tardes" : "Buenas noches";
-}
-
-export default async function Panel({ searchParams }: { searchParams: Promise<{ semana?: string }> }) {
-  const [sesion, { semana }] = await Promise.all([obtenerSesion(), searchParams]);
+export default async function Panel({ searchParams }: { searchParams: Promise<{ semana?: string; dia?: string }> }) {
+  const [sesion, { semana, dia }] = await Promise.all([obtenerSesion(), searchParams]);
   // El recordatorio y el centinela no esperan a la base: corren con after(), cuando la página ya salió
   await Promise.all([recordarResultados(sesion), vigilarPlazos(sesion), barrerConstancias()]);
-  const hoy = new Intl.DateTimeFormat("es-VE", { weekday: "long", day: "numeric", month: "long", timeZone: ZONA }).format(new Date(ahora()));
   const acciones = accionesDelRol(sesion);
 
-  // El encabezado y los accesos rápidos salen al instante; cada sección con cifras llega cuando la base responde
+  // La agenda y los pendientes del rol comparten la primera vista. El resto carga por secciones.
   return (
     <div className="mx-auto max-w-7xl space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-sm text-muted-foreground first-letter:uppercase">{hoy}</p>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{saludo()}, {primerNombre(sesion.nombre)}</h1>
-        </div>
-        <Button size="lg" asChild>
-          <Link href="/atencion"><Plus /> Registrar</Link>
-        </Button>
-      </div>
+      <Suspense fallback={<Esqueleto filas={1} alto="h-48" columnas="sm:grid-cols-3" />}>
+        <AgendaSemanal semana={semana} dia={dia} sesion={sesion} />
+      </Suspense>
 
       {!sesion.demo && !esRolEmpresa(sesion.rol) && process.env.NEXT_PUBLIC_ESCRITORIO !== "1" && <OfertaAvisosCelular />}
 
@@ -68,7 +55,6 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
         <Respaldo sesion={sesion} />
       </Suspense>
 
-      <Suspense fallback={<Esqueleto filas={1} alto="h-[4.5rem]" columnas="sm:grid-cols-3" titulo />}><Tareas sesion={sesion} /></Suspense>
 
       {/* Lo que preparó el agente (récipes y órdenes): solo aparece si hay algo por revisar */}
       {(revisaBorradores(sesion) || revisaCambiosCitas(sesion)) && <Suspense fallback={null}><BorradoresAgente sesion={sesion} /></Suspense>}
@@ -83,11 +69,7 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
 
       <Suspense fallback={<Esqueleto filas={4} alto="h-32" columnas="grid-cols-2 lg:grid-cols-4" />}><Indicadores /></Suspense>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <Suspense fallback={<Lineas />}><AgendaSemanal semana={semana} /></Suspense>
-
-        <Suspense fallback={<div role="status" aria-label="Cargando las alertas" className="h-64 animate-pulse rounded-xl border bg-muted/40" />}><Alertas /></Suspense>
-      </div>
+      <Suspense fallback={<Lineas />}><Alertas /></Suspense>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
         <Card>
@@ -145,35 +127,6 @@ async function Respaldo({ sesion }: { sesion: Sesion }) {
   if (!respaldo) return null;
   // Respaldo diario (administrador y gerente médico): discreto si está al día, destacado si no; «Ignorar» por 3 días
   return <FranjaRespaldo respaldo={respaldo} />;
-}
-
-async function Tareas({ sesion }: { sesion: Sesion }) {
-  const enfoque = await tareasInicio(sesion);
-  // Lo primero según el rol: pendientes que se resuelven hoy
-  return (
-      <section aria-label={enfoque.titulo} className="space-y-2">
-        <h2 className="text-sm font-medium text-muted-foreground">{enfoque.titulo}</h2>
-        <div className={cn("grid grid-cols-1 gap-3", enfoque.tareas.length === 3 ? "sm:grid-cols-3" : enfoque.tareas.length === 4 ? "sm:grid-cols-2 xl:grid-cols-4" : enfoque.tareas.length === 5 ? "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5" : "sm:grid-cols-2")}>
-          {enfoque.tareas.map((t) => (
-            <Link
-              key={t.titulo}
-              href={t.href}
-              className={cn(
-                "group flex items-center gap-4 rounded-xl border bg-card p-4 transition hover:border-primary/50",
-                t.urgente && t.valor > 0 && "border-aviso/60 bg-aviso/10",
-              )}
-            >
-              <span className={cn("text-3xl font-semibold tabular-nums", t.urgente && t.valor > 0 ? "text-aviso-texto" : "text-foreground")}>{t.valor}</span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium">{t.titulo}</span>
-                <span className="block truncate text-xs text-muted-foreground">{t.detalle}</span>
-              </span>
-              <ArrowRight className="size-4 text-muted-foreground transition group-hover:translate-x-0.5" />
-            </Link>
-          ))}
-        </div>
-      </section>
-  );
 }
 
 async function BorradoresAgente({ sesion }: { sesion: Awaited<ReturnType<typeof obtenerSesion>> }) {

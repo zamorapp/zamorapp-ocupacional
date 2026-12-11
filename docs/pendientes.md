@@ -2,6 +2,10 @@
 
 Actualiza este archivo cada vez que algo se abra o se cierre.
 
+## Interfaz de Inicio · 11 de diciembre de 2026
+
+Al publicar, comprobar la revisión de producción, el manifiesto móvil y la versión firmada de Escritorio. La versión instalada en cada equipo se comprueba por separado. La bitácora privada conserva el resultado de cada canal.
+
 ## Último publicado
 - Web y móvil (tanda 26, PR #402): **actividad de RR. HH. por empresa y avisos de evaluaciones firmadas y constancias listas**. Migración `20261126042747` aplicada y verificada en Supabase antes de la fusión. La tanda también actualiza Next.js y PostCSS, corrige el latido web, estabiliza la prueba de avisos y mejora el arranque y diagnóstico de Escritorio. La prueba de Windows sigue en curso al registrar este corte.
 - Web en `main` 8329d0ca (tanda 24, 20-nov): **#400 registro de especialistas para las referencias** (migración 971, aplicada y verificada en producción antes de fusionar; frase de Cesar: «sí especialistas»). Pantalla en Configuración › Especialistas, selector en Interconsultas, carta «Especialista en …» con su consultorio.

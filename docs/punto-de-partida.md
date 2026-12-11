@@ -4,6 +4,10 @@
 > Aquí está el estado actual verificado y las recetas de cada procedimiento. **Se actualiza con cada tanda publicada** (misma disciplina que `pendientes.md`). Si algo aquí no cuadra con la realidad, la realidad manda: verificar con los comandos de abajo y corregir este archivo.
 > Profundidad por tema: `AGENTS.md` y el resto de `docs/`.
 
+## Inicio y apariencia · 11 de diciembre de 2026
+
+La agenda se abre en /panel. Comprobar siete días, fechas de Caracas, filtro de empresa, pendientes por rol, cola y fecha inicial de Nueva cita. El tema se cambia desde la cabecera o Mi cuenta. La opción Automático debe responder al sistema con el menú cerrado. El icono de Windows se genera desde public/icono-512.png. Las hojas de impresión conservan papel claro. Para identificar lo publicado, contrastar el commit en el proveedor web con main y comprobar el manifiesto firmado de la última versión del instalador.
+
 ## Estado actual verificado (cómo comprobarlo en 1 minuto)
 
 - **La app opera con normalidad completa**: web y celular en producción, escritorio actualizado, base al día.

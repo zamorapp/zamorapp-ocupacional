@@ -12,6 +12,7 @@ import { crearCita, crearCitaEnEmpresa } from "./citas-acciones";
 
 type Props = {
   principal?: boolean;
+  abrirAlEntrar?: boolean;
   empresaFija?: string;
   habilitado: boolean;
   fecha: string;
@@ -20,8 +21,16 @@ type Props = {
   empresaActiva: string | null;
 };
 
-export function NuevaCita({ principal, empresaFija, habilitado, fecha, motivos, empresas, empresaActiva }: Props) {
+export function NuevaCita({ abrirAlEntrar, principal, empresaFija, habilitado, fecha, motivos, empresas, empresaActiva }: Props) {
   const [abierto, setAbierto] = useState(false);
+  useEffect(() => {
+    if (abrirAlEntrar && habilitado) {
+      setAbierto(true);
+      const url = new URL(window.location.href);
+      url.searchParams.delete("nueva");
+      window.history.replaceState(window.history.state, "", url);
+    }
+  }, [abrirAlEntrar, habilitado]);
   const [texto, setTexto] = useState("");
   const [resultados, setResultados] = useState<PacienteEncontrado[]>([]);
   // Texto cuya búsqueda ya terminó: el registro sale solo después de una búsqueda sin resultados y sigue

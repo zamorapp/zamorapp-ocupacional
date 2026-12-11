@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, Loader2, ShieldCheck, Smartphone, WifiOff } from "lucide-react";
+import { SelectorTema } from "@/components/app/selector-tema";
 import { Button } from "@/components/ui/button";
 import { nombreEquipo } from "@/lib/equipo-confianza";
 import { pinValido } from "@/lib/movil/cripto";
@@ -77,9 +78,14 @@ export function AppMovil() {
 
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center bg-background px-4 py-8">
+      <div className="za-marca za-login mb-5">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/zamorapp-marca.png" alt="ZamorApp" width="264" height="66" />
+      </div>
+      {fase.f === "nueva" && <SelectorTema className="mb-5 w-full max-w-sm" />}
       {fase.f === "cargando" && <Loader2 className="size-8 animate-spin text-primary" />}
       {fase.f === "bloqueada" && (
-        <TecladoPin titulo="zamorApp sin internet" detalle="Escribe tu PIN para abrir" error={fase.error} ocupado={fase.ocupado} alListo={abrir} />
+        <TecladoPin titulo="ZamorApp sin internet" detalle="Escribe tu PIN para abrir" error={fase.error} ocupado={fase.ocupado} alListo={abrir} />
       )}
       {fase.f === "nueva" && <Presentacion error={fase.error} alEmpezar={() => setFase({ f: "pin-nuevo" })} />}
       {fase.f === "pin-nuevo" && (
