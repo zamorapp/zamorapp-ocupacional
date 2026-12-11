@@ -2,6 +2,10 @@
 
 Actualiza este archivo cada vez que algo se abra o se cierre.
 
+## Procedimientos en consulta · 11 de diciembre de 2026
+
+En revisión local. El selector múltiple de Generales conserva el motivo y guarda los procedimientos en la observación privada. Antes de publicar, confirmar la selección con el titular. Al desplegar, comprobar con una consulta ficticia el guardado, la reapertura y la lectura en otro dispositivo. El selector no genera documentos ni solicitudes en el portal de empresa.
+
 ## Interfaz de Inicio · 11 de diciembre de 2026
 
 Al publicar, comprobar la revisión de producción, el manifiesto móvil y la versión firmada de Escritorio. La versión instalada en cada equipo se comprueba por separado. La bitácora privada conserva el resultado de cada canal.

@@ -53,6 +53,8 @@ import { AvisoDeclaracion } from "./aviso-declaracion";
 import { VistaRapida } from "./vista-rapida";
 import type { DeclaracionConsulta } from "../../accidentes/acciones";
 import { reglasDeListas } from "@/lib/declaracion";
+import { leerProcedimientos, guardarProcedimientos } from "@/lib/procedimientos-consulta";
+import { ProcedimientosConsulta } from "./procedimientos-consulta";
 import { TextosFrecuentes } from "./textos-frecuentes";
 import { confirmar } from "@/components/app/confirmar";
 import { EliminarPapelera } from "@/components/app/eliminar-papelera";
@@ -354,6 +356,7 @@ export function EditorConsulta({ inicial, trabajador, medico, firmadaEnSame = nu
   const [deshacer, setDeshacer] = useState<{ nombre: string; antes: DatosConsulta; despues: DatosConsulta } | null>(
     () => (plantillaInicial ? { nombre: plantillaInicial.nombre, antes: inicial, despues: precarga } : null));
 
+  const procedimientos = leerProcedimientos(d.observacionPrivada);
   const bloqueado = d.estado !== "borrador";
   // Al corregirla sube la revisión: la nueva firma ya es de zamorApp
   const enSame = d.estado === "firmada" && firmadaEnSame && d.revision === inicial.revision ? firmadaEnSame : null;
@@ -1290,6 +1293,8 @@ export function EditorConsulta({ inicial, trabajador, medico, firmadaEnSame = nu
                 <Texto etiqueta="Motivo (detalle)" valor={d.motivoTexto} onChange={(v) => set("motivoTexto", v)} filas={2} />
               )}
               {!preventivo && <Texto etiqueta="Enfermedad actual" valor={d.enfermedadActual} onChange={(v) => set("enfermedadActual", v)} filas={4} />}
+              <ProcedimientosConsulta seleccion={procedimientos.seleccion} bloqueado={bloqueado}
+                onChange={(lista) => setD((x) => ({ ...x, observacionPrivada: guardarProcedimientos(leerProcedimientos(x.observacionPrivada).nota, lista) }))} />
             </Seccion>
 
             <Seccion titulo="Riesgos del puesto">
@@ -1783,7 +1788,7 @@ export function EditorConsulta({ inicial, trabajador, medico, firmadaEnSame = nu
                 categorias
                 onChange={(v) => set("recomendacionesTrabajador", v)}
               />
-              <Texto etiqueta="Observación privada (solo personal de salud)" valor={d.observacionPrivada} onChange={(v) => set("observacionPrivada", v)} filas={2} />
+              <Texto etiqueta="Observación privada (solo personal de salud)" valor={procedimientos.nota} onChange={(v) => setD((x) => ({ ...x, observacionPrivada: guardarProcedimientos(v, leerProcedimientos(x.observacionPrivada).seleccion) }))} filas={2} />
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={d.autorizaPaciente} onChange={(e) => set("autorizaPaciente", e.target.checked)} className="size-4 accent-[var(--primary)]" />
                 El trabajador autoriza enviar el informe a la empresa (si no, la empresa solo recibe la constancia de aptitud)
