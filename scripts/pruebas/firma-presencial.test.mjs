@@ -1,0 +1,63 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createJiti } from "jiti";
+import QRCode from "qrcode";
+import jsQR from "jsqr";
+const { pedirFirma, sellarRespuesta, solicitudDe, simplificar, DURACION } =
+  await createJiti(import.meta.url).import("../../src/lib/firma-presencial.ts");
+const ejemplo = [[[5, 86], [100, 10], [60, 70], [120, 60]], [[145, 44], [213, 36]]];
+function leerQr(texto) {
+  const { modules: m } = QRCode.create(texto, { errorCorrectionLevel: "M" });
+  const lado = (m.size + 8) * 4;
+  const pixeles = new Uint8ClampedArray(lado * lado * 4).fill(255);
+  for (let j = 16; j < lado - 16; j++) for (let i = 16; i < lado - 16; i++) {
+    const pos = (j * lado + i) * 4;
+    if (m.get(Math.floor(j / 4) - 4, Math.floor(i / 4) - 4)) pixeles.fill(0, pos, pos + 3);
+  }
+  return jsQR(pixeles, lado, lado)?.data;
+}
+test("dos QR sin datos personales, tres actos independientes y una sola aceptación", async () => {
+  for (const fin of ["asistencia", "consentimiento", "documento"]) {
+    const pc = await pedirFirma(fin, "Paciente ficticio de prueba");
+    assert(!pc.valor.includes("Paciente"));
+    const recibido = solicitudDe(leerQr("https://localhost/firma-presencial#" + pc.valor));
+    assert.equal(recibido.motivo, fin);
+    assert.equal(recibido.numero, pc.numero);
+    const codigo = leerQr(await sellarRespuesta(recibido.valor, ejemplo));
+    assert(codigo);
+    const concurrencia = await Promise.allSettled([pc.recibir(codigo, "Paciente ficticio de prueba"), pc.recibir(codigo, "Paciente ficticio de prueba")]);
+    assert.equal(concurrencia.filter(r => r.status === "fulfilled").length, 1);
+    assert.deepEqual(concurrencia.find(r => r.status === "fulfilled").value, ejemplo);
+    await assert.rejects(pc.recibir(codigo, "Paciente ficticio de prueba"));
+  }
+});
+test("rechaza otra consulta, fin cambiado, documento corregido, alteración, vencimiento y cancelación", async () => {
+  let reloj = 0;
+  const pc = await pedirFirma("asistencia", "una", () => reloj);
+  const qr = await sellarRespuesta(pc.valor, ejemplo);
+  for (const fin of ["asistencia", "documento", "consentimiento"]) {
+    const otro = await pedirFirma(fin, "otra");
+    await assert.rejects(otro.recibir(qr, "otra"));
+  }
+  await assert.rejects(pc.recibir(qr, "dos"));
+  const alterado = qr.slice(0, 111) + (qr[111] === "A" ? "B" : "A") + qr.slice(112);
+  await assert.rejects(pc.recibir(alterado, "una"));
+  await assert.rejects(pc.recibir(await sellarRespuesta(pc.valor.replace("ZP1.0.", "ZP1.1."), ejemplo), "una"));
+  reloj = DURACION;
+  await assert.rejects(pc.recibir(qr, "una"));
+  const cancelada = await pedirFirma("documento", "tres");
+  cancelada.cancelar();
+  await assert.rejects(cancelada.recibir(await sellarRespuesta(cancelada.valor, ejemplo), "tres"));
+});
+test("no acepta un toque, desbordes o un QR libre y conserva los trazos separados", async () => {
+  const pc = await pedirFirma("documento", "lectura");
+  for (const vacio of [[], [[]], [[[1,1]]], [[[1,1],[5,5],[14,300]]]]) {
+    await assert.rejects(sellarRespuesta(pc.valor, vacio));
+  }
+  assert.throws(() => solicitudDe("http://localhost/#dato"));
+  const puntos = Array.from({length: 1200}, (_, i) => [Math.round(i/5), Math.round(70+44*Math.sin(i/50))]);
+  const firma = simplificar([puntos, ejemplo[1]]);
+  assert.equal(firma.length, 2);
+  assert(firma.flat().length < 190);
+  assert.deepEqual(await pc.recibir(leerQr(await sellarRespuesta(pc.valor, firma)), "lectura"), firma);
+});

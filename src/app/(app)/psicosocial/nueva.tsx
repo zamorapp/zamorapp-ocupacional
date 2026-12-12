@@ -1,5 +1,6 @@
 "use client";
 
+import { AlcanceIstas } from "@/components/riesgos/plan-psicosocial";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Plus, X } from "lucide-react";
@@ -54,6 +55,7 @@ export function NuevaPsicosocial({ empresas, empresaInicial, puestos, anio }: Pr
               {empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
             </select>
           </div>
+          <AlcanceIstas cantidad={Number(trabajadores)} />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_9rem]">
             <div className="space-y-1.5">
               <Label htmlFor="ps-titulo">Nombre</Label>
@@ -61,7 +63,7 @@ export function NuevaPsicosocial({ empresas, empresaInicial, puestos, anio }: Pr
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="ps-trab">Trabajadores</Label>
-              <Input id="ps-trab" inputMode="numeric" value={trabajadores} onChange={(e) => setTrabajadores(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="Ej. 48" />
+              <Input id="ps-trab" inputMode="numeric" value={trabajadores} onChange={(e) => setTrabajadores(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="Ej. 18" />
             </div>
           </div>
           <div className="space-y-1.5">

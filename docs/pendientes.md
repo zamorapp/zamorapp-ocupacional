@@ -2,9 +2,17 @@
 
 Actualiza este archivo cada vez que algo se abra o se cierre.
 
+## Firma presencial del trabajador · En revisión local
+
+Asistencia, consentimiento informado y trazo en la impresión del documento requieren confirmaciones independientes. Probar con dos cámaras físicas, adjunto privado y sincronización del escritorio antes de la entrega. Verificar el texto de consentimiento y la conservación de cada ejemplar firmado. Sin publicación.
+
 ## Procedimientos en consulta · 11 de diciembre de 2026
 
 Publicación autorizada junto con Pulso vital. El selector múltiple en Generales y el formulario móvil guardan la selección en la nota privada sin alterar el motivo. Al desplegar, comprobar la revisión web, los dos paquetes firmados y la apertura de la versión instalada. La prueba local con base desechable no mide el tiempo completo de apertura en cada dispositivo.
+
+## Estudios de puestos · 12 de diciembre de 2026 · En revisión local
+
+La [guía de campo](estudios-preventivos.md) describe el selector, la NTP 330, la evidencia fotográfica, el ambiente de oficina y la lectura colectiva de CoPsoQ-istas21. Revisar con un profesional la aplicabilidad a la plantilla y el sector. No se incorporó la versión media. Sin publicación ni migración de estudios históricos.
 
 ## Interfaz de Inicio · 11 de diciembre de 2026
 

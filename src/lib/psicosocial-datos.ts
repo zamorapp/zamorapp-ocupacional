@@ -1,5 +1,6 @@
 import "server-only";
 import { supabaseConfigurado } from "@/lib/config";
+import { protegerDesglose } from "./analisis-psicosocial";
 import { TOKEN_DEMO, type Medida, type Resultados } from "@/lib/psicosocial";
 import { crearClienteServidor } from "@/lib/supabase/server";
 
@@ -100,11 +101,11 @@ export async function listarPsicosocialesEmpresa(): Promise<{ id: string; titulo
 }
 
 export async function resultadosPsicosociales(id: string): Promise<Resultados | null> {
-  if (!supabaseConfigurado) return id === ID_DEMO_PSICO ? DEMO_RESULTADOS : null;
+  if (!supabaseConfigurado) return id === ID_DEMO_PSICO ? protegerDesglose(DEMO_RESULTADOS) : null;
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc("resultados_psicosociales", { p_evaluacion: id });
   if (error || !data) return null;
-  return data as Resultados;
+  return protegerDesglose(data as Resultados);
 }
 
 // Códigos que aún no se usaron (para imprimir o mandar por WhatsApp). El servicio solamente. Los que entregó el enlace

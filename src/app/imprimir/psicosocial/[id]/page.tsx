@@ -1,3 +1,4 @@
+import { PlanPsicosocial } from "@/components/riesgos/plan-psicosocial";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import QRCode from "qrcode";
@@ -146,7 +147,8 @@ export default async function ImprimirPsicosocial({ params, searchParams }: { pa
         ]} />
 
         <Bloque titulo="Cómo se hizo">
-          Cuestionario CoPsoQ-istas21 en su versión corta (38 preguntas, 6 apartados), respondido de forma voluntaria y anónima, desde el celular con un código de un solo uso o en papel.
+          Cuestionario CoPsoQ-istas21 en su versión corta de 2010 (38 preguntas, 6 apartados), respondido de forma voluntaria y anónima, desde el celular con un código de un solo uso o en papel.
+          {Math.max(ev.trabajadores ?? 0, n) >= 25 ? <strong>La participación o plantilla declarada supera el alcance de la versión corta. Los resultados son descriptivos. ISTAS indica la versión media desde 25 personas. </strong> : "La versión corta está dirigida a empresas de menos de 25 personas. "}
           Cada apartado se compara con la población trabajadora de referencia dividida en tercios: verde (situación más favorable para la salud), amarillo (intermedia) y rojo (más desfavorable).
           No se guardó el nombre, la cédula, el código ni la hora de ninguna respuesta; los grupos con menos de {ev.minimo} respuestas se presentan juntos.
         </Bloque>
@@ -180,9 +182,10 @@ export default async function ImprimirPsicosocial({ params, searchParams }: { pa
                   })}
                 </tbody>
               </table>
-              <div className="mt-1 text-[9pt] text-doc-tenue">Prioritario: la mitad o más de los trabajadores en rojo. A vigilar: más de un tercio (en la población de referencia es un tercio).</div>
+              <div className="mt-1 text-[9pt] text-doc-tenue">Criterio de ZamorApp · Prioritario si la mitad o más de los trabajadores en rojo. A vigilar: más de un tercio (en la población de referencia es un tercio).</div>
             </Bloque>
 
+            {!borrador && <PlanPsicosocial res={res} medidas={ev.medidas} impreso />}
             {(res.grupos ?? []).length > 0 && (
               <Bloque titulo="Por puesto o área · % de trabajadores en rojo">
                 <table className="w-full border-collapse text-[10px]">

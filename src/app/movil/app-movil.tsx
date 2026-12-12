@@ -141,6 +141,7 @@ function Presentacion({ error, alEmpezar }: { error?: string; alEmpezar: () => v
       <div className="flex flex-col items-center gap-3 text-center">
         <span className="grid size-14 place-items-center rounded-2xl bg-primary/10 text-primary"><Smartphone className="size-7" /></span>
         <h1 className="text-xl font-semibold">Trabajar sin internet</h1>
+        <a href="/firma-presencial" className="text-sm font-medium text-primary underline">Firma presencial del trabajador</a>
         <p className="text-sm text-muted-foreground">Este teléfono guardará una copia cifrada de tus pacientes para atender sin señal.</p>
       </div>
       <ul className="space-y-2 rounded-xl border bg-card p-4 text-sm">

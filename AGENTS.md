@@ -6,6 +6,10 @@ Lee este archivo completo antes de tocar nada. Después lee, en este orden, lo q
 
 La identidad de ZamorApp se comparte entre el navegador, la instalación móvil y Escritorio. Conserva el nombre técnico de la aplicación y su identificador de actualización. Al cambiar la marca comprueba el icono, el arranque de Windows, el acceso, la vista de botones, los portales, la agenda, los tres temas y una hoja de impresión. El tema automático se observa en la raíz. La preferencia es local por dispositivo.
 
+## Evaluaciones de puesto · 12 de diciembre de 2026
+
+Consulta [la guía de estudios](docs/estudios-preventivos.md) y prueba con datos sintéticos. Separa la matriz general de la NTP 330 y el cribado interno de los métodos publicados. Mantén los resultados psicosociales agregados y las imágenes fuera de los cuestionarios anónimos. Antes de cambiar un método, coteja versión, licencia, aplicación y pruebas de límites.
+
 ## Qué es esto
 **zamorApp Ocupacional**: software de salud ocupacional multiempresa de **OcupaVida Salud Ocupacional** (Dr. Cesar Enrique Zamora, médico ocupacional en libre ejercicio, Maturín, Venezuela). Reemplaza al programa anterior «SAME» (Sistema Médico Integral, SQL Server). Cumple LOPCYMAT / INPSASEL.
 

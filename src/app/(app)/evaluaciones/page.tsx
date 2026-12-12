@@ -1,3 +1,4 @@
+import { SelectorEstudio } from "@/components/riesgos/selector-estudio";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Brain, Briefcase, Map as IconoMapa, Monitor, PersonStanding, Printer } from "lucide-react";
@@ -42,6 +43,7 @@ export default async function Evaluaciones() {
         <p className="text-muted-foreground">Todo lo que identifica, mide y valora los riesgos de cada puesto, en un solo lugar{empresa ? ` · ${empresa.razonSocial}` : ""}.</p>
       </div>
 
+      <SelectorEstudio rutas={tarjetas.map((t) => t.href)} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {tarjetas.map((t) => (
           <Link key={t.href} href={t.href} className={cn("group relative overflow-hidden rounded-2xl border bg-gradient-to-br to-transparent p-5 shadow-[0_14px_34px_-24px_rgba(15,40,60,.55)] transition hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-22px_rgba(15,40,60,.6)]", t.color)}>

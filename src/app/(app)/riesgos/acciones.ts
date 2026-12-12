@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { hoyCaracas } from "@/lib/fecha";
-import { aplicarAPuesto, clavePuesto, DEPTO_VALIDO, GRUPO_VALIDO, MEDICIONES, MAX_FOTOS_PUESTO, nivelFila, ROLES_PUESTOS, ROLES_RIESGOS, TIPO_VALIDO, TIPOS_EVALUACION, type FilaRiesgo, type Mapa, type PuestoEvaluado } from "@/lib/riesgos-puesto";
+import { limpiar330, pendiente330 } from "@/lib/accidentes-330";
+import { ambientePendiente, aplicarAPuesto, clavePuesto, DEPTO_VALIDO, GRUPO_VALIDO, MEDICIONES, MAX_FOTOS_PUESTO, nivelFila, ROLES_PUESTOS, ROLES_RIESGOS, TIPO_VALIDO, TIPOS_EVALUACION, type FilaRiesgo, type Mapa, type PuestoEvaluado } from "@/lib/riesgos-puesto";
 import type { GrupoRiesgo, Valoracion } from "@/lib/puestos-tipos";
 import { obtenerSesion } from "@/lib/sesion";
 import { crearClienteServidor } from "@/lib/supabase/server";
@@ -64,9 +65,11 @@ function limpiar(x: CambiosRiesgos, carpeta: string) {
       ...base, clave: clavePuesto(base), area: corto(p.area, 120),
       expuestos: Number.isInteger(p.expuestos) && (p.expuestos as number) >= 0 ? Math.min(p.expuestos as number, 100000) : null,
       respuestas, mediciones,
+      registroAmbiental: corto(p.registroAmbiental, 500),
+      tipoRuido: p.tipoRuido === "puntual" || p.tipoRuido === "twa8" ? p.tipoRuido : undefined,
       fotos: (Array.isArray(p.fotos) ? p.fotos : []).slice(0, MAX_FOTOS_PUESTO)
         .filter((f) => typeof f?.ruta === "string" && f.ruta.startsWith(carpeta) && f.ruta.split("/").length === 3 && !f.ruta.includes(".."))
-        .map((f) => ({ ruta: f.ruta, nota: corto(f.nota, 120) })),
+        .map((f) => ({ ruta: f.ruta, nota: corto(f.nota, 120), etapa: f.etapa === "antes" || f.etapa === "despues" ? f.etapa : undefined })),
     };
   }).filter((p) => p.puesto && !vistos.has(p.clave) && vistos.add(p.clave));
   const filas = (Array.isArray(x.filas) ? x.filas : []).slice(0, 400).map((f): FilaRiesgo => ({
@@ -77,6 +80,7 @@ function limpiar(x: CambiosRiesgos, carpeta: string) {
     grupo: (GRUPO_VALIDO.has(f.grupo) ? f.grupo : "fisico") as GrupoRiesgo,
     agente: corto(f.agente, 200), fuente: corto(f.fuente, 500), efecto: corto(f.efecto, 500),
     expuestos: Number.isInteger(f.expuestos) && (f.expuestos as number) >= 0 ? Math.min(f.expuestos as number, 100000) : null,
+    ntp330: f.grupo === "mecanico" && f.ntp330 != null ? limpiar330(f.ntp330) : undefined,
     p: uno5(f.p), s: uno5(f.s), controles: corto(f.controles, 1000), medida: corto(f.medida, 1500),
     tipoMedida: TIPO_VALIDO.has(f.tipoMedida) ? f.tipoMedida : "",
     responsable: (DEPTO_VALIDO.has(f.responsable) ? f.responsable : "sst") as FilaRiesgo["responsable"],
@@ -109,6 +113,7 @@ export async function guardarEvaluacionRiesgos(id: string, x: CambiosRiesgos, ce
   if (cerrar) {
     // Los mismos requisitos que piden los pasos del asistente, revisados aquí también (no basta con la pantalla)
     if (!campos.motivo || !campos.participantes) return { ok: false, mensaje: "Faltan el motivo y quiénes participaron (paso 1)." };
+    if (Array.isArray(x.puestos) && x.puestos.some(ambientePendiente)) return { ok: false, mensaje: "Revisa los datos ambientales. La humedad debe estar entre 0 y 100 % y la iluminancia no puede ser negativa." };
     if (!campos.puestos.length) return { ok: false, mensaje: "Agrega al menos un puesto (paso 2)." };
     const { data: ev } = await c.supabase.from("evaluaciones_riesgos").select("tipo").eq("id", id).maybeSingle();
     if (!ev) return { ok: false, mensaje: SIN_FILA };
@@ -120,6 +125,7 @@ export async function guardarEvaluacionRiesgos(id: string, x: CambiosRiesgos, ce
     const enMapa = new Set(campos.mapa.marcas.map((m) => m.filaId));
     const sinUbicar = campos.filas.filter((f) => (nivelFila(f)?.n ?? 0) >= 10 && !enMapa.has(f.id)).length;
     if (sinUbicar) return { ok: false, mensaje: `Faltan ${sinUbicar} riesgos altos o críticos por ubicar en el mapa (paso 4).` };
+    if (campos.filas.some(pendiente330)) return { ok: false, mensaje: "Completa la evaluación NTP 330 del paso 3 antes de cerrar." };
     if (!campos.conclusion) return { ok: false, mensaje: "Escribe la conclusión antes de cerrar (paso 5)." };
     if (!campos.filas.length) return { ok: false, mensaje: "Agrega al menos un riesgo antes de cerrar." };
     const sin = campos.filas.filter((f) => !f.p || !f.s).length;

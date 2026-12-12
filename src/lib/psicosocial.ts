@@ -164,7 +164,7 @@ export function codigo(pregunta: number, opcion: number) {
 
 // Puntaje de cada apartado (6 números) a partir de las 38 opciones marcadas; null si falta alguna
 export function puntajes(respuestas: (number | null | undefined)[]): number[] | null {
-  if (respuestas.length !== TOTAL_PREGUNTAS || respuestas.some((r) => !Number.isInteger(r) || (r as number) < 0 || (r as number) > 4)) return null;
+  if (respuestas.length !== TOTAL_PREGUNTAS || Array.from(respuestas).some((r) => !Number.isInteger(r) || (r as number) < 0 || (r as number) > 4)) return null;
   return APARTADOS.map((a) => a.preguntas.reduce((s, q) => s + codigo(q.n, respuestas[q.n - 1] as number), 0));
 }
 
@@ -211,7 +211,7 @@ export type Resultados = {
 
 export const porcentaje = (parte: number, total: number) => (total > 0 ? Math.round((parte * 100) / total) : 0);
 
-// Prioridad de intervención como en el método: primero lo que tiene más trabajadores en rojo.
+// Orden operativo de ZamorApp, no es un corte validado del instrumento: primero lo que tiene más trabajadores en rojo.
 // «Prioritario» = la mitad o más en rojo; «a vigilar» = un tercio o más (más que la población de referencia).
 export function prioridadDimension(d: Dimension): { texto: string; clase: string; orden: number } {
   const t = d.verde + d.amarillo + d.rojo;

@@ -72,6 +72,7 @@ export const MOTIVOS_BASE = [
 ];
 
 export type FilaRiesgo = {
+  ntp330?: import("./accidentes-330").Accidente;
   id: string;
   pregunta?: string | null; // la pregunta de la lista de chequeo que lo agregó (si la hay)
   puestoId: string | null;
@@ -97,6 +98,8 @@ export type Mediciones = { temp?: number | null; lux?: number | null; ruido?: nu
 export type PuestoEvaluado = {
   clave: string; puestoId: string | null; puesto: string; area: string; expuestos: number | null;
   respuestas?: Record<string, 0 | 1>; // id de la pregunta → 1 Sí (el peligro está) · 0 No
+  tipoRuido?: "puntual" | "twa8";
+  registroAmbiental?: string;
   mediciones?: Mediciones; // oficina: ambiente medido en el puesto
   fotos?: FotoZona[]; // fotos de la zona evaluada (bucket mapas-riesgo, carpeta de la evaluación); la empresa no las ve
 };
@@ -108,15 +111,45 @@ export const TIPOS_EVALUACION: { clave: TipoEvaluacion; nombre: string; lista: s
   { clave: "oficina", nombre: "Oficina administrativa", lista: "pregunta_riesgo_oficina", texto: "Pantalla, silla, mesa, teclado, luz, ruido, temperatura, pausas y carga mental, con mediciones." },
 ];
 
-// Referencias del ambiente de oficina (COVENIN 2254, 2249 y 1565; humedad RD 486/1997 como referencia)
+// Bandas de revisión del servicio. No son límites legales de exposición.
 export const MEDICIONES: { clave: keyof Mediciones; nombre: string; unidad: string; min?: number; max?: number; ref: string; fuente: string }[] = [
-  { clave: "temp", nombre: "Temperatura", unidad: "°C", min: 17, max: 26, ref: "17 a 26 °C", fuente: "COVENIN 2254:1995" },
-  { clave: "lux", nombre: "Iluminancia en la mesa", unidad: "lux", min: 500, max: 800, ref: "500 a 800 lux", fuente: "COVENIN 2249:1993" },
-  { clave: "ruido", nombre: "Ruido", unidad: "dBA", max: 85, ref: "menos de 85 dBA (8 h)", fuente: "COVENIN 1565:1995" },
-  { clave: "humedad", nombre: "Humedad relativa", unidad: "%", min: 30, max: 60, ref: "30 a 60 %", fuente: "RD 486/1997 (referencia)" },
+  { clave: "temp", nombre: "Temperatura", unidad: "°C", min: 17, max: 26, ref: "17 a 26 °C", fuente: "Banda interna" },
+  { clave: "lux", nombre: "Iluminancia en la mesa", unidad: "lux", min: 500, max: 800, ref: "500 a 800 lux", fuente: "Banda interna" },
+  { clave: "ruido", nombre: "Ruido", unidad: "dBA", max: 85, ref: "85 dBA (TWA 8 h)", fuente: "NIOSH" },
+  { clave: "humedad", nombre: "Humedad relativa", unidad: "%", min: 30, max: 60, ref: "30 a 60 %", fuente: "Banda interna" },
 ];
 export const fueraDeRango = (m: (typeof MEDICIONES)[number], v: number | null | undefined) =>
   typeof v === "number" && ((m.min !== undefined && v < m.min) || (m.max !== undefined && v > m.max));
+
+// Bandas históricas de cribado interno. Una lectura aislada no permite certificar cumplimiento.
+export function datoInvalido(k: keyof Mediciones, v?: number | null) {
+  if (v == null) return false;
+  if (!Number.isFinite(v)) return true;
+  return (k === "humedad" && (v < 0 || v > 100)) || (k === "lux" && v < 0);
+}
+
+export function revisarMedicion(p: PuestoEvaluado, m: (typeof MEDICIONES)[number]) {
+  const v = p.mediciones?.[m.clave];
+  if (v == null) return "Sin medir";
+  if (datoInvalido(m.clave, v)) return "Dato inválido";
+  if (m.clave === "ruido") {
+    if (p.tipoRuido !== "twa8") return "Sin promedio de 8 h";
+    return v >= 85 ? "Revisar" : "Bajo referencia";
+  }
+  return fueraDeRango(m, v) ? "Revisar" : "En banda";
+}
+export function ambientePendiente(p: PuestoEvaluado) {
+  return MEDICIONES.some((m) => datoInvalido(m.clave, p.mediciones?.[m.clave]));
+}
+
+export function resumenAmbiente(puestos: PuestoEvaluado[]) {
+  return MEDICIONES.map((m) => {
+    const estados = puestos.map((p) => revisarMedicion(p, m));
+    const revisar = estados.filter((e) => e === "Revisar").length;
+    const enBanda = estados.filter((e) => e === "En banda" || e === "Bajo referencia").length;
+    return { ...m, revisar, enBanda, sinComparar: estados.length - revisar - enBanda };
+  });
+}
 
 // Pregunta de la lista de chequeo (lista_items: nombre = pregunta, grupo = grupo de riesgo, texto = «Agente: …
 // Daño: … Medida: … Fuente: …», editable en Configuración › Listas)
@@ -243,7 +276,7 @@ export { nivelRiesgo };
 
 // Fotos de la zona evaluada y qué fotografiar (Cesar, 06-nov): las básicas de toda inspección y una por cada peligro
 // marcado «Sí». Sin rostros si el trabajador no lo autoriza: la foto es del puesto, no de la persona.
-export type FotoZona = { ruta: string; nota: string };
+export type FotoZona = { etapa?: "antes" | "despues"; ruta: string; nota: string };
 export const MAX_FOTOS_PUESTO = 8;
 export function sugerirFotos(p: PuestoEvaluado, preguntas: Pregunta[], oficina = false): string[] {
   const base = oficina

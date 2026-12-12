@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { firmaDeDocumento, type AjustesDocumentos } from "@/lib/documentos";
+import { EscalaAccion } from "@/components/ergonomia/escala-accion";
 import { GraficaDeb } from "@/components/ergonomia/grafica-deb";
 import { DEPARTAMENTOS, metodoDe, NOMBRE_METODO, ordenarHallazgos, prioridad, SIN_LADO, vistaInforme, type Departamento, type Hallazgo } from "@/lib/ergonomia";
 import { obtenerEvaluacion, obtenerEvaluacionEmpresa } from "@/lib/ergonomia-datos";
@@ -154,7 +155,8 @@ export default async function ImprimirErgonomia({ params, searchParams }: { para
                 <GraficaDeb factores={r.factores} otros={r.otros} impreso />
                 <div>
                   <div className="text-[13px] font-bold">{r.nivel} · {r.texto}</div>
-                  <div>{r.accion}.</div>
+                  <EscalaAccion resultado={r} />
+                <div>{r.accion}.</div>
                   {r.factores.filter((f) => f.zona === "rojo" || f.zona === "amarillo").map((f) => (
                     <div key={f.clave} className="mt-1 text-[9.5px]"><b>{f.nombre}:</b> {[...f.rojas, ...f.fallas].join("; ")}. Evaluación específica: {f.especifica}.</div>
                   ))}
@@ -169,6 +171,7 @@ export default async function ImprimirErgonomia({ params, searchParams }: { para
               </div>
               <div>
                 <div className="text-[13px] font-bold">{r.nivel}</div>
+                <EscalaAccion resultado={r} />
                 <div>{r.accion}.</div>
                 {!depto && <div className="mt-1 text-[9.5px] text-doc-tenue">{r.parciales.map((p) => `${p.etiqueta} ${String(p.valor).replace(".", ",")}`).join(" · ")}</div>}
                 <div className="mt-0.5 text-[9px] text-doc-tenue">Fuente: {metodo.fuente}</div>

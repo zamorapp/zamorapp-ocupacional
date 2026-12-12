@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { firmaDeDocumento, type AjustesDocumentos } from "@/lib/documentos";
+import { AmbienteOficina } from "@/components/riesgos/ambiente-oficina";
+import { Resultado330 } from "@/components/riesgos/accidentes";
 import { BarrasPuestos, DonaGrupos, FichasGrupo, LetraGrupo, MatrizRiesgos, Tarjetas } from "@/components/riesgos/graficas";
 import { LeyendaMapa, MapaRiesgos } from "@/components/riesgos/mapa";
 import { DEPARTAMENTOS } from "@/lib/ergonomia";
@@ -8,7 +10,7 @@ import { ahora, hoyCaracas } from "@/lib/fecha";
 import type { Firmantes } from "@/lib/firmantes";
 import { firmantesAnteriores } from "@/lib/reportes";
 import { obtenerEvaluacionRiesgos, obtenerEvaluacionRiesgosEmpresa } from "@/lib/riesgos-datos";
-import { BASE_LEGAL, fueraDeRango, MEDICIONES, NOMBRE_GRUPO, nivelFila, porPuesto, TIPOS_EVALUACION, TIPOS_MEDIDA } from "@/lib/riesgos-puesto";
+import { BASE_LEGAL, revisarMedicion, MEDICIONES, NOMBRE_GRUPO, nivelFila, porPuesto, TIPOS_EVALUACION, TIPOS_MEDIDA } from "@/lib/riesgos-puesto";
 import { puedePortal } from "@/lib/permisos-portal";
 import { obtenerSesion } from "@/lib/sesion";
 import { esRolEmpresa } from "@/lib/sesion-roles";
@@ -194,6 +196,13 @@ export default async function ImprimirRiesgos({ params }: { params: Promise<{ id
                   })}
                 </tbody>
               </table>
+              {filas.map((f) => f.grupo === "mecanico" && f.ntp330 ? (
+                <div key={f.id} className="mt-2 break-inside-avoid text-[12px]">
+                  <b>N.º {numero.get(f.id)} · {f.agente}</b>
+                  <Resultado330 valor={f.ntp330} />
+                  {!empresaRol && <p className="mt-1 whitespace-pre-line break-words">{f.ntp330.fundamento}</p>}
+                </div>
+              ) : null)}
               {!empresaRol && (p?.fotos?.length ?? 0) > 0 && (
                 <div className="mt-2 grid grid-cols-4 gap-2">
                   {p!.fotos!.map((f, i) => (
@@ -202,7 +211,7 @@ export default async function ImprimirRiesgos({ params }: { params: Promise<{ id
                         // eslint-disable-next-line @next/next/no-img-element
                         ? <img src={urlFoto.get(f.ruta) ?? undefined} alt={f.nota} className="aspect-[4/3] w-full rounded border border-doc-linea object-cover" />
                         : <div className="grid aspect-[4/3] place-items-center rounded border border-doc-linea text-doc-tenue">Foto {i + 1}</div>}
-                      <figcaption className="mt-0.5 text-[11px] text-doc-tenue">{f.nota}</figcaption>
+                      <figcaption className="mt-0.5 text-[11px] text-doc-tenue">{f.etapa === "antes" ? "Antes · " : f.etapa === "despues" ? "Después · " : ""}{f.nota}</figcaption>
                     </figure>
                   ))}
                 </div>
@@ -227,12 +236,15 @@ export default async function ImprimirRiesgos({ params }: { params: Promise<{ id
                     <td className="py-1 pr-2 font-semibold">{p.puesto}</td>
                     {MEDICIONES.map((m) => {
                       const v = p.mediciones?.[m.clave];
-                      return <td key={m.clave} className={`py-1 pr-2 font-cifra ${fueraDeRango(m, v) ? "font-bold text-[#b42318]" : ""}`}>{typeof v === "number" ? String(v).replace(".", ",") : "—"}{fueraDeRango(m, v) && " · fuera"}</td>;
+                      const lectura = revisarMedicion(p, m);
+                      return <td key={m.clave} className={`py-1 pr-2 font-cifra ${(lectura === "Revisar" || lectura === "Dato inválido") ? "font-bold text-[#b42318]" : ""}`}>{typeof v === "number" ? String(v).replace(".", ",") : "—"}{v != null && " · " + lectura}{m.clave === "ruido" && p.tipoRuido === "puntual" && " (puntual)"}</td>;
                     })}
                   </tr>
                 ))}
               </tbody>
             </table>
+            <AmbienteOficina puestos={ev.puestos} impreso />
+            {!empresaRol && ev.puestos.map((p) => p.registroAmbiental && <p key={p.clave} className="mt-1 break-words text-[10px]"><b>{p.puesto}</b> · {p.registroAmbiental}</p>)}
             <p className="mt-1 text-[9px] text-doc-tenue">Fuentes: {[...new Set(MEDICIONES.map((m) => m.fuente))].join("; ")}.</p>
           </Bloque>
         )}
