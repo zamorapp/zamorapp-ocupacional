@@ -2,9 +2,9 @@
 
 Actualiza este archivo cada vez que algo se abra o se cierre.
 
-## Firma presencial del trabajador · En revisión local
+## Firma presencial del trabajador · 12 de diciembre de 2026
 
-Asistencia, consentimiento informado y trazo en la impresión del documento requieren confirmaciones independientes. Probar con dos cámaras físicas, adjunto privado y sincronización del escritorio antes de la entrega. Verificar el texto de consentimiento y la conservación de cada ejemplar firmado. Sin publicación.
+La versión 26db190 y Escritorio 0.1.624 incluyen la firma presencial. Se comprobó el intercambio entre el teléfono y la computadora en una prueba sin registro clínico. La ampliación del lienzo está en revisión local y pendiente de aprobación para publicar. Tras desplegar, preparar el teléfono con internet y volver a probar los dos QR, el giro y la impresión. La prueba de dibujo no valida el archivo y la sincronización de adjuntos reales.
 
 ## Procedimientos en consulta · 11 de diciembre de 2026
 

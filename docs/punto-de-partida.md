@@ -4,6 +4,10 @@
 > Aquí está el estado actual verificado y las recetas de cada procedimiento. **Se actualiza con cada tanda publicada** (misma disciplina que `pendientes.md`). Si algo aquí no cuadra con la realidad, la realidad manda: verificar con los comandos de abajo y corregir este archivo.
 > Profundidad por tema: `AGENTS.md` y el resto de `docs/`.
 
+## Firma presencial · 12 de diciembre de 2026
+
+En Generales, Firma del trabajador ofrece por separado consentimiento y asistencia. La firma del documento corresponde a la copia a imprimir. Guardar esa copia antes de salir. Al probar el recuadro ampliado en /firma-presencial, usar un trazo ficticio, comprobar los seis dígitos, girar el celular y leer la respuesta en la computadora. Confirmar que se conservan las proporciones y que borrar o cancelar elimina el trazo. Para el estado de publicación, consultar pendientes.md.
+
 ## Inicio y apariencia · 11 de diciembre de 2026
 
 La agenda se abre en /panel. Comprobar siete días, fechas de Caracas, filtro de empresa, pendientes por rol, cola y fecha inicial de Nueva cita. El tema se cambia desde la cabecera o Mi cuenta. La opción Automático debe responder al sistema con el menú cerrado. El icono de Windows se genera desde public/icono-512.png. Las hojas de impresión conservan papel claro. Para identificar lo publicado, contrastar el commit en el proveedor web con main y comprobar el manifiesto firmado de la última versión del instalador.

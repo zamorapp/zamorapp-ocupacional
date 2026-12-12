@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 import { Check, PenLine, RotateCcw, ShieldCheck } from "lucide-react";
 import { CodigoFirma, LectorQR } from "@/components/firma/codigos";
-import { DURACION, motivosFirma, pintarFirma, sellarRespuesta, simplificar, solicitudDe, type Trazos } from "@/lib/firma-presencial";
+import estilos from "./firma.module.css";
+import { DURACION, encajarFirma, marcoFirma, motivosFirma, pintarFirma, sellarRespuesta, simplificar, solicitudDe, type Trazos } from "@/lib/firma-presencial";
 
 const mensajes = {
   asistencia: "Confirmo que recibí la atención indicada en la pantalla del profesional.",
@@ -21,6 +22,8 @@ export default function FirmaPresencial() {
   const [offline, disponible] = useState(false);
   const canvas=useRef<HTMLCanvasElement>(null);
   const rutas=useRef<Trazos>([]);
+  const marco=useRef({ancho:260,alto:132});
+  const escribiendo=!!sol && !qr;
   const dedo=useRef<number | null>(null);
   const ciclo=useRef(0);
   const limpiar=useCallback(()=>{
@@ -60,25 +63,44 @@ export default function FirmaPresencial() {
     return ()=>clearTimeout(t);
   },[sol,cerrar]);
 
+  useEffect(()=>{
+    const c=canvas.current;
+    if (!escribiendo || !c) return;
+    const ajustar=()=>{
+      if (!rutas.current.length) return;
+      const {width,height}=c.getBoundingClientRect();
+      if (!width || !height) return;
+      dedo.current=null;
+      marco.current=marcoFirma(width,height,rutas.current);
+      pintarFirma(c,rutas.current,marco.current);
+    };
+    const vista=new ResizeObserver(ajustar);
+    vista.observe(c);
+    return ()=>vista.disconnect();
+  },[escribiendo,sol]);
+
   function punto(e:PointerEvent<HTMLCanvasElement>){
     if (dedo.current!==e.pointerId)return;
     const c=e.currentTarget,b=c.getBoundingClientRect(),linea=rutas.current.at(-1)!;
-    const x=Math.round(Math.max(0,Math.min(255,(e.clientX-b.left)*260/b.width-2)));
-    const y=Math.round(Math.max(0,Math.min(127,(e.clientY-b.top)*132/b.height-2)));
+    const {ancho,alto}=marco.current;
+    const eje=(fraccion:number,lado:number,centro:number)=>
+      Math.round(centro + Math.max(2-lado/2,Math.min(lado/2-2,(fraccion-.5)*lado)));
+    const x=eje((e.clientX-b.left)/b.width,ancho,128);
+    const y=eje((e.clientY-b.top)/b.height,alto,64);
     if(linea.length>=1600 || (linea.at(-1)?.[0]===x && linea.at(-1)?.[1]===y))return;
-    linea.push([x,y]);pintarFirma(c,rutas.current);
+    linea.push([x,y]);pintarFirma(c,rutas.current,marco.current);
   }
   async function firmar(){
     if(!sol||!acepta||ocupado||dedo.current!==null)return;
     const numero=ciclo.current;
     procesar(true);
     try{
-      const datos=await sellarRespuesta(sol.valor,simplificar(rutas.current));
+      const datos=await sellarRespuesta(sol.valor,simplificar(encajarFirma(rutas.current)));
       if(numero===ciclo.current){limpiar();mostrar(datos);}
     } catch(e){avisar(e instanceof Error?e.message:"No se pudo confirmar.");}
     finally{procesar(false);}
   }
-  return <main className="min-h-dvh bg-[#eef6f8] px-4 py-5 text-[#102e49] [color-scheme:light]">
+  return <main data-firma={escribiendo?"trazo":undefined} className={`${estilos.pagina} min-h-dvh bg-[#eef6f8] px-4 py-5 text-[#102e49] [color-scheme:light]`}>
     <div className="mx-auto max-w-lg">
       <header className="mb-5 flex items-center justify-between gap-2">
         <span className="text-xl font-extrabold tracking-tight">Zamor<span className="text-[#c34221]">App</span></span>
@@ -92,31 +114,39 @@ export default function FirmaPresencial() {
           <LectorQR posterior recibir={async valor=>abrir(valor)}/>
           <p role="status" className="text-sm">{offline?"Disponible sin internet en este navegador.":"Abre esta página con internet antes del primer uso sin conexión."}</p>
         </> : <>
-          <div className="flex items-center justify-between gap-2"><span className="text-xs uppercase tracking-wider">Código de control</span>
-            <strong className="rounded-lg bg-[#def6f1] px-3 py-1 font-mono text-lg text-[#005c55]">{sol.numero}</strong></div>
-          <h1 className="text-xl font-bold">{motivosFirma[sol.motivo]}</h1>
+          <div className={escribiendo ? estilos.datos : undefined}>
+            <div className="flex items-center justify-between gap-2"><span className="text-xs uppercase tracking-wider">Código de control</span>
+              <strong className="rounded-lg bg-[#def6f1] px-3 py-1 font-mono text-lg text-[#005c55]">{sol.numero}</strong></div>
+            <h1 className="mt-3 text-xl font-bold">{motivosFirma[sol.motivo]}</h1>
+          </div>
           {qr ? <>
             <p className="text-sm">Muestra este código a la cámara de la computadora. Espera la confirmación del profesional antes de borrar.</p>
             <CodigoFirma valor={qr}/>
             <button type="button" onClick={cerrar} className="w-full rounded-xl bg-[#092442] py-3 font-semibold text-white">Terminar y borrar</button>
           </> : <>
-            <p className="text-sm">Comprueba que los números coincidan y lee el texto completo en la computadora. Puedes pedir aclaraciones o no firmar.</p>
-            <label className="flex items-start gap-3 text-sm font-medium"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[#006e68]" checked={acepta} onChange={e=>marcar(e.target.checked)}/>{mensajes[sol.motivo]}</label>
-            <div className="relative rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50">
-              <span className="pointer-events-none absolute inset-x-4 bottom-[18%] border-b border-slate-300"/>
-              {!listo&&<span className="pointer-events-none absolute inset-x-0 top-[42%] text-center text-sm text-slate-600">Firma aquí con el dedo</span>}
-              <canvas width={1040} height={528} aria-label="Firma con el dedo" className="relative block h-auto w-full touch-none select-none" ref={canvas}
+            <div className={estilos.lectura}>
+              <p className="mb-3 text-sm">Compara los códigos y lee el texto completo en la computadora. Puedes preguntar o no firmar.</p>
+              <label className="flex items-start gap-3 text-sm font-medium"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[#006e68]" checked={acepta} onChange={e=>marcar(e.target.checked)}/>{mensajes[sol.motivo]}</label>
+            </div>
+            <div className={estilos.lienzo}>
+              <span className="pointer-events-none absolute inset-x-5 bottom-[20%] border-b border-[#b2cdd0]"/>
+              {!listo&&<span className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-base font-medium text-[#42626c]"><PenLine size={26} aria-hidden/>Firma aquí con el dedo</span>}
+              <canvas width={1040} height={528} aria-label="Firma con el dedo" className="absolute inset-0 block h-full w-full touch-none select-none" ref={canvas}
                 onPointerDown={e=>{if(ocupado||dedo.current!==null||!e.isPrimary)return;
                   if(rutas.current.length>=25){avisar("Demasiados trazos. Borra y vuelve a firmar.");return;}
+                  if (!rutas.current.length) {
+                    const {width,height}=e.currentTarget.getBoundingClientRect();
+                    marco.current=marcoFirma(width,height,[]);
+                  }
                   e.currentTarget.setPointerCapture(e.pointerId);dedo.current=e.pointerId;rutas.current.push([]);listoParaFirmar(true);avisar("");punto(e);}}
                 onPointerMove={punto} onPointerUp={e=>{punto(e);if(dedo.current===e.pointerId)dedo.current=null;}}
                 onLostPointerCapture={e=>{if(dedo.current===e.pointerId)dedo.current=null;}}/>
             </div>
-            <div className="flex justify-between gap-3">
+            <div className={estilos.acciones}>
               <button type="button" onClick={limpiar} disabled={ocupado} className="inline-flex min-h-11 items-center gap-2 px-1 text-sm"><RotateCcw size={16}/>Borrar</button>
               <button type="button" onClick={firmar} disabled={ocupado||!acepta||!listo} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#006e68] px-4 font-semibold text-white disabled:bg-slate-500"><Check size={18}/>Confirmar firma</button>
             </div>
-            <button type="button" className="min-h-11 w-full text-sm underline" onClick={cerrar}>Cancelar sin firmar</button>
+            <button type="button" className={estilos.cancelar} onClick={cerrar}>Cancelar sin firmar</button>
           </>}
         </>}
         {error&&<p role="alert" className="text-sm text-red-800">{error}</p>}

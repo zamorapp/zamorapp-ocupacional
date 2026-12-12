@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createJiti } from "jiti";
 import QRCode from "qrcode";
 import jsQR from "jsqr";
-const { pedirFirma, sellarRespuesta, solicitudDe, simplificar, DURACION } =
+const { pedirFirma, sellarRespuesta, solicitudDe, simplificar, encajarFirma, marcoFirma, DURACION } =
   await createJiti(import.meta.url).import("../../src/lib/firma-presencial.ts");
 const ejemplo = [[[5, 86], [100, 10], [60, 70], [120, 60]], [[145, 44], [213, 36]]];
 function leerQr(texto) {
@@ -60,4 +60,27 @@ test("no acepta un toque, desbordes o un QR libre y conserva los trazos separado
   assert.equal(firma.length, 2);
   assert(firma.flat().length < 190);
   assert.deepEqual(await pc.recibir(leerQr(await sellarRespuesta(pc.valor, firma)), "lectura"), firma);
+});
+
+test("el lienzo ampliado conserva la forma al girar y encaja la tinta en el QR anterior", async () => {
+  const vertical = marcoFirma(360, 320, []);
+  assert.ok(vertical.alto > 225);
+  const z = [[[-1, -40], [255, -40], [-1, 168], [255, 168]], [[5, 40], [20, 50]]];
+  for (const [w,h] of [[536, 286], [320, 244], [780, 212], [360, 320]]) {
+    const { ancho, alto } = marcoFirma(w,h,z);
+    assert.ok(Math.abs(ancho / alto - w / h) < 1e-8);
+    for (const [x,y] of z.flat()) {
+      assert.ok(Math.abs(x - 128) <= ancho / 2 - 1);
+      assert.ok(Math.abs(y - 64) <= alto / 2 - 1);
+    }
+  }
+  const pc = await pedirFirma("documento", "Prueba de recuadro");
+  const tinta = encajarFirma(z);
+  assert.equal(tinta.length, 2);
+  assert.ok(Math.abs((tinta[0][1][0] - tinta[0][0][0]) / 127 - 256 / 208) < .01);
+  assert.deepEqual(await pc.recibir(leerQr(await sellarRespuesta(pc.valor, tinta)), "Prueba de recuadro"), tinta);
+  assert.deepEqual(encajarFirma(ejemplo), ejemplo);
+  assert.deepEqual(encajarFirma([[[0, -30],[50, -30],[100, -30]]]), [[[78,64],[128,64],[178,64]]]);
+  assert.deepEqual(encajarFirma([[[-3,0],[-3,110],[-3,200]]]), [[[128,0],[128,70],[128,127]]]);
+  await assert.rejects(sellarRespuesta(pc.valor,encajarFirma([[[-10,-30]]])));
 });

@@ -2,6 +2,10 @@
 
 Lee este archivo completo antes de tocar nada. Después lee, en este orden, lo que necesites de `docs/`.
 
+## Firma presencial · 12 de diciembre de 2026
+
+En /firma-presencial, comprueba el lienzo en vertical y horizontal, el giro con tinta, los controles y las tres solicitudes independientes. Conserva el formato del QR, la confirmación voluntaria, el borrado y el uso sin red. La ampliación está en revisión local. Consulta el estado en [pendientes](docs/pendientes.md).
+
 ## Interfaz y verificación · 11 de diciembre de 2026
 
 La identidad de ZamorApp se comparte entre el navegador, la instalación móvil y Escritorio. Conserva el nombre técnico de la aplicación y su identificador de actualización. Al cambiar la marca comprueba el icono, el arranque de Windows, el acceso, la vista de botones, los portales, la agenda, los tres temas y una hoja de impresión. El tema automático se observa en la raíz. La preferencia es local por dispositivo.

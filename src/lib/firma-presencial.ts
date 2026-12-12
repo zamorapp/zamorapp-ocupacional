@@ -117,12 +117,41 @@ export function simplificar(trazos: Trazos) {
   return trazos;
 }
 
-export function pintarFirma(c: HTMLCanvasElement, trazos: Trazos) {
+// El lienzo puede ganar espacio por cualquier lado. Al girar el teléfono,
+// conserva la escala en ambos ejes y deja dentro todos los trazos anteriores.
+export function marcoFirma(ancho: number, alto: number, trazos: Trazos) {
+  let mitadX = 130, mitadY = 66;
+  for (const linea of trazos) for (const [x,y] of linea) {
+    mitadX = Math.max(mitadX, Math.abs(x - 128) + 2);
+    mitadY = Math.max(mitadY, Math.abs(y - 64) + 2);
+  }
+  const unidad = Math.max(2 * mitadX / ancho, 2 * mitadY / alto);
+  return { ancho: ancho * unidad, alto: alto * unidad };
+}
+
+// Mantiene el formato de los QR y documentos existentes (256 × 128).
+// Solo trasladar o reducir la tinta si salió del marco original.
+export function encajarFirma(trazos: Trazos): Trazos {
+  let izq = Infinity, der = -Infinity, arriba = Infinity, abajo = -Infinity;
+  for (const linea of trazos) for (const [x,y] of linea) {
+    izq = Math.min(izq,x); der = Math.max(der,x);
+    arriba = Math.min(arriba,y); abajo = Math.max(abajo,y);
+  }
+  if (izq >= 0 && der <= 255 && arriba >= 0 && abajo <= 127) return trazos;
+  const escala = Math.min(1, 255 / (der - izq), 127 / (abajo - arriba));
+  const centroX = (izq + der) / 2, centroY = (arriba + abajo) / 2;
+  return trazos.map(linea => linea.map(([x,y]): Punto => [
+    Math.max(0, Math.round(127.5 + (x - centroX) * escala)),
+    Math.max(0, Math.round(63.5 + (y - centroY) * escala)),
+  ]));
+}
+
+export function pintarFirma(c: HTMLCanvasElement, trazos: Trazos, marco = { ancho: 260, alto: 132 }) {
   const g = c.getContext("2d")!;
   g.clearRect(0,0,c.width,c.height);
   g.save();
-  g.scale(c.width/260,c.height/132);
-  g.translate(2,2);
+  g.scale(c.width/marco.ancho,c.height/marco.alto);
+  g.translate(marco.ancho/2 - 128, marco.alto/2 - 64);
   g.lineCap = g.lineJoin = "round";
   g.lineWidth = 1.7;
   g.strokeStyle = "#102e55";
