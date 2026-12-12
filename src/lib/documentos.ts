@@ -163,7 +163,8 @@ export async function obtenerAnexos(d: Pick<DatosDocumento, "datos" | "trabajado
     .eq("trabajador_id", d.trabajador.id)
     .or(`consulta_id.eq.${d.datos.id},and(consulta_id.is.null,creado_en.gte.${dia}T00:00:00-04:00,creado_en.lt.${dia}T23:59:59.999-04:00)`)
     .order("creado_en");
-  const lista = data ?? [];
+  // Las actas de firma son privadas. Nunca se añaden al lote de estudios para imprimir.
+  const lista = (data ?? []).filter(a => !a.nombre.startsWith("firma-presencial-"));
   if (!lista.length) return [];
   const { data: firmadas } = await supabase.storage.from("adjuntos").createSignedUrls(lista.map((a) => a.ruta), 1800);
   const url = new Map((firmadas ?? []).map((f) => [f.path, f.signedUrl]));
