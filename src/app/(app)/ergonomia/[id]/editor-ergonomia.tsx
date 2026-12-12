@@ -1,5 +1,6 @@
 "use client";
 
+import { EscalaAccion, tomas } from "@/components/ergonomia/escala-accion";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -249,7 +250,7 @@ export function EditorErgonomia({ ev, orgId, demo, puedeEditar, puedeReabrir }: 
           <div><Label className="mb-1.5">Trabajadores expuestos</Label><Input type="number" min={0} disabled={!editable} value={x.trabajadoresObservados ?? ""} onChange={(e) => set("trabajadoresObservados", e.target.value === "" ? null : Math.max(0, Math.round(Number(e.target.value))))} /></div>
         </section>
 
-        <Fotos evId={ev.id} orgId={orgId} fotos={x.fotos} editable={editable} onCambio={(f) => set("fotos", f)} />
+        <Fotos metodo={ev.metodo} evId={ev.id} orgId={orgId} fotos={x.fotos} editable={editable} onCambio={(f) => set("fotos", f)} />
 
         {/* Método */}
         {metodo && (
@@ -460,7 +461,8 @@ export function EditorErgonomia({ ev, orgId, demo, puedeEditar, puedeReabrir }: 
             {resultado.completo ? (
               <>
                 <div className={cn("mt-3 rounded-lg border border-transparent px-3 py-2 text-sm font-medium", claseNivel(resultado.urgencia))}>{resultado.factores ? resultado.texto : resultado.nivel}</div>
-                <p className="mt-2 text-sm">{resultado.accion}</p>
+                <EscalaAccion resultado={resultado} />
+                    <p className="mt-2 text-sm">{resultado.accion}</p>
                 {resultado.factores?.some((f) => f.zona === "rojo" || f.zona === "amarillo") && (
                   <div className="mt-3 space-y-1.5 border-t pt-3">
                     <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Evaluación específica</div>
@@ -587,11 +589,12 @@ export function EditorErgonomia({ ev, orgId, demo, puedeEditar, puedeReabrir }: 
 }
 
 // Fotos de la inspección: se achican y pierden el EXIF (GPS) antes de subir. Requieren internet.
-function Fotos({ evId, orgId, fotos, editable, onCambio }: { evId: string; orgId: string; fotos: Foto[]; editable: boolean; onCambio: (f: Foto[]) => void }) {
+function Fotos({ metodo, evId, orgId, fotos, editable, onCambio }: { metodo: ClaveMetodo; evId: string; orgId: string; fotos: Foto[]; editable: boolean; onCambio: (f: Foto[]) => void }) {
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [subiendo, setSubiendo] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const entrada = useRef<HTMLInputElement>(null);
+  const [momento, setMomento] = useState("");
   const actuales = useRef(fotos);
   actuales.current = fotos;
 
@@ -621,7 +624,7 @@ function Fotos({ evId, orgId, fotos, editable, onCambio }: { evId: string; orgId
         const ruta = `${orgId}/${evId}/${crypto.randomUUID()}.${archivo.type === "image/png" ? "png" : "jpg"}`;
         const { error: e } = await supabase.storage.from("ergonomia").upload(ruta, archivo, { contentType: archivo.type });
         if (e) throw new Error(/fetch|network|offline|503/i.test(e.message) ? "Las fotos necesitan internet. La evaluación sí se guarda; súbelas cuando vuelva la conexión." : `No se pudo subir ${original.name}: ${e.message}`);
-        lista = [...lista, { ruta, nota: "" }];
+        lista = [...lista, { ruta, nota: momento ? momento + " · " : "" }];
         onCambio(lista);
       } catch (e) {
         setError((e as Error).message);
@@ -643,13 +646,20 @@ function Fotos({ evId, orgId, fotos, editable, onCambio }: { evId: string; orgId
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="font-medium">Fotos de la tarea</h2>
-          <p className="text-xs text-muted-foreground">Toma la postura de lado y de frente. Se les quita la ubicación antes de guardarlas. Necesitan internet.</p>
+          <p className="text-xs text-muted-foreground">{tomas[metodo]} Evita rostros, credenciales y datos visibles. Con autorización, conserva el mismo ángulo antes y después. La carga requiere conexión y se elimina la ubicación.</p>
         </div>
         {editable && (
           <>
+            <select className="rounded-lg border bg-background p-2 text-sm" aria-label="Momento de las próximas fotos" value={momento} disabled={subiendo} onChange={(e) => setMomento(e.target.value)}>
+              <option value="">Sin clasificar</option><option>Antes del control</option><option>Después del control</option>
+            </select>
+            <label className="relative cursor-pointer rounded-lg border px-3 py-2 text-sm focus-within:ring-2">Galería
+              <input type="file" multiple accept="image/*" className="absolute inset-0 w-full cursor-pointer opacity-0" disabled={subiendo || fotos.length >= 12}
+                onChange={async (e) => { const input = e.currentTarget; await subir(input.files); input.value = ""; }} />
+            </label>
             <input ref={entrada} type="file" accept="image/*" capture="environment" multiple className="hidden" onChange={(e) => subir(e.target.files)} />
             <Button variant="outline" size="sm" disabled={subiendo || fotos.length >= 12} onClick={() => entrada.current?.click()}>
-              {subiendo ? <Loader2 className="animate-spin" /> : <Camera />} Tomar o subir foto
+              {subiendo ? <Loader2 className="animate-spin" /> : <Camera />} Tomar foto
             </Button>
           </>
         )}

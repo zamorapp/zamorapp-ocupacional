@@ -9,6 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { AmbienteOficina } from "@/components/riesgos/ambiente-oficina";
+import { Inspeccion330, Prioridades330 } from "@/components/riesgos/accidentes";
+import { pendiente330 } from "@/lib/accidentes-330";
 import { BarrasPuestos, DonaGrupos, FichasGrupo, LetraGrupo, MatrizRiesgos, Tarjetas } from "@/components/riesgos/graficas";
 import { LeyendaMapa, MapaRiesgos } from "@/components/riesgos/mapa";
 import { Pantallas } from "@/components/encuesta/pantallas";
@@ -16,7 +19,7 @@ import { DEPARTAMENTOS, PLAZOS } from "@/lib/ergonomia";
 import { prepararArchivo } from "@/lib/preparar-archivo";
 import { ESCALA_P, ESCALA_S, GRUPOS, type GrupoRiesgo, type Valoracion } from "@/lib/puestos-tipos";
 import {
-  clavePuesto, faltaEnPuesto, filasDePuesto, MAX_FOTOS_PUESTO, sugerirFotos, fueraDeRango, MEDICIONES, NOMBRE_GRUPO, nivelFila, resumen, TIPOS_EVALUACION, TIPOS_MEDIDA,
+  clavePuesto, faltaEnPuesto, filasDePuesto, MAX_FOTOS_PUESTO, sugerirFotos, ambientePendiente, revisarMedicion, MEDICIONES, NOMBRE_GRUPO, nivelFila, resumen, TIPOS_EVALUACION, TIPOS_MEDIDA,
   type EvaluacionRiesgos, type FilaRiesgo, type FotoZona, type Pregunta, type PuestoEvaluado,
 } from "@/lib/riesgos-puesto";
 import { crearClienteNavegador } from "@/lib/supabase/client";
@@ -71,10 +74,12 @@ export function Asistente({ ev, preguntas, motivos, agentes, puestosEmpresa, pla
     if (!x.puestos.length) f[1].push("al menos un puesto");
     for (const p of x.puestos) if (p.expuestos === null) f[1].push(`los expuestos de «${p.puesto}»`);
     for (const p of x.puestos) {
+      if (ambientePendiente(p)) f[2].push("revisar los datos ambientales de " + p.puesto);
       const r = faltaEnPuesto(p, preguntas, x.filas);
       if (r.sinResponder) f[2].push(`${r.sinResponder} preguntas en «${p.puesto}»`);
       if (r.sinValorar) f[2].push(`valorar ${r.sinValorar} riesgos de «${p.puesto}»`);
     }
+    if (x.filas.some(pendiente330)) f[2].push("completar la verificación NTP 330 en los riesgos mecánicos");
     if (x.puestos.length && !x.filas.length) f[2].push("al menos un riesgo");
     const enMapa = new Set(x.mapa.marcas.map((m) => m.filaId));
     const graves = x.filas.filter((r) => (nivelFila(r)?.n ?? 0) >= 10 && !enMapa.has(r.id));
@@ -379,6 +384,8 @@ function PasoRiesgos({ x, setX, editable, preguntas, agentes, oficina, evId, org
   }));
   const cambiarFila = (id: string, c: Partial<FilaRiesgo>) => setX((a) => ({ ...a, filas: a.filas.map((f) => (f.id === id ? { ...f, ...c } : f)) }));
   const quitarFila = (id: string) => setX((a) => ({ ...a, filas: a.filas.filter((f) => f.id !== id), mapa: { ...a.mapa, marcas: a.mapa.marcas.filter((m) => m.filaId !== id) } }));
+  const ambiente = (c: Pick<PuestoEvaluado, "tipoRuido" | "registroAmbiental">) =>
+    setX((a) => ({ ...a, puestos: a.puestos.map((pp) => pp.clave === p.clave ? { ...pp, ...c } : pp) }));
   const medir = (k: keyof NonNullable<PuestoEvaluado["mediciones"]>, v: number | null) =>
     setX((a) => ({ ...a, puestos: a.puestos.map((pp) => (pp.clave === p.clave ? { ...pp, mediciones: { ...(pp.mediciones ?? {}), [k]: v } } : pp)) }));
   const siguientePuesto = x.puestos.find((q) => q.clave !== p.clave && faltaEnPuesto(q, preguntas, x.filas).sinResponder > 0);
@@ -400,10 +407,11 @@ function PasoRiesgos({ x, setX, editable, preguntas, agentes, oficina, evId, org
 
       <Tarjeta titulo={`3. Riesgos de «${p.puesto}»`} ayuda={`Responde cada pregunta: «Sí» si el peligro está en el puesto. Cada «Sí» agrega el riesgo con su posible daño y una medida sugerida. ${r.sinResponder ? `Faltan ${r.sinResponder} de ${preguntas.length}.` : "Lista de chequeo completa."}`}>
         {oficina && (
-          <div className="mb-4 grid grid-cols-2 gap-3 rounded-xl bg-muted/50 p-3 lg:grid-cols-4">
+          <div className="mb-4 grid grid-cols-1 gap-3 rounded-xl bg-muted/50 p-3 sm:grid-cols-2 lg:grid-cols-4">
             {MEDICIONES.map((m) => {
               const v = p.mediciones?.[m.clave];
-              const fuera = fueraDeRango(m, v);
+              const lectura = revisarMedicion(p, m);
+              const fuera = lectura === "Revisar" || lectura === "Dato inválido";
               return (
                 <label key={m.clave} className="block">
                   <span className="text-xs font-medium">{m.nombre}</span>
@@ -411,10 +419,19 @@ function PasoRiesgos({ x, setX, editable, preguntas, agentes, oficina, evId, org
                     <Input type="number" inputMode="decimal" disabled={!editable} value={v ?? ""} className={cn("h-9 text-right font-cifra", fuera && "border-aviso")} onChange={(e) => medir(m.clave, e.target.value === "" ? null : Number(e.target.value.replace(",", ".")))} />
                     <span className="w-8 text-xs text-muted-foreground">{m.unidad}</span>
                   </span>
-                  <span className={cn("mt-0.5 block text-[11px]", fuera ? "font-medium text-aviso-texto" : "text-muted-foreground")}>{fuera ? "Fuera de " : "Ref. "}{m.ref} · {m.fuente}</span>
+                  <span className={cn("mt-0.5 block text-[11px]", fuera ? "font-medium text-aviso-texto" : "text-muted-foreground")}>{lectura} · {m.ref} · {m.fuente}</span>
                 </label>
               );
             })}
+            <label className="text-xs font-medium sm:col-span-2 lg:col-span-1">Tipo de lectura de ruido
+              <select className={SELECT + " mt-1"} disabled={!editable} value={p.tipoRuido ?? ""} onChange={(e) => ambiente({ tipoRuido: e.target.value === "twa8" ? "twa8" : e.target.value === "puntual" ? "puntual" : undefined })}>
+                <option value="">Sin especificar</option><option value="puntual">Puntual</option><option value="twa8">Promedio TWA 8 h</option>
+              </select>
+            </label>
+            <label className="text-xs font-medium sm:col-span-2 lg:col-span-3">Registro de campo
+              <Textarea disabled={!editable} className="mt-1" rows={2} maxLength={500} value={p.registroAmbiental ?? ""} placeholder="Hora, tarea, equipo, calibración, duración del muestreo y condiciones. Omite datos personales." onChange={(e) => ambiente({ registroAmbiental: e.target.value })} />
+            </label>
+            <p className="col-span-full text-xs text-muted-foreground">Las bandas internas orientan la revisión. Una lectura puntual no determina la exposición diaria. <a href="https://www.cdc.gov/niosh/noise/about/noise.html" target="_blank" rel="noreferrer" className="underline">Criterio de ruido de NIOSH</a></p>
           </div>
         )}
 
@@ -496,6 +513,7 @@ function FotosZona({ p, editable, evId, orgId, demo, sugerencias, cambiar }: { p
     const original = lista?.[0];
     if (entrada.current) entrada.current.value = "";
     if (!original) return;
+    if (!original.type.startsWith("image/")) { setAviso("Elige una imagen del puesto."); return; }
     if (demo) { setAviso("Modo demo: las fotos no se suben."); return; }
     setSubiendo(true); setAviso("");
     try {
@@ -511,7 +529,7 @@ function FotosZona({ p, editable, evId, orgId, demo, sugerencias, cambiar }: { p
     } finally { setSubiendo(false); }
   };
   return (
-    <Tarjeta titulo={`Fotos de la zona (${fotos.length} de ${MAX_FOTOS_PUESTO})`} ayuda="Opcional. Toca lo que vas a fotografiar y se abre la cámara. Fotografía el puesto, no a la persona: sin rostros si el trabajador no lo autoriza. La empresa no ve estas fotos.">
+    <Tarjeta titulo={`Fotos de la zona (${fotos.length} de ${MAX_FOTOS_PUESTO})`} ayuda="Opcional. Toca lo que vas a fotografiar y se abre la cámara. Repite el encuadre después del control. Evita rostros, credenciales, pantallas y documentos. Solo el servicio ve las fotos.">
       {editable && !lleno && (
         <div className="flex flex-wrap gap-2">
           {sugerencias.map((t) => (
@@ -520,6 +538,9 @@ function FotosZona({ p, editable, evId, orgId, demo, sugerencias, cambiar }: { p
             </button>
           ))}
           <button type="button" disabled={subiendo} onClick={() => pedir("")} className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm hover:bg-muted"><Plus className="size-4" /> Otra foto</button>
+          <label className="relative cursor-pointer rounded-full border px-3 py-1.5 text-sm focus-within:ring-2">Desde galería
+            <input className="absolute inset-0 w-full cursor-pointer opacity-0" type="file" accept="image/*" disabled={subiendo} onClick={() => { setNota(""); setAviso(""); }} onChange={(e) => { subir(e.target.files); e.target.value = ""; }} />
+          </label>
           <input ref={entrada} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => subir(e.target.files)} />
         </div>
       )}
@@ -534,6 +555,11 @@ function FotosZona({ p, editable, evId, orgId, demo, sugerencias, cambiar }: { p
                 ? <img src={urls[f.ruta]} alt={f.nota} className="aspect-[4/3] w-full object-cover" />
                 : <div className="grid aspect-[4/3] place-items-center text-xs text-muted-foreground">Foto {i + 1}</div>}
               <figcaption className="flex items-center gap-1 px-2 py-1.5 text-xs">
+                <select disabled={!editable} value={f.etapa ?? ""} aria-label={"Momento de la foto " + (i + 1)}
+                  className="w-full rounded-md border bg-background p-1.5 text-xs"
+                  onChange={(e) => cambiar(fotos.map((g) => g.ruta === f.ruta ? { ...g, etapa: e.target.value === "antes" ? "antes" : e.target.value === "despues" ? "despues" : undefined } : g))}>
+                  <option value="">Sin clasificar</option><option value="antes">Antes del control</option><option value="despues">Después del control</option>
+                </select>
                 <Input disabled={!editable} value={f.nota} className="h-7 text-xs" aria-label={`Nombre de la foto ${i + 1}`} onChange={(e) => cambiar(fotos.map((g) => (g.ruta === f.ruta ? { ...g, nota: e.target.value.slice(0, 120) } : g)))} />
                 {editable && !demo && (
                   <Button variant="ghost" size="icon" className="size-7 shrink-0" aria-label={`Quitar la foto ${i + 1}`} onClick={async () => {
@@ -594,6 +620,7 @@ function FilaEditor({ f, editable, cambiar, quitar }: { f: FilaRiesgo; editable:
           </div>
         </div>
       </div>
+      {f.grupo === "mecanico" && <Inspeccion330 valor={f.ntp330} editable={editable} cambiar={(ntp330) => cambiar({ ntp330 })} />}
       <button type="button" onClick={() => setMas(!mas)} className="mt-2 text-xs font-medium text-primary hover:underline">{mas ? "Menos detalles" : "Fuente, posible daño y controles existentes"}</button>
       {mas && (
         <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -738,6 +765,8 @@ function PasoResultados({ x, set, editable, cerrada, puedeEditar, ev }: ConSet &
         <Tarjeta titulo="Riesgos por grupo"><DonaGrupos filas={x.filas} /></Tarjeta>
         <Tarjeta titulo="Matriz probabilidad × severidad"><MatrizRiesgos filas={x.filas} /></Tarjeta>
       </div>
+      <Prioridades330 filas={x.filas} />
+      {ev.tipo === "oficina" && <AmbienteOficina puestos={x.puestos} />}
       <Tarjeta titulo="Riesgos por puesto y nivel" ayuda="Los puestos con más riesgo arriba."><BarrasPuestos filas={x.filas} /></Tarjeta>
       <Tarjeta titulo="Cada grupo de riesgo"><FichasGrupo filas={x.filas} /></Tarjeta>
       <Tarjeta titulo="5. Conclusión" ayuda="Sale en el informe. Puedes partir de la propuesta y ajustarla.">

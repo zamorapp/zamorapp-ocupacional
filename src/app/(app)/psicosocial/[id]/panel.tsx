@@ -1,5 +1,6 @@
 "use client";
 
+import { AlcanceIstas, PlanPsicosocial } from "@/components/riesgos/plan-psicosocial";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -191,6 +192,7 @@ export function PanelPsicosocial({ ev, resultados, codigos, enlaceOficina, perfi
               <Input id="ac-nota" value={acuerdoNota} onChange={(e) => setAcuerdoNota(e.target.value)} disabled={!editable} maxLength={1000} placeholder="Ej. Acta n.º 14 del Comité SSL" />
             </div>
           </div>
+          <AlcanceIstas cantidad={Number(trabajadores)} />
           <div className="grid grid-cols-2 gap-3 sm:max-w-[20rem]">
             <div className="space-y-1.5">
               <Label htmlFor="ev-trab">Trabajadores</Label>
@@ -335,6 +337,7 @@ export function PanelPsicosocial({ ev, resultados, codigos, enlaceOficina, perfi
           </div>
         ) : (
           <div className="space-y-6">
+            {cerrada && <PlanPsicosocial res={resultados} medidas={medidas} />}
             <ResumenOficina dimensiones={resultados.dimensiones ?? []} total={resultados.total} />
             <ul className="space-y-3">
               {(resultados.dimensiones ?? []).map((d) => {
@@ -357,7 +360,7 @@ export function PanelPsicosocial({ ev, resultados, codigos, enlaceOficina, perfi
             </ul>
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
               {NIVELES.map((n) => <span key={n.nombre} className="inline-flex items-center gap-1.5"><span className={cn("size-2.5 rounded-sm", n.barra)} /> {n.nombre}: {n.que.toLowerCase()}</span>)}
-              <span>Prioritario = la mitad o más en rojo · A vigilar = más de un tercio (la referencia es un tercio).</span>
+              <span>Criterio interno de ZamorApp · Prioritario = la mitad o más en rojo · A vigilar = más de un tercio (la referencia es un tercio).</span>
             </div>
 
             {(resultados.grupos ?? []).length === 0 && !!resultados.sin_grupo && (

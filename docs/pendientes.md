@@ -6,6 +6,10 @@ Actualiza este archivo cada vez que algo se abra o se cierre.
 
 Publicación autorizada junto con Pulso vital. El selector múltiple en Generales y el formulario móvil guardan la selección en la nota privada sin alterar el motivo. Al desplegar, comprobar la revisión web, los dos paquetes firmados y la apertura de la versión instalada. La prueba local con base desechable no mide el tiempo completo de apertura en cada dispositivo.
 
+## Estudios de puestos · 12 de diciembre de 2026 · En revisión local
+
+La [guía de campo](estudios-preventivos.md) describe el selector, la NTP 330, la evidencia fotográfica, el ambiente de oficina y la lectura colectiva de CoPsoQ-istas21. Revisar con un profesional la aplicabilidad a la plantilla y el sector. No se incorporó la versión media. Sin publicación ni migración de estudios históricos.
+
 ## Interfaz de Inicio · 11 de diciembre de 2026
 
 Al publicar, comprobar la revisión de producción, el manifiesto móvil y la versión firmada de Escritorio. La versión instalada en cada equipo se comprueba por separado. La bitácora privada conserva el resultado de cada canal.
