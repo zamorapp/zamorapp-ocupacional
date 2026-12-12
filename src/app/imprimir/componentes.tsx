@@ -294,7 +294,7 @@ export function FirmaMedico({ d, etiqueta = "Médico evaluador", compacto }: { d
 export function FirmaTrabajador({ d }: { d: DatosDocumento }) {
   return (
     <div className="w-56 text-center text-[10.5px]">
-      <div className="doc-area-firma mb-1 h-14 border-b border-[#15201e]" />
+      <div data-firma-trabajador="" className="doc-area-firma mb-1 h-14 border-b border-[#15201e]" />
       <div className="text-[11.5px] font-bold">{d.trabajador.nombre}</div>
       <div className="text-doc-tenue">C.I. {d.trabajador.cedula} · {esParticular(d.empresa) ? "Paciente" : "Trabajador"}</div>
     </div>

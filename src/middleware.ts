@@ -128,5 +128,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icono.svg|manifest.webmanifest|sw.js|pulso-vital\\.js$|sin-conexion.html|.*\\.(?:png|jpg|svg|webp)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icono.svg|manifest.webmanifest|sw.js|pulso-vital\\.js$|firma-presencial$|sin-conexion.html|.*\\.(?:png|jpg|svg|webp)$).*)"],
 };

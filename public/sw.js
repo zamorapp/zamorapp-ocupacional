@@ -6,6 +6,8 @@ const CACHE = "zamorapp-v5";
 // Caché aparte y estable para /movil: una versión nueva de la app no puede borrar los archivos de la pantalla que
 // el teléfono necesita sin señal. Se renueva entera cada vez que /movil abre con internet.
 const MOVIL = "zamorapp-movil-v1";
+const FIRMA = "zamorapp-firma-v1";
+const PANTALLA_FIRMA = "/firma-presencial";
 const SIN_CONEXION = "/sin-conexion.html";
 // El actualizador conserva MOVIL. También debe conservar el logo y la pantalla de recuperación.
 const INTERFAZ = [SIN_CONEXION, "/icono.svg", "/zamorapp-marca.png", "/pulso-vital.js"];
@@ -17,7 +19,7 @@ self.addEventListener("install", (e) => {
 });
 
 self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== MOVIL).map((k) => caches.delete(k)))));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== MOVIL && k !== FIRMA).map((k) => caches.delete(k)))));
   self.clients.claim();
 });
 
@@ -76,6 +78,11 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(caches.match(request, { cacheName: MOVIL }).then((r) => r ?? fetch(request)));
     return;
   }
+  if (request.mode === "navigate" && url.pathname === PANTALLA_FIRMA && !url.search) {
+    e.respondWith(conTiempo(fetch(request), ESPERA_RED).catch(async () =>
+      (await caches.match(PANTALLA_FIRMA, {cacheName:FIRMA})) ?? caches.match(SIN_CONEXION)));
+    return;
+  }
   if (request.mode === "navigate") {
     if (url.pathname === "/movil") { e.respondWith(abrirMovil(request)); return; }
     // Cualquier otra pantalla sin señal: si el teléfono tiene la pantalla sin internet, se va a ella.
@@ -95,6 +102,29 @@ self.addEventListener("fetch", (e) => {
       ),
     );
   }
+});
+
+// Preparar exclusivamente la pantalla pública sin sesión. Las solicitudes y las firmas
+// nunca entran en la caché. El QR inicial se lee del fragmento, que no viaja por HTTP.
+self.addEventListener("message", e => {
+  if (e.data !== "preparar-firma" || !e.source?.url || new URL(e.source.url).pathname !== PANTALLA_FIRMA) return;
+  e.waitUntil((async () => {
+    const cache = await caches.open(FIRMA);
+    try {
+      const r = await fetch(PANTALLA_FIRMA, {credentials:"omit",redirect:"error",cache:"no-cache"});
+      if (!r.ok || !r.headers.get("content-type")?.includes("text/html")) return;
+      const html=await r.clone().text();
+      const archivos=[...new Set([...html.matchAll(/\/_next\/static\/[a-zA-Z0-9._%()[\]\/-]+\.(?:js|css|woff2?|ttf)/g)].map(m=>m[0]))];
+      if (!archivos.length || !html.includes("Firma presencial")) return;
+      await Promise.all(archivos.map(async p=>{
+        if (!await cache.match(p)) await cache.add(new Request(p,{credentials:"omit",redirect:"error"}));
+      }));
+      await cache.put(PANTALLA_FIRMA,r);
+      const guardar=new Set([PANTALLA_FIRMA,...archivos]);
+      for (const a of await cache.keys()) if (!guardar.has(new URL(a.url).pathname)) await cache.delete(a);
+    } catch { /* Sin red, comprobar la copia ya instalada. */ }
+    if (await cache.match(PANTALLA_FIRMA)) e.source.postMessage("firma-lista");
+  })());
 });
 
 self.addEventListener("push", (e) => {

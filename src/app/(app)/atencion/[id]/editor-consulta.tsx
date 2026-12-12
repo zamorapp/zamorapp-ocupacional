@@ -54,6 +54,7 @@ import { VistaRapida } from "./vista-rapida";
 import type { DeclaracionConsulta } from "../../accidentes/acciones";
 import { reglasDeListas } from "@/lib/declaracion";
 import { leerProcedimientos, guardarProcedimientos } from "@/lib/procedimientos-consulta";
+import { FirmasConsulta } from "@/components/firma/consulta";
 import { ProcedimientosConsulta } from "./procedimientos-consulta";
 import { TextosFrecuentes } from "./textos-frecuentes";
 import { confirmar } from "@/components/app/confirmar";
@@ -1296,6 +1297,10 @@ export function EditorConsulta({ inicial, trabajador, medico, firmadaEnSame = nu
               <ProcedimientosConsulta seleccion={procedimientos.seleccion} bloqueado={bloqueado}
                 onChange={(lista) => setD((x) => ({ ...x, observacionPrivada: guardarProcedimientos(leerProcedimientos(x.observacionPrivada).nota, lista) }))} />
             </Seccion>
+
+            {adjuntos && puedeFirmar && !bloqueado && <FirmasConsulta key={d.id} orgId={adjuntos.orgId} consultaId={d.id}
+              trabajadorId={trabajador.id} nombre={trabajador.nombre} cedula={trabajador.cedula} fecha={d.fecha} medico={medico ?? ""}
+              antes={async () => cambios ? guardarAntes() : true} originales={adjuntos.lista} ocupado={guardando} />}
 
             <Seccion titulo="Riesgos del puesto">
               <RiesgosPuesto valor={d.riesgos} cargo={trabajador.riesgosCargo ?? trabajador.riesgos} nombreCargo={trabajador.cargo}
