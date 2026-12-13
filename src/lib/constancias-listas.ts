@@ -11,7 +11,7 @@ import { crearClienteServidor } from "@/lib/supabase/server";
 // Constancias de aptitud listas para RR. HH. (Cesar, 31-oct): el PDF de la constancia de una consulta firmada se arma
 // con la sesión del personal de salud y se guarda en la base (guardar_constancia_lista), que responde sola las
 // solicitudes «Copia de constancia de aptitud» que lo esperaban y lo deja para el correo diario de la empresa.
-// Solo se arma lo que alguien espera (constancias_por_preparar): una solicitud abierta o el envío automático activo.
+// La bandeja prepara aptitudes firmadas aunque no haya una solicitud ni envío automático.
 // Nunca hace fallar la firma ni la pantalla: corre después de responder (after) y se traga los errores.
 
 type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
@@ -39,7 +39,12 @@ async function preparar(supabase: Cliente, cookie: string, consultas: string[] |
   return salida;
 }
 
-// Tras firmar (una o varias): arma ya las constancias que alguien espera
+export async function prepararParaPortal(id: string) {
+  const [supabase, cookie] = await Promise.all([crearClienteServidor(), cookieDeSesion()]);
+  return preparar(supabase,cookie,[id],1);
+}
+
+// Tras firmar, la bandeja procesa las aptitudes permitidas.
 export async function prepararConstanciasLuego(consultas: string[]) {
   if (!supabaseConfigurado || !consultas.length) return;
   const sesion = await obtenerSesion();

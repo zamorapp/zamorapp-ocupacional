@@ -7,6 +7,7 @@ import { consultasDe, paciente, repososDe } from "@/lib/movil/datos";
 import type { Motor } from "@/lib/movil/motor";
 import { cn } from "@/lib/utils";
 import type { Vista } from "./trabajo";
+import { ArchivosMoviles } from "./archivos";
 
 const s = (v: unknown) => (v == null ? "" : String(v));
 const ESTADO: Record<string, { t: string; c: string }> = {
@@ -41,6 +42,7 @@ export function Ficha({ motor, id, ir, volver }: { motor: Motor; id: string; ir:
       {pendiente("public.trabajadores", id) && <p className="rounded-lg bg-aviso/15 px-3 py-2 text-xs text-aviso-texto">Registrado en este teléfono: sube al haber señal.</p>}
 
       <Button className="h-12 w-full text-base" onClick={() => ir({ v: "consulta", trabajadorId: id })}><ClipboardPlus /> Nueva consulta</Button>
+      <ArchivosMoviles key={id} motor={motor} id={id}/>
 
       <section className="space-y-2">
         <h3 className="text-sm font-semibold">Consultas ({consultas.length})</h3>

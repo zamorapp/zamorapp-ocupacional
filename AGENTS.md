@@ -2,9 +2,13 @@
 
 Lee este archivo completo antes de tocar nada. Después lee, en este orden, lo que necesites de `docs/`.
 
+## Continuidad y control de entrega · 13 de diciembre de 2026
+
+Verifica el árbol de la rama frente al canal publicado. El acceso de desarrollo puede apuntar a otra rama. Trabaja en segundo plano y con datos de ensayo. Al cambiar el portal, prueba los filtros con más de 300 órdenes, el último segundo, dos empresas, permisos revocados y la recuperación de una copia pendiente. Contrasta el inventario fiscal y los hashes en ambos destinos. Registra versión, comprobaciones y pendientes en la bitácora privada.
+
 ## Firma presencial · 12 de diciembre de 2026
 
-En /firma-presencial, comprueba el lienzo en vertical y horizontal, el giro con tinta, los controles y las tres solicitudes independientes. Conserva el formato del QR, la confirmación voluntaria, el borrado y el uso sin red. La ampliación está en revisión local. Consulta el estado en [pendientes](docs/pendientes.md).
+En /firma-presencial, comprueba el lienzo en vertical y horizontal, el giro con tinta, los controles y las tres solicitudes independientes. Conserva el formato del QR, la confirmación voluntaria, el borrado y el uso sin red. La ampliación se publicó en la integración 447. Verifica el archivo privado después de firmar y distingue la copia de impresión del envío automático. Consulta el estado en [pendientes](docs/pendientes.md).
 
 ## Interfaz y verificación · 11 de diciembre de 2026
 

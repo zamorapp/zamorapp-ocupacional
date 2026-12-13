@@ -23,21 +23,28 @@ const nOrden = (n: number) => String(n).padStart(5, "0");
 export default async function OrdenesYRelacion({ searchParams }: { searchParams: Promise<{ empresa?: string } & FiltroRelacion> }) {
   const q = await searchParams;
   // RR. HH. sin el permiso «Ver relación de atendidos» (Usuarios y roles) no entra aquí
-  if (!puedePortal(await obtenerSesion(), "relacion")) notFound();
+  const sesion = await obtenerSesion();
+  if (!sesion.rol || ["supervisor","delegado_prevencion","trabajador"].includes(sesion.rol) || !puedePortal(sesion, "relacion")) notFound();
   const [todas, activa] = await Promise.all([listarEmpresas(true), empresaActivaId()]);
   const empresas = soloEmpresas(todas);
   const empresa = empresas.find((e) => e.id === q.empresa) ?? empresas.find((e) => e.id === activa) ?? empresas[0] ?? null;
   const { mes, desde, hasta, periodo, etiqueta, consulta, referencia, anterior, siguiente } = rangoRelacion(q);
-  const [ordenes, filas] = empresa ? await Promise.all([listarOrdenes(empresa.id, desde, hasta), relacionMensual(empresa.id, desde, hasta)]) : [[], []];
-  const r = resumenRelacion(filas);
+  const [ordenes, filas] = empresa ? await Promise.all([listarOrdenes(empresa.id, desde, hasta).catch(() => null), relacionMensual(empresa.id, desde, hasta)]) : [[], []];
   const parametros = (filtro: FiltroRelacion) => new URLSearchParams({ ...(empresa ? { empresa: empresa.id } : {}), ...filtro }).toString();
+  if (!ordenes) return <Card className="mx-auto max-w-lg p-6" role="alert">
+    <CardTitle>No se pudieron cargar las órdenes</CardTitle>
+    <p>Comprueba la conexión. Se conservaron la empresa y el período elegidos.</p>
+    <Button asChild><a href={`/portal/ordenes?${parametros(consulta)}`}>Reintentar</a></Button>
+    <Link href="/portal" className="underline">Volver al portal</Link>
+  </Card>;
+  const r = resumenRelacion(filas);
   const enlace = (filtro: FiltroRelacion) => `/portal/ordenes?${parametros(filtro)}`;
   const qs = parametros(consulta);
   const trabajadores = ordenes.reduce((s, o) => s + o.total, 0);
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
-      <Refrescar />
+      <Refrescar org={sesion.demo?null:sesion.orgId} />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <Link href="/portal" className="mb-1 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> Portal</Link>

@@ -432,6 +432,28 @@ export async function cambiarPermisosPortal(miembroId: string, permisos: string[
   }
 }
 
+// El administrador delimita la cobertura sin modificar el rol ni habilitar acceso clínico.
+export async function asignarEmpresas(miembroId: string, ids: string[]): Promise<Resultado> {
+  try {
+    const {sesion,supabase} = await contexto(["administrador"]);
+    if (!sesion.orgId || !Array.isArray(ids) || !ids.length ||
+        ids.some(id=>typeof id!=="string" || !/^[0-9a-f-]{36}$/i.test(id))) {
+      return {ok:false,mensaje:"Selecciona al menos una empresa."};
+    }
+    const unicas=Array.from(new Set(ids));
+    const {data: validas,error: e}=await supabase.from("empresas").select("id")
+      .eq("org_id",sesion.orgId).in("id",unicas);
+    if (e || validas?.length!==unicas.length) return {ok:false,mensaje:"Revisa las empresas seleccionadas."};
+    const {data,error}=await supabase.from("miembros").update({empresas_permitidas:unicas})
+      .eq("org_id",sesion.orgId).eq("id",miembroId).neq("usuario_id",sesion.usuarioId)
+      .in("rol",["medico","gerente_empresa","supervisor","delegado_prevencion","auditor"])
+      .select("id").maybeSingle();
+    if(error || !data) return {ok:false,mensaje:"No se pudo cambiar el alcance de este perfil."};
+    invalidarEmpresas(); invalidarSesion(); revalidatePath("/configuracion/usuarios");
+    return {ok:true,mensaje:"Acceso limitado a las empresas seleccionadas."};
+  } catch(e) {return fallo(e);}
+}
+
 export async function cambiarRol(miembroId: string, rol: Rol, activo: boolean, accesoClinico: boolean): Promise<Resultado> {
   try {
     const { sesion, supabase } = await contexto(["administrador"]);

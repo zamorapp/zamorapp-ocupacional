@@ -9,7 +9,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ETIQUETA_ROL, ROLES_EMPRESA, type Rol } from "@/lib/sesion-roles";
-import { cambiarPermisosPortal, cambiarRol, guardarUsuarioIngreso, reiniciarDosPasos, type Resultado } from "../acciones";
+import { asignarEmpresas, cambiarPermisosPortal, cambiarRol, guardarUsuarioIngreso, reiniciarDosPasos, type Resultado } from "../acciones";
 import { CasillasPermisos } from "@/components/app/permisos-portal";
 import { PERMISOS_PORTAL } from "@/lib/permisos-portal";
 import type { Miembro } from "./page";
@@ -51,6 +51,23 @@ export function GestionUsuarios({ miembros, yo, esAdmin, empresas }: { miembros:
                 <div className="truncate font-medium">{m.nombre || m.correo}{m.usuario_id === yo && " (tú)"}</div>
                 <div className="truncate text-sm text-muted-foreground">{m.correo}{m.empresas?.length ? ` · ${m.empresas.map((id) => nombreEmpresa.get(id) ?? "").join(", ")}` : ""}</div>
                 {(esAdmin || m.usuario) && <UsuarioCorto miembro={m} editable={esAdmin} alGuardar={setAviso} />}
+                {esAdmin && m.usuario_id!==yo && ["medico","gerente_empresa","supervisor","delegado_prevencion","auditor"].includes(m.rol) && (
+                  <details className="mt-2 text-sm" key={JSON.stringify(m.empresas)}>
+                    <summary className="cursor-pointer font-medium text-primary">Empresas autorizadas · {m.empresas?.length ?? "Sin lista específica"}</summary>
+                    <form className="mt-2 space-y-2" onSubmit={ev=>{
+                      ev.preventDefault();
+                      const ids=new FormData(ev.currentTarget).getAll("empresa").map(String);
+                      iniciar(async()=>setAviso(await asignarEmpresas(m.id,ids)));
+                    }}>
+                      <p className="text-xs text-muted-foreground">Al guardar, solo tendrá acceso a las empresas marcadas. El rol y sus permisos se conservan.</p>
+                      <div className="max-h-48 overflow-y-auto rounded-lg border p-2">{empresas.map(emp=>
+                        <label className="flex min-h-9 items-center gap-2" key={emp.id}><input type="checkbox" name="empresa" value={emp.id} defaultChecked={!!m.empresas?.includes(emp.id)}/>{emp.nombre}</label>
+                      )}</div>
+                      <Button size="sm" variant="outline" disabled={ocupado}>Guardar empresas</Button>
+                    </form>
+                  </details>
+                )}
+                {esAdmin && m.rol==="gerente_empresa" && m.permisos_portal==null && <p className="mt-2 text-xs text-muted-foreground">Este perfil tiene todos los permisos del portal. Revisa si necesita descargas y nómina.</p>}
                 {ROLES_EMPRESA.includes(m.rol) && m.rol !== "trabajador" && (
                   esAdmin
                     ? <div className="mt-2"><CasillasPermisos compacto valor={m.permisos_portal ?? null} deshabilitado={ocupado}

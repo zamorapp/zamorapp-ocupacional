@@ -1,24 +1,28 @@
-# Pendientes (corte: 26-nov-2026)
+# Seguimiento · 13 de diciembre de 2026
 
 Actualiza este archivo cada vez que algo se abra o se cierre.
 
+## Portal, constancias y continuidad
+
+Validar cada publicación con dos empresas de ensayo y una cuenta médica. Comprobar recepción, generación del PDF, descarga y corrección por separado. Contrastar restauración de archivos y selección fiscal. El estado por equipo se registra en la bitácora privada tras publicar cada canal.
+
 ## Firma presencial del trabajador · 12 de diciembre de 2026
 
-La versión 26db190 y Escritorio 0.1.624 incluyen la firma presencial. Se comprobó el intercambio entre el teléfono y la computadora en una prueba sin registro clínico. La ampliación del lienzo está en revisión local y pendiente de aprobación para publicar. Tras desplegar, preparar el teléfono con internet y volver a probar los dos QR, el giro y la impresión. La prueba de dibujo no valida el archivo y la sincronización de adjuntos reales.
+La versión 26db190 y Escritorio 0.1.624 incluyen la firma presencial. Se comprobó el intercambio entre el teléfono y la computadora en una prueba sin registro clínico. La ampliación del lienzo está publicada en la integración 447 y Escritorio 0.1.625. Para un teléfono nuevo, preparar el teléfono con internet y volver a probar los dos QR, el giro y la impresión. La prueba de dibujo no valida el archivo y la sincronización de adjuntos reales.
 
 ## Procedimientos en consulta · 11 de diciembre de 2026
 
 Publicación autorizada junto con Pulso vital. El selector múltiple en Generales y el formulario móvil guardan la selección en la nota privada sin alterar el motivo. Al desplegar, comprobar la revisión web, los dos paquetes firmados y la apertura de la versión instalada. La prueba local con base desechable no mide el tiempo completo de apertura en cada dispositivo.
 
-## Estudios de puestos · 12 de diciembre de 2026 · En revisión local
+## Estudios de puestos · 12 de diciembre de 2026 · Integración 446 publicada
 
-La [guía de campo](estudios-preventivos.md) describe el selector, la NTP 330, la evidencia fotográfica, el ambiente de oficina y la lectura colectiva de CoPsoQ-istas21. Revisar con un profesional la aplicabilidad a la plantilla y el sector. No se incorporó la versión media. Sin publicación ni migración de estudios históricos.
+La [guía de campo](estudios-preventivos.md) describe el selector, la NTP 330, la evidencia fotográfica, el ambiente de oficina y la lectura colectiva de CoPsoQ-istas21. Revisar con un profesional la aplicabilidad a la plantilla y el sector. No se incorporó la versión media. Se conservaron los estudios históricos.
 
 ## Interfaz de Inicio · 11 de diciembre de 2026
 
 Al publicar, comprobar la revisión de producción, el manifiesto móvil y la versión firmada de Escritorio. La versión instalada en cada equipo se comprueba por separado. La bitácora privada conserva el resultado de cada canal.
 
-## Último publicado
+## Historial de entregas anteriores
 - Web y móvil (tanda 26, PR #402): **actividad de RR. HH. por empresa y avisos de evaluaciones firmadas y constancias listas**. Migración `20261126042747` aplicada y verificada en Supabase antes de la fusión. La tanda también actualiza Next.js y PostCSS, corrige el latido web, estabiliza la prueba de avisos y mejora el arranque y diagnóstico de Escritorio. La prueba de Windows sigue en curso al registrar este corte.
 - Web en `main` 8329d0ca (tanda 24, 20-nov): **#400 registro de especialistas para las referencias** (migración 971, aplicada y verificada en producción antes de fusionar; frase de Cesar: «sí especialistas»). Pantalla en Configuración › Especialistas, selector en Interconsultas, carta «Especialista en …» con su consultorio.
 - Tanda 23 (20-nov): #399 WhatsApp de la agenda pide el número al momento si la ficha no tiene teléfono (frase: «sí teléfono»); escritorio **0.1.529**.

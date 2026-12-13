@@ -1,4 +1,4 @@
-// Respaldo de los archivos de zamorApp (adjuntos y solicitudes del Storage) en la PC y en Google Drive.
+// Respaldo de los archivos de zamorApp (adjuntos, solicitudes, proyectos y escaneos fiscales) en la PC y en Google Drive.
 // Uso: DATABASE_URL="postgresql://..." node scripts/respaldo-archivos.mjs <carpeta> [<carpeta2> ...]
 // Para incorporar archivos previos a la última copia, pasar --desde-inicio antes de las carpetas.
 // Sin llaves nuevas: con la clave de la base deja un pase de un solo uso (10 min) y la función respaldo-archivos de
@@ -20,13 +20,15 @@ const funcion = process.env.RESPALDO_FUNCION_URL ?? urlFuncion(url);
 const indiceRuta = path.join(carpetas[0], "indice.json");
 
 const indice = leerIndice();
+const huella = (archivo) => crypto.createHash("sha256").update(fs.readFileSync(archivo)).digest("hex");
+const completo = revisarDesdeInicio || indice.inventarioFiscal !== true;
 const bajados = [];
 const errores = [];
 let archivos = [];
 try {
   const pase = crypto.randomBytes(32).toString("hex");
   await conBase((c) => c.query("insert into public.pases_respaldo (huella) values ($1)", [crypto.createHash("sha256").update(pase).digest("hex")]));
-  const r = await fetch(funcion, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pase, desde: revisarDesdeInicio ? null : indice.hasta }),
+  const r = await fetch(funcion, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pase, desde: completo ? null : indice.hasta }),
     signal: AbortSignal.timeout(60_000) });
   const cuerpo = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(`la función respondió ${r.status}: ${cuerpo.error ?? ""}`);
@@ -41,7 +43,7 @@ for (const a of archivos) {
   try {
     const destino = rutaSegura(carpetas[0], a.bucket, a.nombre);
     const previo = indice.archivos[clave];
-    if (previo?.cambiado === a.cambiado && fs.existsSync(destino)) continue;
+    if (previo?.cambiado === a.cambiado && previo.sha256 && fs.existsSync(destino) && huella(destino) === previo.sha256) continue;
     if (!a.url) throw new Error("sin enlace firmado");
     const r = await fetch(a.url, { signal: AbortSignal.timeout(120_000) });
     if (!r.ok) throw new Error(`descarga ${r.status}`);
@@ -50,13 +52,16 @@ for (const a of archivos) {
     fs.mkdirSync(path.dirname(destino), { recursive: true });
     fs.writeFileSync(`${destino}.parcial`, contenido);
     fs.renameSync(`${destino}.parcial`, destino);
-    indice.archivos[clave] = { cambiado: a.cambiado, bytes: contenido.length };
+    const sha256 = crypto.createHash("sha256").update(contenido).digest("hex");
+    if (huella(destino) !== sha256) throw new Error("La copia local no coincide con el original");
+    indice.archivos[clave] = { cambiado: a.cambiado, bytes: contenido.length, sha256 };
     bajados.push(clave);
   } catch (e) {
     errores.push(`${clave}: ${e.message}`);
   }
 }
 // Solo se avanza la fecha si todo bajó: lo que falló se vuelve a pedir la próxima vez
+if (!errores.length && completo) indice.inventarioFiscal = true;
 if (!errores.length && archivos.length) {
   const masReciente = archivos.map((a) => a.cambiado).sort().at(-1);
   if (!indice.hasta || Date.parse(masReciente) > Date.parse(indice.hasta)) indice.hasta = masReciente;
@@ -64,7 +69,19 @@ if (!errores.length && archivos.length) {
 fs.mkdirSync(carpetas[0], { recursive: true });
 fs.writeFileSync(indiceRuta, JSON.stringify(indice));
 
-// Las demás carpetas (Drive) se ponen al día con la de la PC: lo que falte o haya cambiado de tamaño
+// Verificar la copia local antes de replicarla. Si algo falta o cambió, recuperarlo en el próximo inventario.
+for (const [clave, item] of Object.entries(indice.archivos)) {
+  try {
+    const [bucket, ...ruta] = clave.split("/");
+    if (item.sha256 && huella(rutaSegura(carpetas[0], bucket, ruta.join("/"))) !== item.sha256) throw new Error();
+  } catch {
+    errores.push(`${clave}: revisar el original local`);
+    indice.inventarioFiscal = false;
+  }
+}
+if (indice.inventarioFiscal === false) fs.writeFileSync(indiceRuta, JSON.stringify(indice));
+
+// Las demás carpetas (Drive) se ponen al día con la de la PC, incluso si solo cambiaron los bytes.
 let copiados = 0;
 const guardados = [carpetas[0]];
 for (const carpeta of carpetas.slice(1)) {
@@ -74,9 +91,13 @@ for (const carpeta of carpetas.slice(1)) {
     for (const relativa of recorrer(carpetas[0])) {
       const origen = path.join(carpetas[0], relativa);
       const destino = path.join(carpeta, relativa);
-      if (fs.existsSync(destino) && fs.statSync(destino).size === fs.statSync(origen).size) continue;
+      const esperado = huella(origen);
+      const registrado = indice.archivos[relativa.split(path.sep).join("/")]?.sha256;
+      if (registrado && registrado !== esperado) throw new Error("No se replicó un archivo local alterado");
+      if (fs.existsSync(destino) && huella(destino) === esperado) continue;
       fs.mkdirSync(path.dirname(destino), { recursive: true });
       fs.copyFileSync(origen, destino);
+      if (huella(destino) !== esperado) throw new Error("La copia secundaria no coincide con el original");
       copiados++;
     }
     fs.copyFileSync(indiceRuta, path.join(carpeta, "indice.json")); // para retomar desde Drive en otra PC
@@ -120,7 +141,7 @@ function* recorrer(base, relativa = "") {
 function leerIndice() {
   try {
     const i = JSON.parse(fs.readFileSync(indiceRuta, "utf8"));
-    return { hasta: i.hasta ?? null, archivos: i.archivos ?? {} };
+    return { hasta: i.hasta ?? null, archivos: i.archivos ?? {}, inventarioFiscal: i.inventarioFiscal === true };
   } catch {
     return { hasta: null, archivos: {} };
   }
