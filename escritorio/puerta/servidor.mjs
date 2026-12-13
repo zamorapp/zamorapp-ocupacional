@@ -73,11 +73,14 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
   const GESTIONES_NUBE = new Set(["/rest/v1/agentes_gestiones", "/rest/v1/rpc/decidir_gestion_agente"]);
   const FACTURAS_FISCALES_NUBE = new Set(["/rest/v1/facturas_fiscales", "/rest/v1/rpc/registrar_factura_fiscal",
     "/rest/v1/rpc/destinatarios_factura_fiscal", "/rest/v1/rpc/compartir_factura_fiscal"]);
+  const RPC_VIGILANCIA = "/rest/v1/rpc/vigilancia_preventiva";
+  const VIGILANCIA_NUBE = new Set(["/rest/v1/entrega_resultados", "/rest/v1/restricciones_laborales",
+    "/rest/v1/protocolos_puesto", RPC_VIGILANCIA]);
   const SIEMPRE_NUBE = ["/rest/v1/rpc/requiere_dos_pasos", "/rest/v1/rpc/falta_segundo_paso", "/rest/v1/rpc/miembros_con_correo",
     "/rest/v1/rpc/estado_respaldo", "/rest/v1/rpc/limpieza_estado",
     // Puerta para agentes: las llaves y su registro viven solo en la nube (la copia no los trae). Sin internet la
     // copia responde vacío con «local: true» y la pantalla dice que requiere internet
-    "/rest/v1/rpc/agentes_estado", "/rest/v1/seguimiento_riesgos", ...ACTIVIDAD_NUBE, ...NOMINA_NUBE, ...REMISIONES_NUBE, ...GESTIONES_NUBE, ...FACTURAS_FISCALES_NUBE];
+    "/rest/v1/rpc/agentes_estado", "/rest/v1/seguimiento_riesgos", ...VIGILANCIA_NUBE, ...ACTIVIDAD_NUBE, ...NOMINA_NUBE, ...REMISIONES_NUBE, ...GESTIONES_NUBE, ...FACTURAS_FISCALES_NUBE];
   const faltaSegundoPaso = (quien) => exigeDosPasos(quien.u) && quien.aal === "aal1";
   // Qué hay en la copia: las tablas que sincronizan y los catálogos, más las vistas que solo usan esas tablas.
   // Una lectura que toque algo que la copia no trae (p. ej. accesos) va a la nube: así ninguna pantalla sale vacía
@@ -930,10 +933,12 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
         const quien = usuarioDe(req);
         if (!quien) return responder(res, 401, { code: "PGRST301", message: "Sesión vencida o no válida" });
         if (segundoPasoSinNube(quien.u, quien.aal)) return responder(res, 401, { code: "PGRST301", message: "La verificación en dos pasos venció en la nube. Vuelve a entrar.", details: null, hint: null });
-        const lectura = ruta.startsWith("/rest/v1/") && await soloLectura(req);
+        // Las rutas de vigilancia se comparan completas y sin parámetros. No pasan por la bandeja ni el catálogo local.
+        const vigilancia = VIGILANCIA_NUBE.has(ruta);
+        const lectura = ruta.startsWith("/rest/v1/") && (ruta === RPC_VIGILANCIA || await soloLectura(req));
         if (ruta.startsWith("/storage/v1/") && !faltaSegundoPaso(quien) && await adjuntos.atender(req, res, ruta, crudo, quien, responder)) return;
         // Guardar en la PC: la base local responde al instante (con o sin internet) y la bandeja sube el cambio
-        if (!lectura && await escrituraLocal(req)) {
+        if (!lectura && !vigilancia && await escrituraLocal(req)) {
           // Guardar en la PC exige el segundo paso igual que la nube (aplicar_cambios lo vuelve a exigir al subir)
           if (faltaSegundoPaso(quien)) return responder(res, 403, { code: "dos_pasos", message: "Falta la verificación en dos pasos: entra con Windows Hello o escribe el código de 6 dígitos.", details: null, hint: null });
           await aLaCopia(req, res, crudo);
@@ -952,7 +957,7 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
         const rpcNube = /^\/rest\/v1\/rpc\/([a-z_0-9]+)/.exec(ruta)?.[1];
         // Una escritura en la nube solo obliga a leer de la nube si toca algo que la copia trae (una función se
         // supone que sí, salvo los avisos y limpiezas de RPC_SIN_ESPERA)
-        const tocaLaCopia = !lectura && ruta.startsWith("/rest/v1/") && (rpcNube ? !RPC_SIN_ESPERA.has(rpcNube) : await lecturaEnCopia(req));
+        const tocaLaCopia = !lectura && !vigilancia && ruta.startsWith("/rest/v1/") && (rpcNube ? !RPC_SIN_ESPERA.has(rpcNube) : await lecturaEnCopia(req));
         if (enLinea && await aLaNube(req, res, crudo, quien.uid)) {
           if (tocaLaCopia) {
             ultimaEscritura = performance.now();
@@ -962,6 +967,7 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
           await adjuntos.alBorrar(req, crudo, res.statusCode);
           return;
         }
+        if (vigilancia) return responder(res, 503, { code: "offline", message: "La vigilancia preventiva requiere internet. Vuelve a conectarte para consultar o registrar cambios." });
         if (ruta === "/rest/v1/seguimiento_riesgos") return responder(res, 503, { code: "offline", message: "El seguimiento preventivo requiere internet" });
         if (ACTIVIDAD_NUBE.has(ruta)) return responder(res, 503, { code: "offline", message: "La actividad de RR. HH. y sus documentos requieren internet" });
         if (GESTIONES_NUBE.has(ruta)) return responder(res, 503, { code: "offline", message: "La revisión de propuestas requiere internet" });

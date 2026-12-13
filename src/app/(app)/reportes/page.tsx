@@ -98,6 +98,10 @@ export default async function Reportes({ searchParams }: Props) {
       </div>
 
       <SelectorPeriodo key={`${periodo.desde}${periodo.hasta}${empresaId}`} periodo={periodo} inicioEmpresa={empresa?.mesInicioGestion ?? 1} empresa={empresa?.razonSocial ?? null} />
+      {sesion.clinico && ["gerente_medico","medico"].includes(sesion.rol ?? "") &&
+        <Link href="/vigilancia-preventiva" className="block rounded-xl border bg-card p-4 text-sm font-semibold text-primary hover:bg-muted">
+          Vigilancia preventiva · Señales de las últimas cinco semanas y protocolos por puesto
+        </Link>}
       <AvisoPropuestas n={pendientes} />
 
       {!r ? (
