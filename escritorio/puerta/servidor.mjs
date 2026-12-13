@@ -77,7 +77,7 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
     "/rest/v1/rpc/estado_respaldo", "/rest/v1/rpc/limpieza_estado",
     // Puerta para agentes: las llaves y su registro viven solo en la nube (la copia no los trae). Sin internet la
     // copia responde vacío con «local: true» y la pantalla dice que requiere internet
-    "/rest/v1/rpc/agentes_estado", ...ACTIVIDAD_NUBE, ...NOMINA_NUBE, ...REMISIONES_NUBE, ...GESTIONES_NUBE, ...FACTURAS_FISCALES_NUBE];
+    "/rest/v1/rpc/agentes_estado", "/rest/v1/seguimiento_riesgos", ...ACTIVIDAD_NUBE, ...NOMINA_NUBE, ...REMISIONES_NUBE, ...GESTIONES_NUBE, ...FACTURAS_FISCALES_NUBE];
   const faltaSegundoPaso = (quien) => exigeDosPasos(quien.u) && quien.aal === "aal1";
   // Qué hay en la copia: las tablas que sincronizan y los catálogos, más las vistas que solo usan esas tablas.
   // Una lectura que toque algo que la copia no trae (p. ej. accesos) va a la nube: así ninguna pantalla sale vacía
@@ -962,6 +962,7 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
           await adjuntos.alBorrar(req, crudo, res.statusCode);
           return;
         }
+        if (ruta === "/rest/v1/seguimiento_riesgos") return responder(res, 503, { code: "offline", message: "El seguimiento preventivo requiere internet" });
         if (ACTIVIDAD_NUBE.has(ruta)) return responder(res, 503, { code: "offline", message: "La actividad de RR. HH. y sus documentos requieren internet" });
         if (GESTIONES_NUBE.has(ruta)) return responder(res, 503, { code: "offline", message: "La revisión de propuestas requiere internet" });
         if (NOMINA_NUBE.has(ruta)) return responder(res, 503, { code: "offline", message: "La revisión de nómina requiere internet" });

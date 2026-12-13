@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { hoyCaracas } from "@/lib/fecha";
+import { faltaAccion } from "@/lib/seguimiento-riesgos";
 import { limpiar330, pendiente330 } from "@/lib/accidentes-330";
 import { ambientePendiente, aplicarAPuesto, clavePuesto, DEPTO_VALIDO, GRUPO_VALIDO, MEDICIONES, MAX_FOTOS_PUESTO, nivelFila, ROLES_PUESTOS, ROLES_RIESGOS, TIPO_VALIDO, TIPOS_EVALUACION, type FilaRiesgo, type Mapa, type PuestoEvaluado } from "@/lib/riesgos-puesto";
 import type { GrupoRiesgo, Valoracion } from "@/lib/puestos-tipos";
@@ -126,6 +127,8 @@ export async function guardarEvaluacionRiesgos(id: string, x: CambiosRiesgos, ce
     const sinUbicar = campos.filas.filter((f) => (nivelFila(f)?.n ?? 0) >= 10 && !enMapa.has(f.id)).length;
     if (sinUbicar) return { ok: false, mensaje: `Faltan ${sinUbicar} riesgos altos o críticos por ubicar en el mapa (paso 4).` };
     if (campos.filas.some(pendiente330)) return { ok: false, mensaje: "Completa la evaluación NTP 330 del paso 3 antes de cerrar." };
+    if (new Set(campos.filas.map(f=>f.id)).size !== campos.filas.length) return { ok:false, mensaje:"Revisa las filas duplicadas antes de cerrar." };
+    if (campos.filas.some(faltaAccion)) return { ok:false, mensaje:"En el paso 3 especifica medida, tipo, responsable y plazo para cada riesgo prioritario." };
     if (!campos.conclusion) return { ok: false, mensaje: "Escribe la conclusión antes de cerrar (paso 5)." };
     if (!campos.filas.length) return { ok: false, mensaje: "Agrega al menos un riesgo antes de cerrar." };
     const sin = campos.filas.filter((f) => !f.p || !f.s).length;
@@ -167,6 +170,9 @@ export async function borrarEvaluacionRiesgos(id: string): Promise<Resultado> {
   const { data: ev } = await c.supabase.from("evaluaciones_riesgos").select("estado, mapa, puestos").eq("id", id).maybeSingle();
   if (!ev) return { ok: false, mensaje: "La evaluación ya no existe." };
   if (ev.estado === "cerrada") return { ok: false, mensaje: "Una evaluación cerrada no se borra." };
+  const {data: historial,error: lectura} = await c.supabase.from("seguimiento_riesgos").select("version").eq("evaluacion_id",id).limit(1);
+  if (lectura || !historial) return {ok:false,mensaje:"No se pudo comprobar el historial preventivo. Revisa la conexión antes de borrar."};
+  if (historial.length) return {ok:false,mensaje:"Se conserva el estudio porque tiene seguimiento preventivo registrado."};
   const archivos = [(ev.mapa as Mapa | null)?.plano, ...((ev.puestos as PuestoEvaluado[] | null) ?? []).flatMap((p) => (p.fotos ?? []).map((f) => f.ruta))].filter((r): r is string => Boolean(r));
   if (archivos.length) await c.supabase.storage.from("mapas-riesgo").remove(archivos);
   const { data, error } = await c.supabase.from("evaluaciones_riesgos").delete().eq("id", id).select("id");
@@ -194,17 +200,20 @@ export async function aplicarRiesgosAPuestos(id: string): Promise<Resultado> {
   if (!porPuesto.size) return { ok: false, mensaje: "Ningún riesgo está ligado a un puesto registrado de la empresa." };
   const { data: puestos, error: e2 } = await supabase.from("puestos").select("id, riesgos, evaluacion").eq("empresa_id", ev.empresa_id as string).in("id", [...porPuesto.keys()]);
   if (e2) return { ok: false, mensaje: explicar(e2) };
+  if (puestos?.length!==porPuesto.size) return { ok:false,mensaje:"Faltan puestos o permisos. Comprueba la empresa y los puestos vinculados antes de aplicar la matriz." };
   let agregados = 0, actualizados = 0, hechos = 0;
   for (const p of puestos ?? []) {
     const r = aplicarAPuesto({ riesgos: (p.riesgos ?? {}) as Partial<Record<GrupoRiesgo, string[]>>, evaluacion: (p.evaluacion ?? {}) as Record<string, Valoracion> }, porPuesto.get(p.id as string) ?? []);
     const { data, error } = await supabase.from("puestos")
       .update({ riesgos: r.riesgos, evaluacion: r.evaluacion, evaluado_por: sesion.usuarioId, evaluado_en: hoyCaracas() })
-      .eq("id", p.id as string).select("id");
+      .eq("id", p.id as string).eq("empresa_id",ev.empresa_id as string).select("id");
     if (error) return { ok: false, mensaje: `Se actualizaron ${hechos} puestos; el siguiente falló: ${explicar(error)}` };
     if (!data?.length) return { ok: false, mensaje: `Se actualizaron ${hechos} puestos; no tienes permiso sobre los demás.` };
     hechos++; agregados += r.agregados; actualizados += r.actualizados;
   }
-  await supabase.from("evaluaciones_riesgos").update({ aplicada_en: hoyCaracas() }).eq("id", id);
+  const marca = await supabase.from("evaluaciones_riesgos").update({ aplicada_en: hoyCaracas() }).eq("id", id)
+    .eq("empresa_id",ev.empresa_id as string).eq("estado","cerrada").select("id");
+  if (marca.error || !marca.data?.length) return {ok:false,mensaje:`Se actualizaron ${hechos} puestos. No se confirmó la fecha de aplicación. Revisa el estudio.`};
   revalidatePath(`/riesgos/${id}`);
   revalidatePath(`/empresas/${ev.empresa_id}`);
   revalidatePath("/evaluaciones");

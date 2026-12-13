@@ -85,12 +85,15 @@ export async function atenderSolicitud(_: Resultado | null, d: FormData): Promis
   if (!id || !estado || !ESTADOS.includes(estado)) return { ok: false, mensaje: "Datos incompletos." };
   const supabase = await crearClienteServidor();
   const [{ data: s }, { data: previa }] = await Promise.all([
-    supabase.from("solicitudes").select("id, org_id, empresa_id, trabajador_id").eq("id", id).maybeSingle(),
-    supabase.from("solicitudes_respuesta").select("documento_ruta").eq("id", id).maybeSingle(),
+    supabase.from("solicitudes").select("id, org_id, empresa_id, trabajador_id, solo_salud, actualizado_en, version")
+      .eq("id", id).eq("org_id", sesion.orgId).maybeSingle(),
+    supabase.from("solicitudes_respuesta").select("documento_ruta, documento_nombre").eq("id", id).maybeSingle(),
   ]);
   if (!s) return { ok: false, mensaje: "Solicitud no encontrada." };
   // La vista no le entrega a recepción ni al coordinador SST una respuesta con datos médicos: no la pueden reescribir
   if (!previa) return { ok: false, mensaje: "Esta respuesta lleva datos médicos: la atiende el personal de salud." };
+  const desactualizada = { ok: false, mensaje: "La solicitud cambió. Actualiza la página y revisa la respuesta antes de guardar." };
+  if (d.has("actualizado_en") && texto(d, "actualizado_en") !== s.actualizado_en) return desactualizada;
 
   // El archivo propio lo sube el navegador directo a Storage (la RLS del bucket lo permite solo al servicio);
   // aquí llega su ruta. El documento de una consulta se genera en PDF en el servidor.
@@ -99,12 +102,23 @@ export async function atenderSolicitud(_: Resultado | null, d: FormData): Promis
   const consultaId = texto(d, "consulta_id");
   const documento = texto(d, "documento");
   const generado = !documentoRuta && consultaId && documento && Object.hasOwn(DOCUMENTOS,documento) ? documento : null;
+  const reemplazo = Boolean(documentoRuta || generado);
+  if (reemplazo && (previa.documento_ruta || previa.documento_nombre) && d.get("reemplazar") !== "1") {
+    return { ok: false, mensaje: "Confirma que deseas reemplazar el documento actual." };
+  }
+  if (documentoRuta && (documentoRuta === previa.documento_ruta || !documentoRuta.startsWith(`${s.org_id}/${s.empresa_id}/${s.id}/`))) {
+    return { ok: false, mensaje: "Selecciona un archivo nuevo para esta solicitud." };
+  }
   if (generado) {
     if (!sesion.clinico) return { ok: false, mensaje: "Solo el personal de salud genera documentos de una consulta." };
     const {data: c}=await supabase.from("consultas").select("id,revision").eq("id",consultaId!)
       .eq("org_id",sesion.orgId).eq("empresa_id",s.empresa_id).eq("trabajador_id",s.trabajador_id)
       .eq("estado","firmada").maybeSingle();
     if (!c || !s.trabajador_id || s.org_id!==sesion.orgId) return {ok:false,mensaje:"Verifica la consulta firmada, el trabajador y su empresa."};
+    if (generado === "constancia") {
+      const { data: aptitud } = await supabase.from("aptitudes").select("consulta_id").eq("consulta_id", c.id).maybeSingle();
+      if (!aptitud) return { ok: false, mensaje: "Esta consulta no tiene una aptitud registrada." };
+    }
     if (generado==="atencion" && (!["medico","gerente_medico"].includes(sesion.rol ?? "") ||
       d.get("aprobacion")!==c.id+":"+String(c.revision??1))) {
       return {ok:false,mensaje:"El médico debe revisar y autorizar la versión actual de la copia laboral."};
@@ -123,16 +137,17 @@ export async function atenderSolicitud(_: Resultado | null, d: FormData): Promis
     if (error) return { ok: false, mensaje: `No se pudo guardar el documento: ${error.message}` };
   }
 
-  // Quién ve la respuesta: las constancias van a RR. HH.; lo armado de la consulta lleva diagnósticos y queda solo para
-  // el personal de salud; un archivo propio o un texto, lo que marque el servicio (el formulario trae marcado «solo salud»)
-  const soloSalud = generado ? !PARA_EMPRESA.includes(generado) : d.get("solo_salud") === "1";
-  const { error } = await supabase
+  // El texto y el archivo comparten visibilidad. Solo una nueva copia laboral validada
+  // puede sustituir una respuesta clínica y lleva su propio texto, sin heredar el anterior.
+  const soloSalud = generado ? !PARA_EMPRESA.includes(generado) : s.solo_salud || d.get("solo_salud") === "1";
+  const respuesta = texto(d, s.solo_salud && !soloSalud ? "respuesta_laboral" : "respuesta");
+  const { data: actualizada, error } = await supabase
     .from("solicitudes")
-    .update({ estado, respuesta: texto(d, "respuesta"), solo_salud: soloSalud, ...(documentoRuta ? { documento_ruta: documentoRuta, documento_nombre: documentoNombre } : {}) })
-    .eq("id", id);
-  if (error) {
-    if (documentoRuta) await supabase.storage.from("solicitudes").remove([documentoRuta]);
-    return { ok: false, mensaje: error.message };
+    .update({ estado, respuesta, solo_salud: soloSalud, ...(documentoRuta ? { documento_ruta: documentoRuta, documento_nombre: documentoNombre } : {}) })
+    .eq("id", id).eq("version", s.version).select("id").maybeSingle();
+  if (error || !actualizada) {
+    if (documentoRuta && !error) await supabase.storage.from("solicitudes").remove([documentoRuta]);
+    return error ? { ok: false, mensaje: error.message } : desactualizada;
   }
   // El documento anterior se reemplaza
   if (documentoRuta && previa?.documento_ruta) await supabase.storage.from("solicitudes").remove([previa.documento_ruta]);

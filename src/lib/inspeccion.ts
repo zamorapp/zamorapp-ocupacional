@@ -32,9 +32,25 @@ export type DatosInspeccion = {
 const dia = 864e5;
 
 type Conteo = { cumplidos: number; total: number };
+type Acciones = Conteo & {
+  ejecutadas?: number; en_plazo?: number; vencidas?: number; incompletas?: number;
+  sin_fecha?: number; sin_responsable?: number;
+};
+
+// Los clientes que aún no han actualizado su base reciben únicamente total y cumplidos.
+export function detalleAcciones(a: Acciones) {
+  if (!a.total) return "Sin acciones registradas";
+  if (a.ejecutadas == null || a.en_plazo == null || a.vencidas == null || a.incompletas == null) {
+    return "Actualiza la base para distinguir plazos y datos pendientes.";
+  }
+  return [
+    `Ejecutadas ${a.ejecutadas}`, `En plazo ${a.en_plazo}`, `Vencidas ${a.vencidas}`, `Incompletas ${a.incompletas}`,
+  ].join(" · ");
+}
+
 export type PendienteNotificacion = { id: string; nombre: string; con_puesto: boolean; notificado_en: string | null; firmado_en: string | null };
 // Lo cuenta la base en un solo viaje (inspeccion_conteos): pantalla e impresión usan las mismas cifras
-type Conteos = Record<"declaracion" | "investigacion" | "nt02" | "acciones" | "puestos" | "notificacion" | "evaluacion", Conteo> & { informes: number; pendientes: PendienteNotificacion[] };
+type Conteos = Record<"declaracion" | "investigacion" | "nt02" | "puestos" | "notificacion" | "evaluacion", Conteo> & { acciones: Acciones; informes: number; pendientes: PendienteNotificacion[] };
 type EmpresaFila = { id: string; razon_social: string; rif: string; nil: string | null; actividad_economica: string | null; direccion: string | null; servicio_sst_tipo: string | null; servicio_sst_fecha_registro: string | null; psst_fecha_registro: string | null };
 const COLUMNAS_EMPRESA = "id, razon_social, rif, nil, actividad_economica, direccion, servicio_sst_tipo, servicio_sst_fecha_registro, psst_fecha_registro";
 
@@ -77,7 +93,7 @@ function armarCriterios(emp: EmpresaFila, c: Conteos, desde: string, hasta: stri
     criterio({ clave: "nt02", titulo: "Informes de investigación de enfermedad entregados a tiempo", base: "NT-02-2008, Tít. IV, cap. II, 5.2.3", ...c.nt02,
       detalle: c.nt02.total ? "15 días si está en el Anexo 1; 30 si no" : "Sin enfermedades en el período", href: "/accidentes" }),
     criterio({ clave: "acciones", titulo: "Acciones correctivas al día", base: "LOPCYMAT art. 56", ...c.acciones,
-      detalle: c.acciones.total ? `${c.acciones.total - c.acciones.cumplidos} vencidas sin cumplir` : "Sin acciones registradas", href: "/accidentes" }),
+      detalle: detalleAcciones(c.acciones), href: "/accidentes" }),
     criterio({ clave: "puestos", titulo: "Puestos con personal evaluados", base: "NT-02-2008, cap. II, 3.1", ...c.puestos,
       detalle: "Evaluación del puesto con matriz de riesgos", href: `/empresas/${empresaId}` }),
     criterio({ clave: "notificacion", titulo: "Trabajadores con notificación de riesgos firmada y vigente", base: "LOPCYMAT arts. 53.1 y 56.3", ...c.notificacion,

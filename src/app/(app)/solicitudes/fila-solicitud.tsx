@@ -28,7 +28,8 @@ const DOCUMENTOS = [
 export function FilaSolicitud({ s, orgId, consultas, clinico, puedeEmitirServicios = false }: { s: Solicitud; orgId: string; consultas: { id: string; fecha: string; motivo: string | null }[]; clinico: boolean; puedeEmitirServicios?: boolean }) {
   const abierta = s.estado === "pendiente" || s.estado === "en_proceso";
   const [abrir, setAbrir] = useState(false);
-  const [origen, setOrigen] = useState<"archivo" | "consulta">(consultas.length && clinico ? "consulta" : "archivo");
+  // Al editar, conservar el documento actual. Generar otro requiere una elección explícita.
+  const [origen, setOrigen] = useState<"archivo" | "consulta">(!s.documento && !s.soloSalud && consultas.length && clinico ? "consulta" : "archivo");
   const [estado, accion, guardando] = useActionState(atenderSolicitud, null);
   const [subiendo, setSubiendo] = useState<string | null>(null);
   // Un archivo propio queda solo para el personal de salud salvo que se desmarque (puede llevar diagnósticos)
@@ -45,6 +46,22 @@ export function FilaSolicitud({ s, orgId, consultas, clinico, puedeEmitirServici
   const [leyendo, leer] = useState(false);
   const [errorVista, avisarVista] = useState("");
   const deConsulta = origen === "consulta" && clinico && consultas.length > 0;
+  const copiaLaboral = deConsulta && (documento === "constancia" || documento === "atencion");
+  const privada = deConsulta ? !copiaLaboral : s.soloSalud || soloSalud;
+  // Conservar ambos borradores por separado al alternar entre informe clínico y copia laboral.
+  const [textoPrivado, escribirPrivado] = useState(s.soloSalud ? s.respuesta ?? "" : "");
+  const [textoLaboral, escribirLaboral] = useState(s.soloSalud ? "" : s.respuesta ?? "");
+  const reemplazo = !!s.documento && (deConsulta || archivoElegido);
+  useEffect(() => {
+    if (s.documento || s.soloSalud) setOrigen("archivo");
+    setSoloSalud(s.soloSalud);
+    setArchivoElegido(false);
+    setEnviarCorreo(false);
+    escribirPrivado(s.soloSalud ? s.respuesta ?? "" : "");
+    escribirLaboral(s.soloSalud ? "" : s.respuesta ?? "");
+    mostrarVista("");
+    cambiarUrl("");
+  }, [s.actualizadoEn, s.documento, s.soloSalud, s.respuesta]);
   const hayDocumento = Boolean(s.documento) || deConsulta || archivoElegido;
   const conCorreo = estadoNuevo === "respondida" && hayDocumento;
   const textoBoton = estadoNuevo !== "respondida" ? "Guardar" : conCorreo && enviarCorreo ? "Responder y enviar" : "Responder";
@@ -98,8 +115,9 @@ export function FilaSolicitud({ s, orgId, consultas, clinico, puedeEmitirServici
           {s.documento && (
             <Button variant="outline" size="sm" asChild><a href={`/api/solicitudes/${s.id}`} target="_blank" rel="noreferrer"><Download /> {s.documento}</a></Button>
           )}
-          <form onSubmit={guardar} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <form key={s.actualizadoEn ?? s.id} onSubmit={guardar} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <input type="hidden" name="id" value={s.id} />
+            <input type="hidden" name="actualizado_en" value={s.actualizadoEn ?? ""} />
             <CampoSelect id={`estado-${s.id}`} name="estado" etiqueta="Estado" value={estadoNuevo} onChange={(e) => setEstadoNuevo(e.target.value)}>
               <option value="pendiente">Pendiente</option>
               <option value="en_proceso">En proceso</option>
@@ -111,7 +129,10 @@ export function FilaSolicitud({ s, orgId, consultas, clinico, puedeEmitirServici
               {clinico && consultas.length > 0 && (
                 <div className="mb-2 flex gap-1 text-xs">
                   {(["consulta", "archivo"] as const).map((o) => (
-                    <button key={o} type="button" onClick={() => setOrigen(o)} aria-pressed={origen === o} className={cn("whitespace-nowrap rounded-full border px-2.5 py-1", origen === o ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground")}>
+                    <button key={o} type="button" disabled={leyendo || guardando} onClick={() => {
+                      if (o === origen) return;
+                      setOrigen(o); setArchivoElegido(false); mostrarVista(""); cambiarUrl(""); setEnviarCorreo(false);
+                    }} aria-pressed={origen === o} className={cn("whitespace-nowrap rounded-full border px-2.5 py-1", origen === o ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground")}>
                       {o === "consulta" ? "De una consulta" : "Subir archivo"}
                     </button>
                   ))}
@@ -157,9 +178,22 @@ export function FilaSolicitud({ s, orgId, consultas, clinico, puedeEmitirServici
                 </label>
               )}
             </div>
-            <CampoTexto id={`respuesta-${s.id}`} name="respuesta" etiqueta="Respuesta para la empresa" rows={3} defaultValue={s.respuesta ?? ""} className="sm:col-span-2" placeholder="Opcional. La ve la empresa en su portal." />
+            {reemplazo && (
+              <label className="flex items-start gap-2 text-sm sm:col-span-2" key={deConsulta ? consulta + documento : "archivo"}>
+                <input type="checkbox" name="reemplazar" value="1" required className="mt-0.5 size-4 accent-primary" />
+                Confirmo que deseo reemplazar el documento actual de esta solicitud.
+              </label>
+            )}
+            <CampoTexto id={`respuesta-${s.id}`}
+              name={s.soloSalud && copiaLaboral ? "respuesta_laboral" : "respuesta"}
+              etiqueta={privada ? "Respuesta para el personal de salud" : "Respuesta para la empresa"} rows={3}
+              value={privada ? textoPrivado : textoLaboral} className="sm:col-span-2"
+              onChange={e => (privada ? escribirPrivado : escribirLaboral)(e.target.value)}
+              placeholder={privada ? "Solo la ve el personal de salud." : "Opcional. Escribe únicamente información laboral sin diagnósticos."} />
             {deConsulta ? (
               <p className="text-xs text-muted-foreground sm:col-span-2">Las constancias de aptitud y de atención las ve RR. HH. Los demás documentos llevan diagnósticos: RR. HH. solo verá «Respondida» y la respuesta queda para el personal de salud.</p>
+            ) : s.soloSalud ? (
+              <p className="text-xs text-muted-foreground sm:col-span-2">Esta respuesta sigue reservada al personal de salud. {clinico && consultas.length > 0 && "Para entregar una constancia a la empresa, selecciona «De una consulta» y revisa la nueva copia."}</p>
             ) : (
               <label className="flex items-start gap-2 text-sm sm:col-span-2">
                 <input type="checkbox" name="solo_salud" value="1" checked={soloSalud} onChange={(e) => setSoloSalud(e.target.checked)} className="mt-0.5 size-4 accent-primary" />

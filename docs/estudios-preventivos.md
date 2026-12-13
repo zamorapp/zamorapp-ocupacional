@@ -1,5 +1,7 @@
 # Estudios de puesto de trabajo · Guía de campo
 
+Para trabajar con medidas sobre un estudio cerrado, consulta [Seguimiento preventivo](seguimiento-preventivo.md). La ampliación está en revisión local.
+
 Revisión del 12 de diciembre de 2026, Caracas. La versión de desarrollo se utiliza para comprobar los flujos con datos ficticios. Una publicación científica o una guía institucional sustenta un método en determinadas condiciones. Su inclusión en ZamorApp no acredita la aplicación ni sustituye la validación profesional local.
 
 ## Cómo realizar un estudio
