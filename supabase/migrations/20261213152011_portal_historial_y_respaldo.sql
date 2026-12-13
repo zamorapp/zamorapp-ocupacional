@@ -77,11 +77,15 @@ create table public.pulso_portal (
   marca uuid not null default gen_random_uuid(),
   primary key(org_id,empresa_id)
 );
+create index pulso_portal_empresa on public.pulso_portal(empresa_id);
 alter table public.pulso_portal enable row level security;
 revoke all on public.pulso_portal from public,anon,authenticated;
 grant select on public.pulso_portal to authenticated;
 create policy pulso_empresa on public.pulso_portal for select to authenticated using (
-  auth.uid() is not null and public.puede_ver_empresa(org_id,empresa_id)
+  (select auth.uid()) is not null and (
+    org_id = any ((select public.orgs_con(p_sin_limite => true))::uuid[])
+    or (org_id::text || empresa_id::text) = any ((select public.pares_limitados())::text[])
+  )
   and public.permiso_portal(org_id,'descargas')
 );
 create function actividad_privada.pulso() returns trigger language plpgsql security definer set search_path='' as $$
