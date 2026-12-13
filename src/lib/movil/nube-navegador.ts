@@ -11,6 +11,14 @@ export class NubeNavegador implements Nube {
 
   enLinea() { return typeof navigator === "undefined" || navigator.onLine; }
 
+  async archivo(id:string,ruta:string) {
+    const {data:f}=await this.sb.from("adjuntos").select("id,ruta").eq("id",id).eq("ruta",ruta).maybeSingle();
+    if(!f) throw Error("No se confirmó el permiso para este archivo.");
+    const {data,error}=await this.sb.storage.from("adjuntos").download(ruta);
+    if(error || !data) throw Error("No se pudo descargar el archivo. Revisa la conexión.");
+    return data;
+  }
+
   // La cabecera Date de nuestro propio dominio (Vercel) ancla el reloj. Si falla, no hay señal útil.
   async anclar() {
     try {

@@ -84,7 +84,7 @@ export default async function Imprimir({ params, searchParams }: Props) {
           {!version && !consulta.borrador && !sesion.demo && puedeFirmarRegistro(sesion) && d.datos.estado === "firmada" && !d.firmadaEnSame &&
             (d.medicoId === sesion.usuarioId || sesion.rol === "gerente_medico" || sesion.rol === "administrador") &&
             <FirmaEnDocumento key={JSON.stringify([tipo,id,consulta,d.datos.revision])} consulta={id} tipo={tipo} revision={d.datos.revision ?? 1}
-              nombre={d.trabajador.nombre} fecha={d.datos.fecha} titulo={t.titulo} />}
+              org={sesion.orgId!} trabajador={d.trabajador.id} nombre={d.trabajador.nombre} fecha={d.datos.fecha} titulo={t.titulo} />}
           <OpcionesImpresion disponibles={opcionesDe(tipo)} copia={tipo === "constancia" ? d.copia : undefined} revision={base.impreso.revision} />
           {tipo === "atencion" && d.datos.diagnosticos.length > 0 && (
             <div className="mx-auto -mt-3 mb-4 flex max-w-[216mm] justify-end px-1 text-sm print:hidden">

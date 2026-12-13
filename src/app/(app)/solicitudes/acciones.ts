@@ -85,7 +85,7 @@ export async function atenderSolicitud(_: Resultado | null, d: FormData): Promis
   if (!id || !estado || !ESTADOS.includes(estado)) return { ok: false, mensaje: "Datos incompletos." };
   const supabase = await crearClienteServidor();
   const [{ data: s }, { data: previa }] = await Promise.all([
-    supabase.from("solicitudes").select("id, org_id, empresa_id").eq("id", id).maybeSingle(),
+    supabase.from("solicitudes").select("id, org_id, empresa_id, trabajador_id").eq("id", id).maybeSingle(),
     supabase.from("solicitudes_respuesta").select("documento_ruta").eq("id", id).maybeSingle(),
   ]);
   if (!s) return { ok: false, mensaje: "Solicitud no encontrada." };
@@ -98,12 +98,22 @@ export async function atenderSolicitud(_: Resultado | null, d: FormData): Promis
   let documentoNombre = texto(d, "subido_nombre") ?? undefined;
   const consultaId = texto(d, "consulta_id");
   const documento = texto(d, "documento");
-  const generado = !documentoRuta && consultaId && documento && DOCUMENTOS[documento] ? documento : null;
+  const generado = !documentoRuta && consultaId && documento && Object.hasOwn(DOCUMENTOS,documento) ? documento : null;
   if (generado) {
     if (!sesion.clinico) return { ok: false, mensaje: "Solo el personal de salud genera documentos de una consulta." };
+    const {data: c}=await supabase.from("consultas").select("id,revision").eq("id",consultaId!)
+      .eq("org_id",sesion.orgId).eq("empresa_id",s.empresa_id).eq("trabajador_id",s.trabajador_id)
+      .eq("estado","firmada").maybeSingle();
+    if (!c || !s.trabajador_id || s.org_id!==sesion.orgId) return {ok:false,mensaje:"Verifica la consulta firmada, el trabajador y su empresa."};
+    if (generado==="atencion" && (!["medico","gerente_medico"].includes(sesion.rol ?? "") ||
+      d.get("aprobacion")!==c.id+":"+String(c.revision??1))) {
+      return {ok:false,mensaje:"El médico debe revisar y autorizar la versión actual de la copia laboral."};
+    }
     let pdf: Buffer;
     try {
-      [pdf] = await pdfDeRutas([`/imprimir/${generado}/${consultaId}`]);
+      [pdf] = await pdfDeRutas([`/imprimir/${generado}/${consultaId}${generado==="atencion"?"?dx=0":""}`]);
+      const {data: vigente}=await supabase.from("consultas").select("revision").eq("id",c.id).eq("estado","firmada").maybeSingle();
+      if (!vigente || vigente.revision!==c.revision) throw Error("La consulta cambió. Vuelve a revisar el documento.");
     } catch (err) {
       return { ok: false, mensaje: `No se pudo generar el PDF: ${(err as Error).message}` };
     }

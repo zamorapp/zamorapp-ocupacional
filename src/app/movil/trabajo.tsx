@@ -51,13 +51,21 @@ export function Trabajo({ a, alBloquear }: { a: Abierta; alBloquear: () => void 
   const ir = (x: Vista) => setPila((p) => [...p, x]);
   const volver = () => setPila((p) => (p.length > 1 ? p.slice(0, -1) : p));
 
-  // Sincroniza al volver la señal y cada minuto mientras haya señal
+  // El motor reúne los intentos simultáneos. Recuperar el foco evita esperar al siguiente ciclo.
   useEffect(() => {
     if (!enLinea) return;
-    motor.sincronizar().catch(() => {});
-    const t = setInterval(() => motor.sincronizar().catch(() => {}), 60_000);
-    return () => clearInterval(t);
+    const actualizar = () => { if(document.visibilityState === "visible") void motor.sincronizar().catch(() => {}); };
+    actualizar();
+    const t = setInterval(actualizar, 15000);
+    window.addEventListener("focus", actualizar);
+    document.addEventListener("visibilitychange", actualizar);
+    return () => {clearInterval(t); window.removeEventListener("focus",actualizar); document.removeEventListener("visibilitychange",actualizar);};
   }, [enLinea, motor]);
+  useEffect(()=>{
+    if(!enLinea || !e.pendientes || e.sincronizando) return;
+    const t=setTimeout(()=>{void motor.sincronizar().catch(()=>{});}, e.error ? 15000 : 1200);
+    return ()=>clearTimeout(t);
+  },[motor,enLinea,e.pendientes,e.sincronizando,e.error]);
 
   // El botón «atrás» del teléfono vuelve a la pantalla anterior en vez de salir
   useEffect(() => {

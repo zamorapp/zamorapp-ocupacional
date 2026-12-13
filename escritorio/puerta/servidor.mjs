@@ -62,6 +62,7 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
   // estado_respaldo y limpieza_estado leen tablas que la copia no trae (respaldos, limpieza): en local salían vacías y el
   // Inicio decía «Aún no hay respaldos registrados» en rojo en cada apertura (Cesar 06-nov)
   const ACTIVIDAD_NUBE = new Set(["/rest/v1/actividad_rrhh", "/rest/v1/rpc/evaluaciones_firmadas_rrhh",
+    "/rest/v1/rpc/historial_aptitud", "/rest/v1/rpc/constancias_por_preparar", "/rest/v1/rpc/guardar_constancia_lista",
     "/rest/v1/rpc/registrar_actividad_rrhh", "/rest/v1/rpc/entregar_constancia_rrhh"]);
   const NOMINA_NUBE = new Set(["nomina_portal", "ver_depuracion_nomina", "marcar_depuracion_nomina",
     "marcar_resto_depuracion_nomina", "agregar_depuracion_nomina", "quitar_agregado_depuracion_nomina",

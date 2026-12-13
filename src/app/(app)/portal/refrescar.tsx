@@ -2,14 +2,35 @@
 
 import { useEffect, useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { crearClienteNavegador } from "@/lib/supabase/client";
+import { ESCRITORIO } from "@/lib/escritorio-actualizar";
 
 const CADA_MS = 10_000;
 
 // El portal vuelve a pedir los datos autorizados de la ruta, sin perder su filtro ni el estado de los formularios.
-export function Refrescar() {
+export function Refrescar({org}: {org?: string | null}) {
   const router = useRouter();
   const [pendiente, iniciar] = useTransition();
   const ultimo = useRef(-Infinity);
+  useEffect(()=>{
+    if (!org || ESCRITORIO) return;
+    const sb = crearClienteNavegador();
+    let timer: ReturnType<typeof setTimeout>;
+    const cambio = () => {
+      clearTimeout(timer);
+      timer = setTimeout(()=>{
+        if (document.visibilityState!=="visible" || !navigator.onLine) return;
+        ultimo.current=performance.now();
+        window.dispatchEvent(new Event("zamorapp-portal"));
+        iniciar(()=>router.refresh());
+      },450);
+    };
+    const canal=sb.channel("portal-"+org)
+      .on("postgres_changes",{event:"*",schema:"public",table:"pulso_portal",filter:"org_id=eq."+org},cambio)
+      .on("postgres_changes",{event:"*",schema:"public",table:"citas",filter:"org_id=eq."+org},cambio)
+      .subscribe();
+    return ()=>{clearTimeout(timer);void sb.removeChannel(canal);};
+  },[org,router,iniciar]);
   useEffect(() => {
     const actualizar = (minimo: number) => {
       if (pendiente || document.visibilityState !== "visible" || !navigator.onLine) return;

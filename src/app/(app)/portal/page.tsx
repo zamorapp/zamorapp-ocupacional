@@ -20,6 +20,7 @@ import { ETIQUETA_SOLICITUD } from "@/lib/solicitudes-tipos";
 import { cn } from "@/lib/utils";
 import { CancelarSolicitud } from "./cancelar";
 import { Refrescar } from "./refrescar";
+import { HistorialAptitud } from "@/components/app/historial-aptitud";
 import { SolicitarCita } from "./solicitar-cita";
 import { puedePortal } from "@/lib/permisos-portal";
 import { AnotarVacaciones } from "./anotar-vacaciones";
@@ -91,7 +92,7 @@ export default async function Portal() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
-      <Refrescar />
+      <Refrescar org={sesion.demo?null:sesion.orgId} />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-sm text-muted-foreground">{empresa?.razonSocial ?? "Portal de empresas"}</p>
@@ -291,6 +292,7 @@ async function EvaluacionesFirmadas({ org, empresa, descargas }: { org: string; 
               </li>
             ))}
           </ul> : <p className="text-sm text-muted-foreground">No hay evaluaciones realizadas o firmadas recientemente.</p>}
+        {descargas && <HistorialAptitud key={org + empresa} org={org} empresa={empresa}/>}
         {descargas && <a className="mt-3 inline-block text-sm text-primary underline" href="#solicitudes">Otros documentos en Solicitudes</a>}
       </CardContent>
     </Card>

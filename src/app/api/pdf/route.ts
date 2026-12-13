@@ -19,12 +19,18 @@ export async function POST(req: Request) {
   const { data } = await supabase.auth.getUser();
   if (!data.user) return Response.json({ error: "La sesión venció: vuelve a entrar y repite el envío." }, { status: 401 });
 
-  const { rutas } = await req.json().catch(() => ({ rutas: null }));
+  const { rutas, ejemplar } = await req.json().catch(() => ({ rutas: null }));
   if (!Array.isArray(rutas) || !rutas.length || rutas.length > 4 || rutas.some((r) => typeof r !== "string" || !rutaImprimir(r))) {
     return Response.json({ error: "Rutas no válidas" }, { status: 400 });
   }
   try {
-    const pdfs = await pdfConNavegador(rutas, (await cookies()).getAll());
+    if (ejemplar && (rutas.length!==1 || typeof ejemplar.imagen!=="string" || ejemplar.imagen.length>300000 ||
+      !/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/=]+$/.test(ejemplar.imagen) ||
+      typeof ejemplar.resumen!=="string" || !/^[a-f0-9]{64}$/.test(ejemplar.resumen))) {
+      return Response.json({error:"Ejemplar no válido"},{status:400});
+    }
+    const pdfs = await pdfConNavegador(rutas, (await cookies()).getAll(), ejemplar);
+    if(ejemplar) return new Response(new Uint8Array(pdfs[0]),{headers:{"Content-Type":"application/pdf","Cache-Control":"private, no-store"}});
     return Response.json({ pdfs: pdfs.map((p) => p.toString("base64")) });
   } catch (e) {
     return Response.json({ error: e instanceof Error ? e.message : "No se pudo preparar el documento." }, { status: 500 });

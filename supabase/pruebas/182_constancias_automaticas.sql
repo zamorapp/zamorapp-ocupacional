@@ -22,7 +22,7 @@ grant select on pdf182 to authenticated;
 set role authenticated;
 -- Médico: nadie la espera todavía
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2',false) \g /dev/null
-select 'sin solicitud no hay que preparar (debe 0): ' || count(*) from public.constancias_por_preparar(array['41820000-0000-0000-0000-000000000001'::uuid]);
+select 'la aptitud firmada se prepara incluso sin solicitud ni correo (debe 1): ' || count(*) from public.constancias_por_preparar(array['41820000-0000-0000-0000-000000000001'::uuid]);
 
 -- RR. HH. la pide sin PDF listo: queda pendiente
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a3',false) \g /dev/null

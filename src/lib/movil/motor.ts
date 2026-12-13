@@ -26,6 +26,7 @@ type Meta = {
 
 // Lo que pide el celular a la nube: la sesión del usuario (RLS y dos pasos los aplica la nube)
 export interface Nube {
+  archivo?(id:string,ruta:string): Promise<Blob>;
   enLinea(): boolean;
   uid(): Promise<string | null>;
   rpc<T = unknown>(nombre: string, args: Record<string, unknown>): Promise<T>;
@@ -38,7 +39,7 @@ export class ErrorNube extends Error {
 }
 
 // Tablas que el celular copia. Referencia: select nombre, subible from sync.tablas (Arquitecto, 30-oct).
-// Sin bitácora, accesos ni miembros. De adjuntos, las filas sí y los archivos no.
+// Sin bitácora, accesos ni miembros. Los archivos se descargan individualmente, a petición.
 export const TABLAS = [
   "public.empresas", "public.sedes", "public.dependencias", "public.puestos", "public.lista_items", "public.trabajadores",
   "clinico.consultas", "clinico.diagnosticos", "clinico.reposos", "clinico.aptitudes", "clinico.historia_laboral", "clinico.adjuntos",
@@ -67,7 +68,41 @@ export type Estado = {
   numerosLibres: number; error: string | null; sincronizando: boolean; progreso: string | null; horaVerificada: boolean;
 };
 
+type ArchivoLocal = {uid:string;org:string;ruta:string;tipo:string;base64:string};
 export class Motor {
+  private archivos = new Map<string,ArchivoLocal>();
+
+  archivoLocal(id:string){
+    const doc=this.archivos.get(id), fila=this.tabla("clinico.adjuntos").get(id), equipo=this.meta.equipo;
+    if(!doc || !fila || !equipo || this.bloqueadoPorTiempo() || fila.ruta!==doc.ruta ||
+       equipo.uid!==doc.uid || equipo.org_id!==doc.org || fila.org_id!==doc.org ||
+       !this.tabla("public.trabajadores").has(String(fila.trabajador_id))) return null;
+    return doc;
+  }
+
+  async cambiarArchivoLocal(id:string,quitar=false){
+    if(quitar){
+      await this.almacen.poner([["a|"+id,undefined]]);
+      this.archivos.delete(id);this.avisar();return;
+    }
+    const f=this.tabla("clinico.adjuntos").get(id), equipo=this.meta.equipo;
+    if(!equipo || !f || f.org_id!==equipo.org_id || !f.ruta || this.bloqueadoPorTiempo() ||
+       !this.nube.archivo || !this.nube.enLinea() || await this.nube.uid()!==equipo.uid)
+      throw Error("Conecta el teléfono y verifica tu sesión.");
+    if(this.archivos.size>=5) throw Error("Quita una copia del teléfono antes de guardar otra.");
+    if(Number(f.tamano)>4194304) throw Error("El archivo supera 4 MB.");
+    const blob=await this.nube.archivo(id,String(f.ruta));
+    if(blob.size>4194304 || !blob.size || !["application/pdf","image/jpeg","image/png"].includes(blob.type))
+      throw Error("Selecciona un PDF, JPG o PNG de hasta 4 MB.");
+    const bytes=new Uint8Array(await blob.arrayBuffer());
+    let raw="";
+    for(let i=0;i<bytes.length;i+=16384) raw+=String.fromCharCode(...bytes.subarray(i,i+16384));
+    const doc={uid:equipo.uid,org:equipo.org_id,tipo:blob.type,ruta:String(f.ruta),base64:btoa(raw)};
+    if(this.meta.equipo?.uid!==equipo.uid || await this.nube.uid()!==equipo.uid ||
+       this.tabla("clinico.adjuntos").get(id)?.ruta!==doc.ruta) throw Error("La sesión o el archivo cambió.");
+    await this.almacen.poner([["a|"+id,doc]]);
+    this.archivos.set(id,doc);this.avisar();
+  }
   tablas = new Map<string, Map<string, Fila>>();
   versionNube = new Map<string, number>();
   bandeja = new Map<string, Cambio>();
@@ -89,6 +124,7 @@ export class Motor {
     for (const [k, v] of todo) {
       if (k === "m") this.meta = { ...this.meta, ...(v as Meta), recientes: (v as Meta).recientes ?? [] };
       else if (k.startsWith("b|")) this.bandeja.set(k.slice(2), v as Cambio);
+      else if (k.startsWith("a|")) this.archivos.set(k.slice(2), v as ArchivoLocal);
       else if (k.startsWith("f|")) {
         const [, tabla] = k.split("|");
         const { f, v: versiones } = v as { f: Record<string, Fila>; v: Record<string, number> };
@@ -247,6 +283,7 @@ export class Motor {
       await this.reservarSiHaceFalta();
       this.meta.ultimoContacto = this.reloj.ahora();
       this.meta.arranquesSinNube = 0;
+      for(const id of this.archivos.keys()) if(!this.archivoLocal(id)) await this.cambiarArchivoLocal(id,true);
       await this.persistir();
     } catch (e) {
       const err = e as ErrorNube;

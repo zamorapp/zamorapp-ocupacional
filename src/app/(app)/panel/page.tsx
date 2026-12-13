@@ -47,6 +47,10 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
       <Suspense fallback={<Esqueleto filas={1} alto="h-48" columnas="sm:grid-cols-3" />}>
         <AgendaSemanal semana={semana} dia={dia} sesion={sesion} />
       </Suspense>
+      {["administrador","gerente_medico","medico"].includes(sesion.rol ?? "") &&
+        <Link href="/supervision" className="flex items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 text-sm font-semibold text-primary hover:bg-muted">
+          Centro de supervisión · Sincronización y constancias <ArrowRight className="size-4 shrink-0"/>
+        </Link>}
 
       {!sesion.demo && !esRolEmpresa(sesion.rol) && process.env.NEXT_PUBLIC_ESCRITORIO !== "1" && <OfertaAvisosCelular />}
 

@@ -70,7 +70,7 @@ export function rutaImprimir(ruta: string, base = urlInterna()): string | null {
 }
 
 // Genera un PDF por cada ruta de /imprimir, en un solo navegador, con las cookies de la sesión. Mismo orden.
-export async function pdfConNavegador(rutas: string[], sesion: { name: string; value: string }[]): Promise<Buffer[]> {
+export async function pdfConNavegador(rutas: string[], sesion: { name: string; value: string }[], ejemplar?: {imagen:string;resumen:string}): Promise<Buffer[]> {
   const base = urlInterna();
   const destinos = rutas.map((r) => rutaImprimir(r, base));
   if (destinos.some((d) => !d)) throw new Error("Solo se convierten páginas de /imprimir");
@@ -87,6 +87,19 @@ export async function pdfConNavegador(rutas: string[], sesion: { name: string; v
       await pagina.evaluate(() => document.fonts.ready);
       // El índice del informe de vigilancia calcula sus páginas al abrir: se espera a que termine (máx. 10 s)
       await pagina.waitForFunction(() => document.documentElement.getAttribute("data-indice-paginas") !== "midiendo", { timeout: 10_000 }).catch(() => {});
+      if(ejemplar){
+        await pagina.waitForSelector("[data-ejemplar]",{timeout:5000});
+        await pagina.evaluate(async({imagen,resumen})=>{
+          const cajas=document.querySelectorAll<HTMLElement>(".hoja [data-firma-trabajador]");
+          if(cajas.length!==1 || document.querySelector<HTMLElement>("[data-ejemplar]")?.dataset.ejemplar!==resumen)
+            throw Error("Cambió el ejemplar. Conserva la copia impresa.");
+          const trazo=document.createElement("img");
+          trazo.src=imagen;
+          trazo.style.cssText="height:100%;width:100%;object-fit:contain";
+          await trazo.decode();
+          cajas[0].appendChild(trazo);
+        },ejemplar);
+      }
       salida.push(Buffer.from(await pagina.pdf({ preferCSSPageSize: true, printBackground: true })));
     }
     return salida;

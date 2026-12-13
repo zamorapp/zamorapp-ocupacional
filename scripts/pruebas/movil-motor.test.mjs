@@ -90,6 +90,22 @@ async function armar({ nube = nubeFalsa(), almacen = new AlmacenMemoria() } = {}
 const T = "public.trabajadores";
 const C = "clinico.consultas";
 
+test("el archivo elegido se abre sin red, respeta el usuario y se puede quitar sin borrar el original",async()=>{
+  const {m,nube,almacen}=await armar();
+  m.tabla(T).set("t",{id:"t"});
+  m.tabla("clinico.adjuntos").set("a",{org_id:ORG,id:"a",trabajador_id:"t",ruta:"prueba.pdf"});
+  nube.archivo=async()=>new Blob(["%PDF-1.4"],{type:"application/pdf"});
+  await m.cambiarArchivoLocal("a");
+  nube.enLinea=()=>false;
+  assert.equal(atob(m.archivoLocal("a").base64),"%PDF-1.4");
+  m.meta.equipo.uid="otro";assert.equal(m.archivoLocal("a"),null);m.meta.equipo.uid=UID;
+  await assert.rejects(m.cambiarArchivoLocal("a"),/Conecta/);
+  await m.cambiarArchivoLocal("a",true);
+  assert.equal(m.archivoLocal("a"),null);
+  assert.ok(!(await almacen.todos()).has("a|a"));
+  assert.ok(m.tabla("clinico.adjuntos").has("a"));
+});
+
 test("primera copia y cambios: baja lo de la nube y no pisa lo pendiente del teléfono", async () => {
   const nube = nubeFalsa();
   nube.filas.set(`${T}|a1`, { id: "a1", nombres: "Ana", version: 3 });

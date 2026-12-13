@@ -3,8 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { SolicitarFirma, type FirmaRecibida } from "./solicitar";
+import { huella } from "@/lib/firma-presencial";
+import { subirAdjunto } from "@/lib/preparar-archivo";
+import { crearClienteNavegador } from "@/lib/supabase/client";
 
-type Props = { consulta: string; tipo: string; revision: number; titulo: string; nombre: string; fecha: string };
+type Props = { org:string; trabajador:string; consulta: string; tipo: string; revision: number; titulo: string; nombre: string; fecha: string };
 type Aplicada = { firma:FirmaRecibida; texto:string };
 
 function instantanea(p:Props, caja:HTMLElement){
@@ -24,6 +27,40 @@ export function FirmaEnDocumento(p:Props){
   const [caja,ubicar]=useState<HTMLElement|null>(null);
   const [aplicada,fijar]=useState<Aplicada|null>(null);
   const [aviso,avisar]=useState("");
+  const [archivo,estadoArchivo]=useState<"guardando"|"guardado"|"pendiente"|null>(null);
+  useEffect(()=>{
+    if(!caja || !ref.current) return;
+    const marca=ref.current;
+    let sigue=true;
+    const comprobar=async()=>{
+      const resumen=await huella(instantanea(p,caja));
+      if(sigue) marca.dataset.ejemplar=resumen;
+    };
+    void comprobar().catch(()=>{});
+    return ()=>{sigue=false;delete marca.dataset.ejemplar;};
+  },[caja,p]);
+  async function archivar(aplicada:Aplicada){
+    const {firma,texto}=aplicada;
+    estadoArchivo("guardando");
+    try{
+      if(!caja || instantanea(p,caja)!==texto || !p.org) throw Error();
+      const nombre="ejemplar-"+p.tipo+"-r"+p.revision+"-"+firma.numero+".pdf";
+      const sb=crearClienteNavegador();
+      const {data,error}=await sb.from("adjuntos").select("id").eq("consulta_id",p.consulta).eq("nombre",nombre).limit(1);
+      if(error) throw Error();
+      if(!data?.length){
+        const respuesta=await fetch("/api/pdf",{method:"POST",cache:"no-store",headers:{"content-type":"application/json"},
+          body:JSON.stringify({rutas:[location.pathname+location.search],ejemplar:{imagen:firma.imagen,resumen:await huella(texto)}})});
+        if(!respuesta.ok || instantanea(p,caja)!==texto) throw Error();
+        const blob=await respuesta.blob();
+        if(blob.type!=="application/pdf" || blob.size<100 || instantanea(p,caja)!==texto) throw Error();
+        await subirAdjunto(sb,{orgId:p.org,trabajadorId:p.trabajador,consultaId:p.consulta,
+          descripcion:p.titulo+" · Ejemplar firmado por el trabajador · Revisión "+p.revision},
+          new File([blob],nombre,{type:"application/pdf"}));
+      }
+      estadoArchivo("guardado");
+    }catch{estadoArchivo("pendiente");}
+  }
   useEffect(()=>{
     const raiz=ref.current?.parentElement;
     if(!raiz)return;
@@ -53,9 +90,16 @@ export function FirmaEnDocumento(p:Props){
       {!firma?<SolicitarFirma motivo="documento" etiqueta="Firma del trabajador" contexto={()=>instantanea(p,caja)}
         lectura={p.titulo+" · "+p.nombre+"\nFecha de atención "+p.fecha.split("-").reverse().join("/")+" · Revisión "+p.revision+
         "\nAntes de continuar, muestra a la persona la hoja completa, incluida la declaración sobre su firma. Si necesita leerla otra vez, cancela y vuelve a la vista previa."}
-        confirmar={async recibida=>{fijar({firma:recibida,texto:instantanea(p,caja)});avisar("");}}/>:
-        <button type="button" onClick={()=>{fijar(null);avisar("");}} className="min-h-10 rounded-lg border px-3">Retirar firma</button>}
-      <p className="min-w-56 flex-1">{firma?"Firma colocada. Guarda el PDF o imprime esta copia ahora. Si sales o cambias la hoja, se retira.":"Permite leer la hoja completa antes de activar la firma."} La firma solo se incluye en esta impresión o PDF. El envío automático genera otra copia sin este trazo.</p>
+        confirmar={async recibida=>{
+          const ejemplar={firma:recibida,texto:instantanea(p,caja)};
+          fijar(ejemplar);avisar("");void archivar(ejemplar);
+        }}/>:
+        <button type="button" disabled={archivo==="guardando"} onClick={()=>{fijar(null);avisar("");estadoArchivo(null);}} className="min-h-10 rounded-lg border px-3">Retirar de la vista</button>}
+      <p role="status" className="min-w-56 flex-1">{!firma?"La persona debe leer la hoja. Al confirmar, el ejemplar firmado se archivará en la consulta.":
+        archivo==="guardado"?"Ejemplar firmado guardado en los archivos privados de la consulta.":
+        archivo==="guardando"?"Archivando el ejemplar firmado. Mantén esta página abierta…":
+        "No se confirmó el archivo. Guarda o imprime esta copia antes de salir."} Los envíos automáticos se generan sin este trazo.</p>
+      {aplicada && archivo==="pendiente" && <button type="button" className="rounded-lg border p-2" onClick={()=>void archivar(aplicada)}>Reintentar archivo</button>}
       {aviso&&<p role="status">{aviso}</p>}
       {firma&&createPortal(
         // eslint-disable-next-line @next/next/no-img-element

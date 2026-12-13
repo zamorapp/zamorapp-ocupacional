@@ -106,6 +106,18 @@ test("baja solo lo nuevo, lo copia a Drive, nunca sale de la carpeta y no reutil
     r = await correr(f.url, [pc, drive]);
     assert.equal(fs.readFileSync(path.join(drive, "archivos/adjuntos/prueba/org/t2/nuevo.pdf"), "utf8"), "NUEVO");
 
+    // Al actualizar desde una versión anterior se recuperan los escaneos aun con un cursor reciente.
+    delete indice.inventarioFiscal;
+    fs.writeFileSync(path.join(pc, "archivos/indice.json"), JSON.stringify(indice));
+    await subir("prueba/org/doc.pdf", "FISCAL", "2 days", "facturas-fiscales");
+    const fiscal = "archivos/facturas-fiscales/prueba/org/doc.pdf";
+    await correr(f.url, [pc, drive]);
+    assert.equal(fs.readFileSync(path.join(pc, fiscal), "utf8"), "FISCAL");
+    assert.equal(fs.readFileSync(path.join(drive, fiscal), "utf8"), "FISCAL");
+    fs.writeFileSync(path.join(drive, fiscal), "ERROR!");
+    await correr(f.url, [pc, drive]);
+    assert.equal(fs.readFileSync(path.join(drive, fiscal), "utf8"), "FISCAL");
+
     // Un pase ya usado no sirve
     const [{ ok }] = await sql("select public.canjear_pase_respaldo($1) as ok", [f.pases[0]]);
     assert.equal(ok, false);

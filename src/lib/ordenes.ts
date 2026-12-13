@@ -141,15 +141,24 @@ export async function obtenerOrdenes(ids: string[]): Promise<Orden[]> {
 export async function listarOrdenes(empresaId: string, desde: string, hasta: string): Promise<OrdenResumen[]> {
   if (!supabaseConfigurado) return DEMO_ORDENES.filter((o) => o.creadoEn.slice(0, 10) >= desde && o.creadoEn.slice(0, 10) <= hasta);
   const supabase = await crearClienteServidor();
-  const { data } = await supabase.from("ordenes_evaluacion").select("id, numero, citas, solicitante, creado_en")
-    .eq("empresa_id", empresaId)
-    .gte("creado_en", `${desde}T00:00:00-04:00`).lte("creado_en", `${hasta}T23:59:59-04:00`)
-    .order("numero", { ascending: false }).limit(300);
-  const ordenes = data ?? [];
+  const ordenes = [];
+  const lote = 250;
+  const fin = sumarDias(hasta, 1);
+  for (;;) {
+    const inicio = ordenes.length;
+    const { data, error } = await supabase.from("ordenes_evaluacion").select("id, numero, citas, solicitante, creado_en")
+      .eq("empresa_id", empresaId)
+      .gte("creado_en", `${desde}T00:00:00-04:00`).lt("creado_en", `${fin}T00:00:00-04:00`)
+      .order("numero", { ascending: false }).order("id").range(inicio, inicio + lote - 1);
+    if (error || !data) throw new Error("No se pudieron leer las órdenes del período.");
+    ordenes.push(...data);
+    if (data.length < lote) break;
+  }
   const ids = [...new Set(ordenes.flatMap((o) => o.citas as string[]))];
   const estados = new Map<string, { estado: string; fecha: string }>();
   for (let i = 0; i < ids.length; i += 100) {
-    const { data: cs } = await supabase.from("citas").select("id, estado, fecha").in("id", ids.slice(i, i + 100));
+    const { data: cs, error } = await supabase.from("citas").select("id, estado, fecha").in("id", ids.slice(i, i + 100));
+    if (error || !cs) throw new Error("No se pudieron comprobar las citas de las órdenes.");
     for (const c of cs ?? []) estados.set(c.id, { estado: c.estado, fecha: c.fecha });
   }
   return ordenes.map((o) => {

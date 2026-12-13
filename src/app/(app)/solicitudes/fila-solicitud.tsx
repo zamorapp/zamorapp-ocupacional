@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useActionState, useState } from "react";
+import { startTransition, useActionState, useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, Download, Paperclip, Sparkles } from "lucide-react";
 import { Aviso, CampoSelect, CampoTexto } from "@/components/app/campo";
@@ -36,7 +36,14 @@ export function FilaSolicitud({ s, orgId, consultas, clinico, puedeEmitirServici
   // El botón dice lo que de verdad va a pasar: el correo sale solo si queda respondida, con documento y la casilla marcada
   const [estadoNuevo, setEstadoNuevo] = useState<string>(abierta ? "respondida" : s.estado);
   const [archivoElegido, setArchivoElegido] = useState(false);
-  const [enviarCorreo, setEnviarCorreo] = useState(true);
+  const [enviarCorreo, setEnviarCorreo] = useState(false);
+  const [consulta, elegirConsulta] = useState(consultas[0]?.id ?? "");
+  const [documento, elegirDocumento] = useState("informe");
+  const [vista, mostrarVista] = useState("");
+  const [urlVista, cambiarUrl] = useState("");
+  useEffect(()=>()=>{if(urlVista)URL.revokeObjectURL(urlVista);},[urlVista]);
+  const [leyendo, leer] = useState(false);
+  const [errorVista, avisarVista] = useState("");
   const deConsulta = origen === "consulta" && clinico && consultas.length > 0;
   const hayDocumento = Boolean(s.documento) || deConsulta || archivoElegido;
   const conCorreo = estadoNuevo === "respondida" && hayDocumento;
@@ -112,12 +119,36 @@ export function FilaSolicitud({ s, orgId, consultas, clinico, puedeEmitirServici
               )}
               {deConsulta ? (
                 <div className="grid grid-cols-1 gap-2">
-                  <select name="consulta_id" aria-label="Consulta" className="h-10 w-full rounded-md border bg-transparent px-3 text-sm" defaultValue={consultas[0].id}>
+                  <select name="consulta_id" aria-label="Consulta" className="h-10 w-full rounded-md border bg-transparent px-3 text-sm" value={consulta} disabled={leyendo} onChange={e=>{elegirConsulta(e.target.value);mostrarVista("");}}>
                     {consultas.map((c) => <option key={c.id} value={c.id}>{c.fecha.split("-").reverse().join("/")} · {c.motivo ?? "Consulta"}</option>)}
                   </select>
-                  <select name="documento" aria-label="Documento" className="h-10 w-full rounded-md border bg-transparent px-3 text-sm" defaultValue="informe">
+                  <select name="documento" aria-label="Documento" className="h-10 w-full rounded-md border bg-transparent px-3 text-sm" value={documento} disabled={leyendo} onChange={e=>{elegirDocumento(e.target.value);mostrarVista("");}}>
                     {DOCUMENTOS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
                   </select>
+                  {documento==="atencion" && <>
+                    <Button type="button" variant="outline" disabled={leyendo} onClick={async()=>{
+                      leer(true); avisarVista("");mostrarVista("");cambiarUrl("");
+                      try {
+                        const {data}=await crearClienteNavegador().from("consultas").select("revision").eq("id",consulta).eq("estado","firmada").maybeSingle();
+                        if (!data) throw Error();
+                        const r=await fetch("/api/pdf",{method:"POST",cache:"no-store",headers:{"content-type":"application/json"},
+                          body:JSON.stringify({rutas:[`/imprimir/atencion/${consulta}?dx=0`]})});
+                        if(!r.ok) throw Error();
+                        const {pdfs}=await r.json();
+                        const bytes=Uint8Array.from(atob(pdfs[0]),c=>c.charCodeAt(0));
+                        if(String.fromCharCode(...bytes.subarray(0,5))!=="%PDF-")throw Error();
+                        cambiarUrl(URL.createObjectURL(new Blob([bytes],{type:"application/pdf"})));
+                        mostrarVista(consulta+":"+String(data.revision??1));
+                      } catch {avisarVista("No se pudo abrir la versión firmada.");} finally {leer(false);}
+                    }}>Revisar copia laboral</Button>
+                    {errorVista && <p role="alert">{errorVista}</p>}
+                    {vista && <>
+                      <iframe key={vista} title="Copia de atención para la empresa" className="h-96 w-full rounded-lg border" src={urlVista}/>
+                      <a className="text-sm text-primary underline" href={urlVista} target="_blank" rel="noopener noreferrer">Abrir la copia sin diagnóstico en otra pestaña</a>
+                      <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="aprobacion" value={vista} required/>
+                        Como médico, revisé la copia sin diagnóstico y autorizo su entrega a {s.empresa}.</label>
+                    </>}
+                  </>}
                 </div>
               ) : (
                 <label className="flex h-10 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm text-muted-foreground">
@@ -144,7 +175,7 @@ export function FilaSolicitud({ s, orgId, consultas, clinico, puedeEmitirServici
               <p className="text-xs text-muted-foreground sm:col-span-2">Sin documento: no hay nada que enviar por correo.</p>
             ) : null}
             <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
-              <Button type="submit" disabled={guardando || subiendo === "Subiendo…"}>{guardando ? "Guardando…" : textoBoton}</Button>
+              <Button type="submit" disabled={guardando || leyendo || (deConsulta && documento==="atencion" && !vista) || subiendo === "Subiendo…"}>{guardando ? "Guardando…" : textoBoton}</Button>
               {subiendo ? <span className="text-sm text-muted-foreground">{subiendo}</span> : <Aviso resultado={estado} />}
               {!subiendo && estado?.aviso && (
                 <p className="rounded-md bg-aviso/15 px-3 py-2 text-sm text-aviso-texto">
