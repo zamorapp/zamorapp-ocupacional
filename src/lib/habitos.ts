@@ -23,6 +23,12 @@ const CONSUMO = [
 const FRECUENCIA_CONSUMO = ["Muy eventual", "Eventual", "Social", "Fines de semana", "Semanal", "Todos los días"];
 const ACTIVO = ["si", "ex"];
 
+const FRECUENCIAS_DEPORTE = [
+  "1 vez por semana", "2 veces por semana", "3 veces por semana", "4 veces por semana",
+  "5 veces por semana", "6 veces por semana", "Todos los días", "Interdiaria",
+  "Fines de semana", "Semanal", "Quincenal", "Mensual", "Eventual",
+];
+
 export const FORMAS_HABITO: Record<string, FormaHabito> = {
   alcohol: {
     estados: CONSUMO,
@@ -69,8 +75,8 @@ export const FORMAS_HABITO: Record<string, FormaHabito> = {
       { valor: "regular", nombre: "Regular" },
     ],
     campos: [
-      { campo: "disciplina", etiqueta: "Disciplina", libre: "Caminata, fútbol, gimnasio…", solo: ["si"] },
-      { campo: "frecuencia", etiqueta: "Frecuencia", opciones: ["Todos los días", "Interdiaria", "Semanal", "Fines de semana", "Eventual"], solo: ["si"] },
+      { campo: "disciplina", etiqueta: "Disciplina", libre: "Caminata, fútbol, gimnasio…" },
+      { campo: "frecuencia", etiqueta: "Frecuencia", opciones: FRECUENCIAS_DEPORTE },
     ],
     normal: { estado: "regular" },
   },
@@ -105,7 +111,24 @@ export function completarHabitos(habitos: Habito[]): Habito[] {
   return faltan.length ? [...habitos, ...faltan] : habitos;
 }
 
-export const formaDe = (clave: string): FormaHabito | undefined => FORMAS_HABITO[clave];
+// Algunas listas usan «Deportes» con una clave propia. Solo se adapta el
+// formulario, sin alterar la clave ni el nombre que se guardan en la consulta.
+function claveForma(clave: string, nombre = "") {
+  if (Object.hasOwn(FORMAS_HABITO, clave)) return clave;
+  const coincide = (texto: string) => /^(deportes?|actividad fisica)$/.test(
+    (texto ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase().replace(/[\s_-]+/g, " ")
+  );
+  return coincide(clave) || coincide(nombre) ? "actividad_fisica" : clave;
+}
+
+export const formaDe = (clave: string, nombre?: string): FormaHabito | undefined => FORMAS_HABITO[claveForma(clave, nombre)];
+export const esDeporte = (h: Habito) => claveForma(h.clave, h.nombre) === "actividad_fisica";
+
+// La elección directa se refleja como Practica mientras haya datos. Al borrar
+// el último campo se conserva solo el estado que el profesional marcó a mano.
+export function estadoDeporte(d: DetalleHabito) {
+  return d.estado || (d.disciplina?.trim() || d.frecuencia?.trim() ? "si" : undefined);
+}
 
 export function campoVisible(c: { solo?: string[] }, d: DetalleHabito) {
   return !c.solo || c.solo.includes(d.estado ?? "");
@@ -119,7 +142,7 @@ export function textoHabito(clave: string, d: DetalleHabito): string {
   const nota = d.nota?.trim();
   const v = (c: CampoHabito) => (forma && !campoVisible(forma.campos.find((x) => x.campo === c) ?? {}, d) ? "" : d[c]?.trim() ?? "");
   let base = "";
-  switch (clave) {
+  switch (claveForma(clave)) {
     case "alcohol":
     case "tabaco":
     case "estupefacientes": {
@@ -137,8 +160,10 @@ export function textoHabito(clave: string, d: DetalleHabito): string {
       break;
     case "actividad_fisica":
       if (d.estado === "no") base = "Sedentario";
-      else if (d.estado === "regular") base = "Actividad física regular";
-      else if (d.estado === "si") base = [v("disciplina") || "Practica actividad física", v("frecuencia") && minus(v("frecuencia"))].filter(Boolean).join(", ");
+      else if (estadoDeporte(d) === "si" || d.estado === "regular") {
+        const actividad = v("disciplina") || (d.estado === "regular" ? "Actividad física regular" : "Practica actividad física");
+        base = [actividad, v("frecuencia") && minus(v("frecuencia"))].filter(Boolean).join(", ");
+      }
       break;
     case "sueno": {
       const horas = v("horas") ? `${v("horas")} ${v("horas") === "1" ? "hora" : "horas"}` : "";
@@ -158,28 +183,54 @@ export function textoHabito(clave: string, d: DetalleHabito): string {
 
 // Detalle de un hábito; si es de una consulta vieja (solo texto), el texto pasa a la nota para no perderlo.
 export function detalleDe(h: Habito): DetalleHabito {
-  if (h.detalle) return h.detalle;
   const t = h.valor.trim();
+  if (h.detalle) {
+    if (!esDeporte(h)) return h.detalle;
+    const d: DetalleHabito = h.detalle;
+    if (t && !Object.values(d).some(v => v?.trim())) return { nota: t };
+    // El editor anterior conservaba campos ocultos al pasar de Practica a
+    // Regular o Sedentario. Evita incorporarlos al informe al editar una nota.
+    if (d.estado !== "si" && (d.disciplina || d.frecuencia)) {
+      const visible = { ...d };
+      delete visible.disciplina;
+      delete visible.frecuencia;
+      if (d.estado === "no" || t === textoHabito("actividad_fisica", visible)) return visible;
+    }
+    return d;
+  }
   if (!t) return {};
-  if (/^niega\.?$/i.test(t) && formaDe(h.clave)?.estados.some((e) => e.valor === "niega")) return { estado: "niega" };
+  if (/^niega\.?$/i.test(t) && formaDe(h.clave, h.nombre)?.estados.some((e) => e.valor === "niega")) return { estado: "niega" };
   return { nota: t };
 }
 
-export const conDetalle = (h: Habito, d: DetalleHabito): Habito => ({ ...h, detalle: d, valor: textoHabito(h.clave, d) });
+export const conDetalle = (h: Habito, d: DetalleHabito): Habito => ({ ...h, detalle: d, valor: textoHabito(claveForma(h.clave, h.nombre), d) });
+
+export function editarHabito(h: Habito, cambio: DetalleHabito): Habito {
+  const detalle = { ...detalleDe(h), ...cambio };
+  if (esDeporte(h)) {
+    if ("estado" in cambio && (!detalle.estado || detalle.estado === "no")) {
+      delete detalle.disciplina;
+      delete detalle.frecuencia;
+    }
+  }
+  return conDetalle(h, detalle);
+}
 
 export function habitosNormales(habitos: Habito[]): Habito[] {
   return habitos.map((h) => {
-    const f = formaDe(h.clave);
+    const f = formaDe(h.clave, h.nombre);
     if (!f || f.opcional) return h;
     return conDetalle(h, { ...f.normal });
   });
 }
 
 export function todosNormales(habitos: Habito[]) {
-  const conForma = habitos.filter((h) => formaDe(h.clave) && !formaDe(h.clave)!.opcional);
+  const conForma = habitos.filter((h) => formaDe(h.clave, h.nombre) && !formaDe(h.clave, h.nombre)!.opcional);
   return conForma.length > 0 && conForma.every((h) => {
-    const d = h.detalle;
-    const n = formaDe(h.clave)!.normal;
+    const d = esDeporte(h) ? detalleDe(h) : h.detalle;
+    // El resumen corto no debe ocultar el deporte o la frecuencia registrados.
+    if (esDeporte(h) && (d?.disciplina?.trim() || d?.frecuencia?.trim())) return false;
+    const n = formaDe(h.clave, h.nombre)!.normal;
     return d && !d.nota?.trim() && Object.keys(n).every((k) => d[k as CampoHabito] === n[k as CampoHabito]);
   });
 }
@@ -189,7 +240,7 @@ export function resumenHabitos(habitos: Habito[]): string {
   const llenos = habitos.filter((h) => h.valor.trim());
   if (!llenos.length) return "";
   if (todosNormales(habitos)) {
-    const extra = llenos.filter((h) => formaDe(h.clave)?.opcional || !formaDe(h.clave)).map((h) => `${h.nombre}: ${h.valor.trim()}`);
+    const extra = llenos.filter((h) => formaDe(h.clave, h.nombre)?.opcional || !formaDe(h.clave, h.nombre)).map((h) => `${h.nombre}: ${h.valor.trim()}`);
     return ["No refiere hábitos psicobiológicos de importancia. Sueño reparador de 8 horas, actividad física regular y alimentación balanceada", ...extra].join(" · ");
   }
   return llenos.map((h) => `${h.nombre}: ${h.valor.trim()}`).join(" · ");

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { StickyNote } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import type { Habito } from "@/lib/consultas-tipos";
-import { campoVisible, conDetalle, detalleDe, formaDe, habitosNormales, todosNormales, type DetalleHabito } from "@/lib/habitos";
+import { campoVisible, editarHabito, esDeporte, estadoDeporte, detalleDe, formaDe, habitosNormales, todosNormales, type DetalleHabito } from "@/lib/habitos";
 import { cn } from "@/lib/utils";
 
 type Props = { valor: Habito[]; onChange: (v: Habito[]) => void };
@@ -28,7 +28,7 @@ export function Habitos({ valor, onChange }: Props) {
         <input
           type="checkbox"
           checked={normales}
-          onChange={(e) => onChange(e.target.checked ? habitosNormales(valor) : valor.map((h) => (formaDe(h.clave)?.opcional ? h : { ...h, detalle: {}, valor: "" })))}
+          onChange={(e) => onChange(e.target.checked ? habitosNormales(valor) : valor.map((h) => (formaDe(h.clave, h.nombre)?.opcional ? h : { ...h, detalle: {}, valor: "" })))}
           className="size-4 accent-[var(--primary)]"
         />
         <span>
@@ -46,8 +46,10 @@ export function Habitos({ valor, onChange }: Props) {
 }
 
 function FilaHabito({ habito, onChange }: { habito: Habito; onChange: (h: Habito) => void }) {
-  const forma = formaDe(habito.clave);
+  const forma = formaDe(habito.clave, habito.nombre);
+  const deporte = esDeporte(habito);
   const d = detalleDe(habito);
+  const sedentario = deporte && d.estado === "no";
   const [verNota, setVerNota] = useState(Boolean(d.nota));
 
   if (!forma) {
@@ -59,20 +61,21 @@ function FilaHabito({ habito, onChange }: { habito: Habito; onChange: (h: Habito
     );
   }
 
-  const poner = (cambio: DetalleHabito) => onChange(conDetalle(habito, { ...d, ...cambio }));
+  const poner = (cambio: DetalleHabito) => onChange(editarHabito(habito, cambio));
   const campos = forma.campos.filter((c) => campoVisible(c, d));
 
   return (
     <div className="grid grid-cols-1 gap-1.5 py-2.5 sm:grid-cols-[8.5rem_minmax(0,1fr)] sm:gap-3">
       <div className="pt-1 text-sm">
         {habito.nombre}
+        {deporte && /^actividad física$/i.test(habito.nombre.trim()) && <span className="block text-xs text-muted-foreground">Deportes</span>}
         {forma.opcional && <span className="block text-[11px] text-muted-foreground">Opcional</span>}
       </div>
       <div className="min-w-0 space-y-2">
         <div className="flex items-start gap-1.5">
           <div className="flex flex-1 flex-wrap items-center gap-1.5">
           {forma.estados.map((e) => {
-            const activo = d.estado === e.valor;
+            const activo = (deporte ? estadoDeporte(d) : d.estado) === e.valor;
             return (
               <button
                 key={e.valor}
@@ -101,24 +104,29 @@ function FilaHabito({ habito, onChange }: { habito: Habito; onChange: (h: Habito
           </button>
         </div>
         {campos.length > 0 && (
-          <div className="grid grid-cols-2 gap-2">
+          <div className={cn("grid gap-2", deporte ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-2")}>
             {campos.map((c) => (
-              <label key={c.campo} className="space-y-0.5">
+              <label key={c.campo} className="min-w-0 space-y-0.5">
                 <span className="text-[11px] text-muted-foreground">{c.etiqueta}</span>
                 {c.opciones ? (
-                  <select value={d[c.campo] ?? ""} onChange={(e) => poner({ [c.campo]: e.target.value || undefined })} className={selectCls}>
-                    <option value="">—</option>
+                  <select value={sedentario ? "" : d[c.campo] ?? ""} disabled={sedentario}
+                    onChange={(e) => poner({ [c.campo]: e.target.value || undefined })}
+                    className={cn(selectCls, deporte && "h-11 bg-background disabled:opacity-60 sm:h-9")}>
+                    <option value="">{deporte ? (sedentario ? "No aplica" : "Selecciona la frecuencia") : "—"}</option>
+                    {deporte && !sedentario && d[c.campo] && !c.opciones.includes(d[c.campo]!) && <option value={d[c.campo]}>{d[c.campo]}</option>}
                     {c.opciones.map((o) => (
                       <option key={o} value={o}>{c.campo === "horas" ? `${o} ${o === "1" ? "hora" : "horas"}` : o}</option>
                     ))}
                   </select>
                 ) : (
-                  <Input value={d[c.campo] ?? ""} placeholder={c.libre} className="h-8" onChange={(e) => poner({ [c.campo]: e.target.value })} />
+                  <Input value={sedentario ? "" : d[c.campo] ?? ""} placeholder={c.libre} disabled={sedentario}
+                    className={deporte ? "h-11 sm:h-9" : "h-8"} onChange={(e) => poner({ [c.campo]: e.target.value })} />
                 )}
               </label>
             ))}
           </div>
         )}
+        {sedentario && <p className="text-xs text-muted-foreground">Para indicar una frecuencia, elige Practica o Regular.</p>}
         {(verNota || d.nota) && (
           <Input value={d.nota ?? ""} placeholder="Nota (opcional)" className="h-8" onChange={(e) => poner({ nota: e.target.value })} />
         )}
