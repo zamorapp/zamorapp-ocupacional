@@ -27,6 +27,7 @@ type Props = {
   preoperatoria?: boolean;
   // Personal clínico: puede anexar los exámenes escaneados
   anexos?: boolean;
+  evolucion?: boolean;
   // Si hay cambios sin guardar: se guarda antes de abrir el documento (devuelve false si no se pudo)
   antes?: () => Promise<boolean>;
   ocupado?: boolean;
@@ -38,11 +39,11 @@ type Props = {
 };
 
 // Botón único «Imprimir» con los documentos que aplican a la consulta. Cada uno abre en otra pestaña lista para imprimir o guardar en PDF.
-export function MenuImprimir({ consultaId, impreso, aptitud, reposo, tratamiento, examenes, referencias, reubicacion, informeLibre, preoperatoria, anexos, antes, ocupado, variante = "outline", compacto, className, soloOpciones }: Props) {
+export function MenuImprimir({ consultaId, impreso, aptitud, reposo, tratamiento, examenes, referencias, reubicacion, informeLibre, preoperatoria, anexos, evolucion, antes, ocupado, variante = "outline", compacto, className, soloOpciones }: Props) {
   const docs = [
-    { tipo: "paquete", texto: "Todo lo de esta consulta", nota: "uno por hoja", icono: Files },
+    { tipo: "paquete", texto: "Documentos de la consulta", nota: "sin fotos ni informe", icono: Files },
     aptitud && { tipo: "constancia", texto: "Constancia de aptitud", icono: FileCheck2 },
-    { tipo: "informe", texto: "Consulta médica (informe)", icono: FileText },
+    { tipo: "informe", texto: "Consulta médica (informe)", nota: evolucion ? "comparar fotos" : "fotos y firmas", icono: FileText },
     { tipo: "informe-trabajador", texto: "Informe para el trabajador", nota: "corto", icono: UserRound },
     preoperatoria && { tipo: "preoperatoria", texto: "Evaluación preoperatoria", icono: HeartPulse },
     reposo && { tipo: "reposo", texto: "Reposo", nota: "original y copia", icono: FileHeart },
@@ -61,7 +62,10 @@ export function MenuImprimir({ consultaId, impreso, aptitud, reposo, tratamiento
   ].filter(Boolean) as { tipo: string; texto: string; nota?: string; icono: typeof FileText }[];
 
   const abrir = (tipo: string) => {
-    const url = `/imprimir/${tipo}/${consultaId}${impreso ? `?impreso=${impreso}` : ""}`;
+    const params = new URLSearchParams();
+    if (impreso) params.set("impreso", impreso);
+    if (tipo === "informe") params.set("clinica", "1");
+    const url = "/imprimir/" + tipo + "/" + consultaId + (params.size ? "?" + params : "");
     // Con cambios sin guardar, se guarda primero y el documento abre al terminar (o no abre si falló)
     return abrirEnVentana(antes ? async () => ((await antes()) ? url : null) : url);
   };

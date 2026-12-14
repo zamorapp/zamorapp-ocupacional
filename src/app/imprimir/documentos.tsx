@@ -1,3 +1,6 @@
+import type { MaterialInforme } from "@/lib/material-informe";
+import { FotosConsulta } from "./fotos-consulta";
+import { ConsentimientoConsulta } from "./material-consulta";
 import { Check } from "lucide-react";
 import { sinRepetidas } from "@/lib/recomendaciones-categorias";
 import { motivoReposoImpreso } from "@/lib/reposo-motivo";
@@ -313,7 +316,7 @@ export function IdentHojas({ texto }: { texto: string }) {
   return <style dangerouslySetInnerHTML={{ __html: css }} />;
 }
 
-export function Informe({ d, variante = "completo", identificar = true }: { d: DatosDocumento; variante?: VarianteInforme; identificar?: boolean }) {
+export function Informe({ d, variante = "completo", identificar = true, material }: { d: DatosDocumento; material?: MaterialInforme | null; variante?: VarianteInforme; identificar?: boolean }) {
   const laboral = variante === "completo";
   const certificacion = laboral ? (esParticular(d.empresa) ? CERTIFICACION_PARTICULAR : d.org.ajustes.certificacion_trabajador ?? CERTIFICACION_TRABAJADOR) : null;
   const [prefijo, titulo] = TITULO_INFORME[variante];
@@ -326,11 +329,13 @@ export function Informe({ d, variante = "completo", identificar = true }: { d: D
       <div className="[&_tr]:break-inside-avoid">
         <CuerpoConsulta c={d.datos} sin={d.sin} ajustes={d.org.ajustes} variante={variante} particular={esParticular(d.empresa)} compacto />
       </div>
-      {/* Certificación y firmas juntas: la firma nunca queda sola en una hoja aparte */}
+      {laboral && material && <FotosConsulta key={d.datos.id + ":" + d.datos.revision} fotos={material.fotos} comparar={material.comparar} />}
+      {/* El consentimiento conserva su propio trazo y no firma la certificación. */}
       <div className="doc-cierre mt-auto break-inside-avoid">
+        {laboral && material?.consentimiento && <ConsentimientoConsulta url={material.consentimiento} />}
         {certificacion && <p className="mt-1 border-l-[3px] border-doc-linea py-0.5 pl-2.5 text-[8.5pt] leading-snug text-doc-tenue"><b className="text-[#15201e]">Certificación del {esParticular(d.empresa) ? "paciente" : "trabajador"}.</b> {certificacion}</p>}
         <Firmas compacto>
-          {certificacion ? <FirmaTrabajador d={d} /> : <span />}
+          {laboral ? <FirmaTrabajador d={d} informe /> : <span />}
           <FirmaMedico d={d} compacto />
         </Firmas>
         <Pie d={d} compacto />
@@ -506,8 +511,18 @@ export function MitadRecipe({ d, titulo, children, vence: conVence = true }: { d
 }
 
 export function Recipe({ d }: { d: DatosDocumento }) {
-  const meds = d.datos.tratamiento.filter((x) => x.medicina);
+  const meds = d.datos.tratamiento.filter((x) => x.medicina?.trim());
   if (faltantesRecipe(d).length) return null;
+  if (!meds.length) return (
+    <Hoja>
+      <Membrete d={d} />
+      <Titulo d={d} prefijo="IN">Indicaciones para el paciente</Titulo>
+      <DatosPaciente d={d} completo={false} omitirFichaVacia />
+      <div className="whitespace-pre-line [overflow-wrap:anywhere]">{d.datos.indicaciones}</div>
+      <Firmas><span /><FirmaMedico d={d} /></Firmas>
+      <Pie d={d} />
+    </Hoja>
+  );
   return (
     <Hoja horizontal>
       <div className="grid flex-1 grid-cols-2 gap-5">

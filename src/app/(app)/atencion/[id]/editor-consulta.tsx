@@ -28,7 +28,7 @@ import {
 } from "@/lib/consultas-tipos";
 import { nombreCompleto, type Especialista } from "@/lib/especialistas-tipos";
 import type { Item } from "@/lib/listas";
-import { CAMPOS_RECIPE, type CampoRecipe, concentracionEnNombre, faltantesMedicinas } from "@/lib/recipe";
+import { CAMPOS_RECIPE, type CampoRecipe, concentracionEnNombre, faltantesMedicinas, tieneTratamiento } from "@/lib/recipe";
 import { ESTILO_APTITUD, type Aptitud } from "@/lib/pacientes";
 import { alternarCondicion, preguntasCondicion, tieneCondicion } from "@/lib/condicion";
 import { cn } from "@/lib/utils";
@@ -38,6 +38,8 @@ import { avisoVigilanciaEntregada, corregirConsulta, duplicarConsulta, firmarCon
 import type { HistorialConsulta, VersionConsulta } from "@/lib/consultas";
 import { MenuImprimir } from "@/components/app/menu-imprimir";
 import { enlaceCorreo, enlaceWhatsApp, llenar } from "@/lib/mensajes";
+import { abrirEnVentana } from "@/lib/escritorio";
+import { esRevaloracion } from "@/lib/material-informe";
 import type { Adjunto } from "@/lib/adjuntos-tipos";
 import { contarResultados } from "@/lib/paraclinicos";
 import { examenParaAgregar, NOMBRE_MEDICION, tipoMedicion } from "@/lib/mediciones";
@@ -99,6 +101,7 @@ type Props = {
   adjuntos: { orgId: string; lista: Adjunto[] } | null;
   envio: { servicio: string; plantilla: string; telefono: string | null; correo: string | null };
   puedeFirmar: boolean;
+  puedeEnviarTratamiento: boolean;
   versiones: VersionConsulta[];
   historial: HistorialConsulta;
   plantillas: Plantilla[];
@@ -304,7 +307,7 @@ const numeroSigno = (v?: string) => {
 // Atajo visible solo en pantallas grandes (en el celular no hay teclado)
 const ATAJO_FIRMAR = <kbd className="ml-1 hidden rounded border border-current/30 px-1 text-[11px] font-normal opacity-80 lg:inline">Ctrl + Enter</kbd>;
 
-export function EditorConsulta({ inicial, trabajador, medico, firmadaEnSame = null, listas, adjuntos, envio, puedeFirmar, versiones, historial, plantillas, nueva, pasoInicial, duplicada = false, declaraciones, siguiente = null, hoy, registrada, puedeCambiarFecha, diasAvisoFecha, alertas: alertasIniciales = [], puedeRevisarAlertas = false, puedeEliminar = false, notaRiesgos, especialistas = [] }: Props) {
+export function EditorConsulta({ inicial, trabajador, medico, firmadaEnSame = null, listas, adjuntos, envio, puedeFirmar, puedeEnviarTratamiento, versiones, historial, plantillas, nueva, pasoInicial, duplicada = false, declaraciones, siguiente = null, hoy, registrada, puedeCambiarFecha, diasAvisoFecha, alertas: alertasIniciales = [], puedeRevisarAlertas = false, puedeEliminar = false, notaRiesgos, especialistas = [] }: Props) {
   const router = useRouter();
   // Consulta nueva con motivo ya elegido (p. ej. desde la cita): se precarga la plantilla de ese motivo
   const plantillaInicial = nueva && inicial.estado === "borrador" ? plantillaPara(plantillas, listas, inicial.motivoId) : null;
@@ -479,7 +482,9 @@ export function EditorConsulta({ inicial, trabajador, medico, firmadaEnSame = nu
   const [recipeEnRojo, setRecipeEnRojo] = useState(false);
   const filaEnRojo = (i: number) => recipeEnRojo || filasRecipeVistas.has(i);
   const faltaMed = (i: number, c: CampoRecipe) => marcaFalta(!bloqueado && filaEnRojo(i) && Boolean(faltaRecipe.get(i)?.includes(c)));
-  const mostrarTratamiento = !preventivo || verTodo || d.tratamiento.length > 0 || d.reposo.activo;
+  const revaloracion = esRevaloracion(motivo);
+  const hayTratamiento = tieneTratamiento(d);
+  const mostrarTratamiento = !preventivo || revaloracion || d.tipo === "sucesiva" || verTodo || d.tratamiento.length > 0 || hayTratamiento || d.reposo.activo;
   const etiquetaAptitud = (a: Aptitud) => listas.clasificacion_aptitud.find((i) => i.codigo === a)?.nombre ?? APTITUD_LEGIBLE[a] ?? a;
 
   // Pasos de la consulta; "hecho" marca con ✓ los que ya tienen información
@@ -492,7 +497,7 @@ export function EditorConsulta({ inicial, trabajador, medico, firmadaEnSame = nu
     { id: "paraclinicos", titulo: d.paraclinicos.length ? `Paraclínicos (${d.paraclinicos.length})` : "Paraclínicos", hecho: d.paraclinicos.length > 0 && contarResultados(d.paraclinicos).pendientes === 0 },
     { id: "diagnostico", titulo: d.sano ? "Diagnóstico · sano" : d.diagnosticos.length ? `Diagnóstico (${d.diagnosticos.length})` : "Diagnóstico", hecho: d.sano || d.diagnosticos.length > 0 },
     ...(medicinaGeneral ? [] : [{ id: "aptitud", titulo: "Aptitud", hecho: Boolean(d.aptitud.clasificacion) }]),
-    ...(mostrarTratamiento ? [{ id: "tratamiento", titulo: "Tratamiento y reposo", hecho: d.tratamiento.length > 0 || d.reposo.activo }] : []),
+    ...(mostrarTratamiento ? [{ id: "tratamiento", titulo: "Tratamiento y reposo", hecho: hayTratamiento || d.reposo.activo }] : []),
     { id: "conclusiones", titulo: "Conclusiones", hecho: Boolean(d.conclusiones || d.recomendacionesTrabajador || d.recomendacionesEmpresa) },
     // Medicina general: la condición del trabajador va al final, como cierre de la consulta
     ...(medicinaGeneral ? [{ id: "aptitud", titulo: "Condición", hecho: tieneCondicion(d.condicion) || Boolean(d.aptitud.clasificacion) }] : []),
@@ -644,7 +649,8 @@ export function EditorConsulta({ inicial, trabajador, medico, firmadaEnSame = nu
       consultaId={d.id}
       aptitud={Boolean(d.aptitud.clasificacion)}
       reposo={d.reposo.activo}
-      tratamiento={d.tratamiento.some((m) => m.medicina)}
+      tratamiento={hayTratamiento}
+      evolucion={revaloracion && Boolean(adjuntos)}
       examenes={d.paraclinicos.length > 0}
       referencias={d.interconsultas.some((x) => x.especialidad)}
       reubicacion={d.reubicacion.activa}
@@ -1167,6 +1173,14 @@ export function EditorConsulta({ inicial, trabajador, medico, firmadaEnSame = nu
           <OfertaCopia ev={evOfrecida} motivo={motivo.nombre} clasificacion={etiquetaAptitud(evOfrecida.clasificacion as Aptitud)}
             conPerfil={evaluacionNormal(evOfrecida) && !!plantilla} onCopiar={copiarEvaluacion} onDescartar={() => setSinOferta(true)} />
         ) : null)}
+        {revaloracion && <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Button type="button" variant="outline" onClick={() => setPaso("tratamiento")}>Tratamiento y reposo</Button>
+          {adjuntos && puedeFirmar && !firmadaEnSame && <Button type="button" variant="outline" disabled={guardando}
+            onClick={() => {
+              const destino = "/imprimir/informe/" + d.id + "?clinica=1";
+              void abrirEnVentana(cambios && !bloqueado ? async () => await guardarAntes() ? destino : null : destino);
+            }}>Comparar evolución fotográfica</Button>}
+        </div>}
         <TabsList className="-mb-px mt-3 flex h-auto w-full justify-start gap-1 overflow-x-auto overflow-y-hidden rounded-none [scrollbar-width:none] bg-transparent p-0">
           {pasos.map((p, i) => (
             <TabsTrigger
@@ -1568,6 +1582,14 @@ export function EditorConsulta({ inicial, trabajador, medico, firmadaEnSame = nu
           {/* ── Tratamiento y reposo ── */}
           {mostrarTratamiento && (
             <TabsContent value="tratamiento" className="mt-4 space-y-4">
+              {hayTratamiento && (d.estado === "firmada" && puedeEnviarTratamiento ? (
+                <Link href={`/imprimir/recipe/${d.id}`} target="_blank" rel="noopener noreferrer"
+                  className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">
+                  Revisar y enviar tratamiento
+                </Link>
+              ) : d.estado !== "firmada" && (
+                <p className="text-sm text-muted-foreground">Al firmar la consulta podrás revisar el récipe y enviar las indicaciones al trabajador.</p>
+              ))}
               <Seccion
                 titulo="Tratamiento"
                 accion={<Button type="button" size="sm" variant="outline" onClick={() => set("tratamiento", [...d.tratamiento, { medicina: "", concentracion: "", presentacion: "", dosis: "", frecuencia: "", duracion: "", via: "", observacion: "" }])}><Plus /> Medicina</Button>}

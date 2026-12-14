@@ -1,3 +1,4 @@
+import { validarPies } from "@/lib/material-informe";
 import { cookies } from "next/headers";
 import { pdfConNavegador, pdfRegistroConNavegador, rutaImprimir } from "@/lib/pdf-navegador";
 import { crearClienteServidor } from "@/lib/supabase/server";
@@ -24,7 +25,8 @@ export async function POST(req: Request) {
     return Response.json({ error: "Rutas no válidas" }, { status: 400 });
   }
   try {
-    if (ejemplar && (rutas.length!==1 || typeof ejemplar.imagen!=="string" || ejemplar.imagen.length>300000 ||
+    if (ejemplar && (rutas.length!==1 ||
+      (ejemplar.fotos !== undefined && (!validarPies(ejemplar.fotos) || !rutas[0].startsWith("/imprimir/informe/"))) || typeof ejemplar.imagen!=="string" || ejemplar.imagen.length>300000 ||
       !/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/=]+$/.test(ejemplar.imagen) ||
       typeof ejemplar.resumen!=="string" || !/^[a-f0-9]{64}$/.test(ejemplar.resumen))) {
       return Response.json({error:"Ejemplar no válido"},{status:400});

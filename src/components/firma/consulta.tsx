@@ -22,7 +22,64 @@ const campos = [
   "Uso de la información y destinatarios autorizados",
 ];
 
+// Una sola imagen indivisible, con el texto íntegro, su firma y la identificación
+// de esta atención. Se archiva en privado y se imprime dentro de la consulta.
+export async function bloqueConsentimiento(texto: string, firma: FirmaRecibida, consulta: string) {
+  const lienzo = document.createElement("canvas");
+  lienzo.width = 2160;
+  lienzo.height = 1920;
+  const g = lienzo.getContext("2d")!;
+  g.scale(3, 3);
+  g.fillStyle = "#fff";
+  g.fillRect(0, 0, 720, 640);
+  g.fillStyle = "#085b54";
+  g.font = "bold 12px Arial";
+  g.fillText("CONSENTIMIENTO INFORMADO", 2, 14);
+  g.fillStyle = "#15201e";
+  let y = 30;
+  const parrafos = texto.split("\n");
+  for (let i = 0; i < parrafos.length; i++) {
+    const titulo = campos.includes(parrafos[i]);
+    const frase = titulo ? parrafos[i] + ". " + parrafos[++i] : parrafos[i];
+    g.font = "11.5px Arial";
+    let linea = "";
+    for (const palabra of frase.split(/\s+/)) {
+      if (g.measureText(palabra).width > 712) throw Error("Revisa la longitud de las palabras.");
+      const nueva = (linea + " " + palabra).trim();
+      if (g.measureText(nueva).width > 712) {
+        g.fillText(linea, 2, y);
+        linea = palabra;
+        y += 13;
+      } else linea = nueva;
+    }
+    g.fillText(linea, 2, y);
+    y += 14;
+  }
+  if (y + 65 > 640) throw Error("El consentimiento no cabe completo. Revisa el texto.");
+  const img = new Image();
+  img.src = firma.imagen;
+  await img.decode();
+  g.drawImage(img, 46, y - 9, 99, 50);
+  g.fillRect(2, y + 41, 190, 1);
+  g.font = "bold 10px Arial";
+  g.fillText("Firma para el consentimiento", 23, y + 54);
+  g.font = "10px Arial";
+  const fecha = new Intl.DateTimeFormat("es-VE", { timeZone: ZONA, dateStyle: "short", timeStyle: "medium" }).format(firma.instante);
+  g.fillText("Caracas · " + fecha + " · Control " + firma.numero, 207, y + 18);
+  g.font = "9px monospace";
+  g.fillText("Consulta " + consulta, 207, y + 34);
+  g.fillText("SHA-256 " + firma.resumen, 207, y + 49);
+  const final = document.createElement("canvas");
+  final.width = lienzo.width;
+  final.height = (y + 61) * 3;
+  final.getContext("2d")!.drawImage(lienzo, 0, 0);
+  const blob = await new Promise<Blob | null>(resolve => final.toBlob(resolve, "image/png"));
+  if (!blob) throw Error("No se pudo preparar el consentimiento completo.");
+  return new File([blob], "firma-presencial-consentimiento-" + firma.numero + ".png", { type: "image/png" });
+}
+
 export async function constanciaPrivada(tipo:Tipo, texto:string, firma:FirmaRecibida, consulta:string) {
+  if (tipo === "consentimiento") return bloqueConsentimiento(texto, firma, consulta);
   // Una página aplanada. No se archiva el trazo por separado ni se agrega al perfil.
   const {PDFDocument}=await import("pdf-lib");
   const pdf=await PDFDocument.create();
@@ -79,7 +136,7 @@ export function FirmasConsulta(p:Datos) {
       confirmar={async firma=>{
         const archivo=await constanciaPrivada(tipo,texto,firma,p.consultaId);
         await subirAdjunto(crearClienteNavegador(),{orgId:p.orgId,trabajadorId:p.trabajadorId,consultaId:p.consultaId,
-          descripcion:motivosFirma[tipo]+" · Firma presencial · "+firma.numero},archivo);
+          descripcion:motivosFirma[tipo]+" · Firma presencial · "+firma.numero+(tipo==="consentimiento"?" · "+p.consultaId:"")},archivo);
         anotar(prev=>[...prev,tipo]);if(tipo==="consentimiento")editar(campos.map(()=>""));
         router.refresh();
       }}/>;
@@ -87,7 +144,7 @@ export function FirmasConsulta(p:Datos) {
   const registrado=guardadas.includes("consentimiento")||p.originales.some(a=>a.consulta_id===p.consultaId&&a.nombre.startsWith("firma-presencial-consentimiento-"));
   return <section className="space-y-3 rounded-xl border bg-card p-4">
     <h3 className="flex items-center gap-2 font-semibold"><ShieldCheck className="size-5 text-primary"/>Firma del trabajador</h3>
-    <p className="text-sm text-muted-foreground">Cada decisión lleva su propia firma. El informe se firma en su vista de impresión.</p>
+    <p className="text-sm text-muted-foreground">El consentimiento se verá al final de la consulta médica. Para firmar el informe, abre Imprimir → Consulta médica (informe) → Firmar este informe.</p>
     {(!p.cedula||!p.medico||!p.nombre)&&<p className="text-sm text-alerta-texto">Completa el nombre, la cédula y el profesional a cargo antes de activar la firma.</p>}
     {registrado?control("consentimiento"):<details className="group rounded-lg border p-3">
       <summary className="cursor-pointer font-medium">Consentimiento informado antes de la consulta</summary>

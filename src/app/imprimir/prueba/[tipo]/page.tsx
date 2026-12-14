@@ -1,3 +1,6 @@
+import { AccionesTrasFirma } from "../../material-consulta";
+import { Informe } from "../../documentos";
+import { EnsayoEvolucion } from "./ensayo-evolucion";
 import { notFound } from "next/navigation";
 import { documentoDePrueba, historiaDePrueba } from "@/lib/documentos-prueba";
 import { armarVigilancia } from "@/lib/vigilancia";
@@ -47,6 +50,50 @@ export default async function PruebaImpresion({ params, searchParams }: Props) {
     const v = { ...armarVigilancia(vigilanciaDePrueba(caso === "vacio" ? "vacio" : "normal"), { paraEmpresa }), enfermeria };
     const org = { nombre: "Servicio de prueba", rif: "J-00000000-0", direccion: "Dirección de ejemplo", telefono: null, correo: null, logo: null, ajustes: {} };
     return <InformeVigilancia v={v} org={org} logoEmpresa={null} paraEmpresa={paraEmpresa} puedeEnviar={false} />;
+  }
+  if (tipo === "tras-firma") {
+    const d = documentoDePrueba("normal");
+    d.trabajador.nombre = "Persona ficticia";
+    d.trabajador.cedula = "V-00000000";
+    return <div className="min-h-dvh bg-neutral-100 p-4 print:bg-white print:p-0">
+      <AccionesTrasFirma id={d.datos.id} tratamiento />
+      <TIPOS.constancia.Componente d={d} />
+    </div>;
+  }
+  if (tipo === "solo-indicaciones") {
+    const d = documentoDePrueba("normal");
+    d.trabajador.nombre = "Persona ficticia";
+    d.trabajador.cedula = "V-00000000";
+    d.datos.tratamiento = [];
+    d.datos.indicaciones = "Texto de ensayo sin medicamentos.";
+    return <TIPOS.recipe.Componente d={d} />;
+  }
+  if (tipo === "evolucion") {
+    const d = documentoDePrueba(caso === "largo" ? "largo" : "normal");
+    d.motivo = { nombre: "Revaloración ocupacional", codigo:"RVO", grupo:"preventivo" };
+    d.datos.tipo = "sucesiva";
+    d.datos.fecha = "2026-12-14";
+    d.impreso.el = "14/12/26, 09:30";
+    d.trabajador.nombre = "Persona ficticia";
+    d.trabajador.cedula = "V-00000000";
+    if (caso !== "largo") Object.assign(d.datos, {
+      motivoTexto:"Seguimiento de ejemplo", enfermedadActual:"Seguimiento de control.",
+      examenFisico:[],examenFuncional:[],paraclinicos:[],tratamiento:[],indicaciones:"",
+      signos:{ ta:"120/80",fc:"72" }, reposo:{...d.datos.reposo, activo:false}, interconsultas:[],
+      aptitud:{...d.datos.aptitud, clasificacion:"", limitaciones:[], observacion:""}, reubicacion:{...d.datos.reubicacion,activa:false},
+      diagnosticos:d.datos.diagnosticos.slice(0,1), antecedentes:[],habitos:[],conclusiones:"", recomendacionesEmpresa:"", recomendacionesTrabajador:""
+    });
+    const fotos = ["01", "05", "10", "12", "14"].map((dia, i) => ({
+      id: "00000000-0000-4000-8000-00000000000" + i,
+      url: "data:image/svg+xml," + encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 185"><rect width="280" height="185" fill="#d6e7e5"/>' +
+        '<circle cx="140" cy="79" r="' + (55 - 8 * i) + '" fill="#247975"/>' +
+        '<text x="140" y="163" font-size="20" text-anchor="middle">Muestra ' + (i + 1) + '</text></svg>'),
+      consulta: "ejemplo" + i, actual: i === 4, fecha: "2026-12-" + dia, hora: "09:00", nota: "Imagen de prueba " + (i + 1),
+    }));
+    return <EnsayoEvolucion d={d}>
+      <Informe d={d} material={{ fotos, consentimiento: fotos[0].url, comparar: true, anteriores: false, ejemplares: [], incompleto: false }} />
+    </EnsayoEvolucion>;
   }
   const largo = caso === "largo" ? "largo" : "normal";
   if (tipo === "historia") {

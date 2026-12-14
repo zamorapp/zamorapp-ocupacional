@@ -10,6 +10,7 @@ import { ahora } from "@/lib/fecha";
 import { ETIQUETA_ESTADO_CONSULTA, type EstadoConsulta } from "@/lib/consultas-tipos";
 import { todas } from "@/lib/paginar";
 import { pdfDeRutas } from "@/lib/pdf-servidor";
+import { tieneTratamiento } from "@/lib/recipe";
 import { obtenerSesion } from "@/lib/sesion";
 import { esRolEmpresa } from "@/lib/sesion-roles";
 import { crearClienteServidor } from "@/lib/supabase/server";
@@ -77,7 +78,7 @@ async function cargar(consultaId: string) {
 function disponibles(base: DatosDocumento): Partial<Record<DocTrabajador, string>> {
   const d = base.datos;
   const faltan: Partial<Record<DocTrabajador, string>> = {};
-  if (!d.tratamiento.length && !d.indicaciones.trim()) faltan.recipe = "sin tratamiento";
+  if (!tieneTratamiento(d)) faltan.recipe = "sin tratamiento";
   else if (faltantesRecipe({ ...base, sin: opcionesDeUrl(undefined), copia: copiaDeUrl(undefined, base.org.ajustes) }).length) faltan.recipe = "faltan datos del récipe";
   if (!d.aptitud.clasificacion) faltan.constancia = "sin elegibilidad";
   if (!d.reposo.activo) faltan.reposo = "sin reposo";
