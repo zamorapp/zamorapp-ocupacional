@@ -4,6 +4,8 @@ Lee este archivo completo antes de tocar nada. Después lee, en este orden, lo q
 
 ## Continuidad y control de entrega · 13 de diciembre de 2026
 
+Para alertas, protocolos de exposición, seguimiento laboral, mediciones y entrega al trabajador, consulta [Vigilancia preventiva](docs/vigilancia-preventiva.md). Conserva el alcance médico por empresa, la distinción entre envío y comunicación y el vínculo con la revisión firmada. Verifica 301–304 con datos sintéticos. Los umbrales del piloto siguen en evaluación.
+
 Verifica el árbol de la rama frente al canal publicado. El acceso de desarrollo puede apuntar a otra rama. Trabaja en segundo plano y con datos de ensayo. Al cambiar el portal, prueba los filtros con más de 300 órdenes, el último segundo, dos empresas, permisos revocados y la recuperación de una copia pendiente. Contrasta el inventario fiscal y los hashes en ambos destinos. Registra versión, comprobaciones y pendientes en la bitácora privada.
 
 ## Firma presencial · 12 de diciembre de 2026

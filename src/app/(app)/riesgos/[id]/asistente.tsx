@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { AmbienteOficina } from "@/components/riesgos/ambiente-oficina";
 import { Inspeccion330, Prioridades330 } from "@/components/riesgos/accidentes";
 import { pendiente330 } from "@/lib/accidentes-330";
+import { balance330, faltaAccion } from "@/lib/seguimiento-riesgos";
 import { BarrasPuestos, DonaGrupos, FichasGrupo, LetraGrupo, MatrizRiesgos, Tarjetas } from "@/components/riesgos/graficas";
 import { LeyendaMapa, MapaRiesgos } from "@/components/riesgos/mapa";
 import { Pantallas } from "@/components/encuesta/pantallas";
@@ -80,6 +81,8 @@ export function Asistente({ ev, preguntas, motivos, agentes, puestosEmpresa, pla
       if (r.sinValorar) f[2].push(`valorar ${r.sinValorar} riesgos de «${p.puesto}»`);
     }
     if (x.filas.some(pendiente330)) f[2].push("completar la verificación NTP 330 en los riesgos mecánicos");
+    const sinPlan = x.filas.filter(faltaAccion);
+    if (sinPlan.length) f[2].push(`definir medida, tipo, responsable y plazo para ${sinPlan.length} hallazgos prioritarios`);
     if (x.puestos.length && !x.filas.length) f[2].push("al menos un riesgo");
     const enMapa = new Set(x.mapa.marcas.map((m) => m.filaId));
     const graves = x.filas.filter((r) => (nivelFila(r)?.n ?? 0) >= 10 && !enMapa.has(r.id));
@@ -613,7 +616,7 @@ function FilaEditor({ f, editable, cambiar, quitar }: { f: FilaRiesgo; editable:
             <select className={SELECT} disabled={!editable} value={f.responsable} onChange={(e) => cambiar({ responsable: e.target.value as FilaRiesgo["responsable"] })}>{DEPARTAMENTOS.map((d) => <option key={d.clave} value={d.clave}>{d.nombre}</option>)}</select>
           </div>
           <div><Label className="mb-1 text-xs">Plazo</Label>
-            <select className={SELECT} disabled={!editable} value={f.plazo || n?.plazo || ""} onChange={(e) => cambiar({ plazo: e.target.value })}><option value="">—</option>{PLAZOS.map((p) => <option key={p}>{p}</option>)}</select>
+            <select className={SELECT} disabled={!editable} value={f.plazo || ""} onChange={(e) => cambiar({ plazo: e.target.value })}><option value="">{n ? "Sugerido · "+n.plazo : "Selecciona un plazo"}</option>{PLAZOS.map((p) => <option key={p}>{p}</option>)}</select>
           </div>
           <div><Label className="mb-1 text-xs">Tipo de medida</Label>
             <select className={SELECT} disabled={!editable} value={f.tipoMedida} onChange={(e) => cambiar({ tipoMedida: e.target.value as FilaRiesgo["tipoMedida"] })}><option value="">—</option>{TIPOS_MEDIDA.map((t) => <option key={t.clave} value={t.clave}>{t.nombre}</option>)}</select>
@@ -754,9 +757,10 @@ function PasoResultados({ x, set, editable, cerrada, puedeEditar, ev }: ConSet &
       `Se identificaron ${x.filas.length} riesgos en ${x.puestos.length} puestos de trabajo, con ${expuestos} trabajadores expuestos. Predominan los riesgos ${grupos.join(", ")}.`,
       graves.length
         ? `Requieren acción prioritaria ${graves.length} riesgos altos o críticos: ${graves.slice(0, 5).map((f) => `${f.agente.toLowerCase()} en ${f.puesto}`).join("; ")}${graves.length > 5 ? "; entre otros" : ""}.`
-        : "No se encontraron riesgos altos ni críticos.",
+        : "La matriz de probabilidad y severidad no registró niveles altos ni críticos.",
+      balance330(x.filas),
       "Se recomienda aplicar las medidas en el orden de prioridad de la tabla, informar por escrito a los trabajadores los riesgos de su puesto (LOPCYMAT art. 56.3) y repetir la identificación ante los cambios que indica la NT-04-2023 (art. 14.2.4).",
-    ].join("\n\n");
+    ].filter(Boolean).join("\n\n");
   };
   return (
     <div className="space-y-4">
@@ -766,6 +770,9 @@ function PasoResultados({ x, set, editable, cerrada, puedeEditar, ev }: ConSet &
         <Tarjeta titulo="Matriz probabilidad × severidad"><MatrizRiesgos filas={x.filas} /></Tarjeta>
       </div>
       <Prioridades330 filas={x.filas} />
+      {balance330(x.filas) && <p role="status" className="rounded-xl border border-orange-500/50 bg-orange-500/10 p-4 text-sm font-medium">
+        {balance330(x.filas)} Revisa estas prioridades por separado al redactar la conclusión.
+      </p>}
       {ev.tipo === "oficina" && <AmbienteOficina puestos={x.puestos} />}
       <Tarjeta titulo="Riesgos por puesto y nivel" ayuda="Los puestos con más riesgo arriba."><BarrasPuestos filas={x.filas} /></Tarjeta>
       <Tarjeta titulo="Cada grupo de riesgo"><FichasGrupo filas={x.filas} /></Tarjeta>
@@ -774,7 +781,7 @@ function PasoResultados({ x, set, editable, cerrada, puedeEditar, ev }: ConSet &
         {editable && <Button variant="outline" size="sm" className="mt-2" onClick={() => set("conclusion", propuesta())}><Sparkles /> Proponer conclusión</Button>}
       </Tarjeta>
       {cerrada && puedeEditar && (
-        <Tarjeta titulo="Observaciones y seguimiento" ayuda="Lo único que cambia después de cerrar. Sale en el informe del servicio, no en el de la empresa.">
+        <Tarjeta titulo="Observaciones del servicio" ayuda="Solo figuran en el informe interno. Registra la ejecución y la verificación en Seguimiento preventivo.">
           <Textarea rows={3} value={obs} onChange={(e) => setObs(e.target.value)} />
           <div className="mt-2 flex items-center gap-2">
             <Button size="sm" disabled={guardando || obs === x.observaciones} onClick={() => iniciar(async () => { const res = await guardarObservacionesRiesgos(ev.id, obs); setMsj(res.mensaje); if (res.ok) set("observaciones", obs); })}>Guardar observaciones</Button>

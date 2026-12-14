@@ -61,18 +61,24 @@ import { ListaAtenciones } from "../../enfermeria/lista-atenciones";
 import { lineaDeTiempo, MARCAS_DEMO, marcasDeConsultas, type MarcaTiempo } from "@/lib/linea-tiempo";
 import { LineaTiempo } from "./linea-tiempo";
 import { puedeEditarFichaPersonal } from "@/lib/ficha-personal";
+import { SeguimientoMedico } from "@/components/ocupacional/seguimiento-medico";
+import { empresaActivaId } from "@/lib/empresa-activa";
 
-type Props = { params: Promise<{ id: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ seguimiento?: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const t = await obtenerTrabajador((await params).id);
   return { title: t ? `${t.nombres} ${t.apellidos}` : "Paciente" };
 }
 
-export default async function FichaPaciente({ params }: Props) {
+export default async function FichaPaciente({ params, searchParams }: Props) {
   const t = await obtenerTrabajador((await params).id);
   if (!t) notFound();
   const sesion = await obtenerSesion();
+  const seleccionada = await empresaActivaId();
+  const seguimiento = sesion.demo || (sesion.clinico && ["medico","gerente_medico"].includes(sesion.rol ?? "")
+    && Boolean(t.empresaId) && !t.empresaInactiva && (!seleccionada || seleccionada === t.empresaId));
+  const abrirSeguimiento = seguimiento && (await searchParams).seguimiento === "1";
   const consultasGuardadas = sesion.demo ? [] : await listarConsultas({ trabajadorId: t.id, limite: 100 });
   const puedeEnviarDocumentos = !sesion.demo && sesion.clinico && sesion.rol !== "enfermeria" && !esRolEmpresa(sesion.rol);
   const consultas = sesion.demo
@@ -308,9 +314,10 @@ export default async function FichaPaciente({ params }: Props) {
         </Card>
       )}
 
-      <Tabs defaultValue="resumen">
-        <TabsList>
+      <Tabs key={t.id + String(abrirSeguimiento)} defaultValue={abrirSeguimiento ? "seguimiento" : "resumen"} className="min-w-0">
+        <TabsList className="max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto">
           <TabsTrigger value="resumen">Resumen</TabsTrigger>
+          {seguimiento && <TabsTrigger value="seguimiento">Seguimiento médico</TabsTrigger>}
           <TabsTrigger value="laboral">Laboral y riesgos</TabsTrigger>
           <TabsTrigger value="consultas">Consultas ({consultas.length})</TabsTrigger>
           {conBase && sesion.clinico && <TabsTrigger value="indicaciones">Indicaciones y récipes ({indicaciones.length})</TabsTrigger>}
@@ -319,6 +326,10 @@ export default async function FichaPaciente({ params }: Props) {
           {verAdjuntos && <TabsTrigger value="resultados">Estudios ({adjuntos.length})</TabsTrigger>}
         </TabsList>
 
+        {seguimiento && <TabsContent value="seguimiento" className="mt-4 min-w-0">
+          <SeguimientoMedico key={t.id + t.empresaId} trabajadorId={t.id} empresaId={t.empresaId ?? "demo"}
+            puestoId={puestoActual?.puesto_id} demo={sesion.demo} />
+        </TabsContent>}
         <TabsContent value="resumen" className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
           <LineaTiempo marcas={marcasTiempo} hoy={hoyCaracas()} />
           <Card>

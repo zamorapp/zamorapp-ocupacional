@@ -1,5 +1,13 @@
 # Seguimiento · 13 de diciembre de 2026
 
+## Vigilancia integrada · piloto local
+
+La [guía de vigilancia](vigilancia-preventiva.md) describe las alertas, protocolos por exposición, seguimiento de restricciones, entrega de resultados, indicadores y evolución individual. Parte de la segunda revisión de prevención. Mantener los umbrales en evaluación médica y las bitácoras privadas. Antes del uso real quedan la validación retrospectiva y la autorización específica de publicación. Comprobar 301–304, la nueva ruta, la ficha y la puerta de Escritorio.
+
+## Segunda revisión de prevención · local
+
+El [procedimiento de verificación](seguimiento-preventivo.md) acompaña la revisión de los conteos de Cumplimiento, el historial de controles de riesgos y la conservación de las restricciones de los documentos en Solicitudes. Comprobar en cada integración las pruebas 121, 299 y 300 con PostgreSQL aislado, la prueba de visibilidad de la respuesta y el recorrido con un resultado parcial y uno eficaz. Al publicar, validar las migraciones sobre la base vigente y repetir la prueba por empresa y el acceso con Escritorio sin red. Esta rama no se incluye en la publicación 448.
+
 Actualiza este archivo cada vez que algo se abra o se cierre.
 
 ## Portal, constancias y continuidad

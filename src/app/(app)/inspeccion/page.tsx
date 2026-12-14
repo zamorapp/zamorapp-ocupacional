@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { CRITERIOS_DEMO, queFalta } from "@/lib/cumplimiento";
 import { empresaActivaId } from "@/lib/empresa-activa";
 import { listarEmpresas } from "@/lib/empresas";
-import { CLAVES_CRITERIOS, periodoInspeccion, resumenInspeccion, type Criterio } from "@/lib/inspeccion";
+import { CLAVES_CRITERIOS, detalleAcciones, periodoInspeccion, resumenInspeccion, type Criterio } from "@/lib/inspeccion";
 import { ROLES_NOTIFICAN } from "@/lib/notificacion-riesgos";
 import { obtenerSesion, type Sesion } from "@/lib/sesion";
 import { cn } from "@/lib/utils";
@@ -96,6 +96,16 @@ async function Criterios({ sesion, empresaId, desde, hasta }: { sesion: Sesion; 
                       <span className="shrink-0 font-mono text-sm tabular-nums">{c.estado === "no_aplica" ? "n/a" : `${c.cumplidos}/${c.total}`}</span>
                     </div>
                     <div className="text-xs text-muted-foreground">{c.detalle} · {c.base}</div>
+                    {c.clave === "acciones" && c.total > 0 && (
+                      <details className="mt-2 text-xs">
+                        <summary className="cursor-pointer py-1 font-medium text-primary">Cómo se cuentan las acciones</summary>
+                        <p className="mt-1 text-muted-foreground">
+                          Se suman las ejecutadas y las pendientes completas que vencen hoy o después.
+                          Una pendiente sin descripción, responsable, fecha válida o estado reconocido se cuenta una sola vez como incompleta.
+                          Revisar la eficacia de la medida es un paso adicional.
+                        </p>
+                      </details>
+                    )}
                   </div>
                   {/* La notificación de riesgos se corrige aquí mismo: su flecha baja a la lista «sin notificación» */}
                   {(c.href || (c.clave === "notificacion" && sinNotificar.length > 0)) && (
@@ -159,7 +169,9 @@ async function Criterios({ sesion, empresaId, desde, hasta }: { sesion: Sesion; 
 }
 
 function demoResumen() {
-  const criterios = CRITERIOS_DEMO.map((c) => ({ ...c })) as Criterio[];
+  const criterios = CRITERIOS_DEMO.map((c) => c.clave === "acciones"
+    ? { ...c, detalle: detalleAcciones({ ...c, ejecutadas: 3, en_plazo: 2, vencidas: 0, incompletas: 1 }) }
+    : { ...c }) as Criterio[];
   const aplican = criterios.filter((c) => c.estado !== "no_aplica");
   const puntaje = Math.round((aplican.reduce((s, c) => s + c.cumplidos / c.total, 0) / aplican.length) * 100);
   return { criterios, puntaje, pendientes: [] as { id: string; nombre: string; con_puesto: boolean; notificado_en: string | null; firmado_en: string | null }[] };

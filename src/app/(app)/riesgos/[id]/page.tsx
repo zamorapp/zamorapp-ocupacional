@@ -10,6 +10,7 @@ import { MOTIVOS_BASE, preguntaDe, ROLES_PUESTOS, ROLES_RIESGOS, TIPOS_EVALUACIO
 import { obtenerSesion } from "@/lib/sesion";
 import { crearClienteServidor } from "@/lib/supabase/server";
 import { Asistente } from "./asistente";
+import { SeguimientoRiesgos } from "@/components/riesgos/seguimiento";
 
 export const metadata: Metadata = { title: "Identificación de riesgos" };
 export const dynamic = "force-dynamic";
@@ -39,6 +40,10 @@ export default async function EvaluacionRiesgosPagina({ params }: { params: Prom
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">{ev.titulo}</h1>
         <p className="text-sm text-muted-foreground">{ev.empresa} · {tipo.nombre}</p>
       </div>
+      {sesion.demo && <details className="space-y-3">
+        <summary className="cursor-pointer font-medium text-primary">Practicar el seguimiento de medidas</summary>
+        <SeguimientoRiesgos ev={ev} demo />
+      </details>}
       <Asistente
         ev={ev}
         preguntas={preguntas}
@@ -52,6 +57,8 @@ export default async function EvaluacionRiesgosPagina({ params }: { params: Prom
         puedeReabrir={sesion.rol === "administrador" || sesion.rol === "gerente_medico"}
         puedeAplicar={!!sesion.rol && ROLES_PUESTOS.includes(sesion.rol)}
       />
+      {!sesion.demo && puedeEditar && ev.estado === "cerrada" &&
+        <SeguimientoRiesgos key={ev.id} ev={ev} demo={false}/>}
     </div>
   );
 }

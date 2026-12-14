@@ -29,9 +29,32 @@ import { ultimosAtendidos } from "@/lib/ultimos-atendidos";
 import { contarBorradores, revisaBorradores } from "@/lib/agentes/borradores";
 import { contarCambiosCitas, revisaCambiosCitas } from "@/lib/agentes/cambios-citas";
 import { crearClienteServidor } from "@/lib/supabase/server";
+import { empresaActivaId } from "@/lib/empresa-activa";
+import { comparar, grupos, type Grupo, type PanelPreventivo } from "@/lib/vigilancia-temprana";
 
 export const metadata: Metadata = { title: "Inicio" };
 export const dynamic = "force-dynamic";
+
+async function ResumenPreventivo({ sesion }: { sesion: Sesion }) {
+  if (sesion.demo) return <>Señales, revisiones y entregas · Demostración</>;
+  const empresa = await empresaActivaId();
+  if (!empresa || !sesion.orgId) return <>Elige una empresa para consultar señales y pendientes</>;
+  try {
+    const db = await crearClienteServidor();
+    const {data, error} = await db.rpc("vigilancia_preventiva", {p_org:sesion.orgId, p_empresa:empresa});
+    if (error || data?.semanas?.length !== 5) return <>Indicadores sin actualizar</>;
+    const d = data as PanelPreventivo;
+    const n = (Object.keys(grupos) as Grupo[]).filter(g => comparar(d.semanas, g).alerta).length;
+    return <>
+      <span className={n ? "text-aviso-texto" : ""}>
+        {d.semanas.some(s => s.atendidos < 10) ? "Historia insuficiente" : n === 1 ? "1 señal" : n + " señales"}
+      </span>
+      {" · "}{d.revisiones} revisiones pendientes · {d.sinConfirmar} resultados sin confirmar
+    </>;
+  } catch {
+    return <>Indicadores sin actualizar</>;
+  }
+}
 
 const ICONOS = { consulta: ClipboardPlus, paciente: UserPlus, accidente: HardHat, constancia: FilePlus2, cita: CalendarPlus, cobro: Receipt, reporte: BarChart3, usuarios: UsersRound };
 
@@ -47,6 +70,15 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
       <Suspense fallback={<Esqueleto filas={1} alto="h-48" columnas="sm:grid-cols-3" />}>
         <AgendaSemanal semana={semana} dia={dia} sesion={sesion} />
       </Suspense>
+      {sesion.clinico && ["gerente_medico","medico"].includes(sesion.rol ?? "") &&
+        <Link href="/vigilancia-preventiva" className="flex items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/10 px-4 py-3 text-sm font-semibold text-primary hover:bg-muted">
+          <span>Vigilancia preventiva
+            <span className="mt-1 block text-xs font-medium text-foreground">
+              <Suspense fallback="Consultando señales y pendientes…"><ResumenPreventivo sesion={sesion}/></Suspense>
+            </span>
+          </span>
+          <ArrowRight className="size-4 shrink-0"/>
+        </Link>}
       {["administrador","gerente_medico","medico"].includes(sesion.rol ?? "") &&
         <Link href="/supervision" className="flex items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 text-sm font-semibold text-primary hover:bg-muted">
           Centro de supervisión · Sincronización y constancias <ArrowRight className="size-4 shrink-0"/>
