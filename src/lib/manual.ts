@@ -106,6 +106,8 @@ export const MANUAL: TemaManual[] = [
     resumen: "Resumen del día: alertas, agenda de citas y cumplimiento de exámenes.",
     pasos: [
       "Arriba eliges la empresa activa o «Todas las empresas»; todo lo que ves se filtra por esa elección.",
+      "Al firmar una prevacacional aparece tu alerta en Inicio y en la ficha. Se propone el regreso anotado o el promedio de al menos dos períodos completos del trabajador en la misma empresa. Si faltan datos se muestra «Fecha por confirmar». Usa «Indicar fecha» o «Cambiar fecha» para fijar tu propia fecha de evaluación. Esto no genera una cita.",
+      "La postvacacional firmada se muestra como registrada. La alerta se conserva hasta elegir «Apagar alerta» y confirmar «Sí, apagar». «Ignorar por ahora» solo contrae el listado. El aviso general de vacaciones de la empresa funciona por separado.",
       "La campanita muestra avisos nuevos (solicitudes de cita del portal, aptitudes emitidas, etc.).",
       "El buscador de arriba (o Ctrl+K, o la tecla /) encuentra trabajadores por cédula o nombre, empresas, funciones («nueva cita», «reportar accidente») y cualquier sección o ajuste. Sin escribir nada muestra los últimos atendidos de todas las empresas.",
       "En Agenda semanal, elige un día para ver sus citas. Las flechas cambian la semana. Volver a hoy recupera la fecha de Caracas y Ver toda la semana reúne todos los días.",

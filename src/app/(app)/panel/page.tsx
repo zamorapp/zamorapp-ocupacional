@@ -13,6 +13,8 @@ import { NOMBRE_ESTADO, Semaforo } from "@/components/app/semaforo";
 import { accidentabilidadInicio, alertasInicio, aptitudInicio, indicadoresInicio, panelVacio, vencimientosInicio } from "@/lib/panel";
 import { accionesDelRol } from "@/lib/panel-rol";
 import { AccidentabilidadAnual, VencimientosPorEmpresa } from "./tableros";
+import { SeguimientoPost } from "./seguimiento-post";
+import { puedeVerPost } from "@/lib/postvacacional-servidor";
 import { AgendaSemanal } from "./agenda-semanal";
 import "./agenda.css";
 import { AjustarAlerta } from "./ajustar-alerta";
@@ -70,6 +72,7 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
       <Suspense fallback={<Esqueleto filas={1} alto="h-48" columnas="sm:grid-cols-3" />}>
         <AgendaSemanal semana={semana} dia={dia} sesion={sesion} />
       </Suspense>
+      {puedeVerPost(sesion) && <Suspense fallback={null}><SeguimientoPost /></Suspense>}
       {sesion.clinico && ["gerente_medico","medico"].includes(sesion.rol ?? "") &&
         <Link href="/vigilancia-preventiva" className="flex items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/10 px-4 py-3 text-sm font-semibold text-primary hover:bg-muted">
           <span>Vigilancia preventiva

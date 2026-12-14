@@ -52,6 +52,9 @@ import { AvisoDistancia } from "./aviso-distancia";
 import { seguimientosDistancia } from "@/lib/telemedicina";
 import { BotonIndicacion, ListaIndicaciones } from "./indicaciones";
 import { indicacionesDeTrabajador } from "@/lib/indicaciones-datos";
+import { Suspense } from "react";
+import { SeguimientoPost } from "../../panel/seguimiento-post";
+import { puedeVerPost } from "@/lib/postvacacional-servidor";
 import { Vacaciones } from "./vacaciones";
 import { InactivarTrabajador, ReingresarTrabajador } from "./estado-laboral";
 import { periodosDeTrabajador } from "../acciones";
@@ -332,6 +335,7 @@ export default async function FichaPaciente({ params, searchParams }: Props) {
         </TabsContent>}
         <TabsContent value="resumen" className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
           <LineaTiempo marcas={marcasTiempo} hoy={hoyCaracas()} />
+          {verSalud && !fuera && puedeVerPost(sesion) && <Suspense fallback={null}><SeguimientoPost trabajador={t.id} /></Suspense>}
           <Card>
             <CardHeader><CardTitle className="text-base">Datos personales</CardTitle></CardHeader>
             <CardContent>
