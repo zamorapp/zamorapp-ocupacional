@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { faltantesRecipe, obtenerDocumento, type DatosDocumento } from "@/lib/documentos";
 import { MAX_LOTE, NOMBRE_DOCUMENTO } from "@/lib/envios-tipos";
 import { DOCUMENTOS_SELECCION, leerMascaras, LIMITE_SELECCION, mascaraDe, type DocSeleccion } from "@/lib/impresion-seleccion";
+import { tieneTratamiento } from "@/lib/recipe";
 import { obtenerSesion } from "@/lib/sesion";
 import { obtenerDocumentoColaborador } from "@/lib/documento-colaborador";
 import { crearClienteServidor } from "@/lib/supabase/server";
@@ -26,7 +27,7 @@ const tiene: Record<DocSeleccion, (d: DatosDocumento) => boolean> = {
   consulta: () => true,
   "informe-trabajador": () => true,
   referencia: (d) => d.datos.interconsultas.some((x) => x.especialidad.trim()),
-  recipe: (d) => d.datos.tratamiento.some((x) => x.medicina) && !faltantesRecipe(d).length,
+  recipe: (d) => tieneTratamiento(d.datos) && !faltantesRecipe(d).length,
   reposo: (d) => d.datos.reposo.activo,
   orden: (d) => d.datos.paraclinicos.length > 0,
   reubicacion: (d) => d.datos.reubicacion.activa,

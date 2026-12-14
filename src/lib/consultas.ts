@@ -1,4 +1,5 @@
 import "server-only";
+import { tieneTratamiento } from "@/lib/recipe";
 import { cache } from "react";
 import { supabaseConfigurado } from "@/lib/config";
 import type { DatosConsulta, EstadoConsulta, Medicamento, MedicionSignos, Paraclinico, ReposoPrevio } from "@/lib/consultas-tipos";
@@ -45,7 +46,8 @@ type FilaResumen = {
   reubicacion: { restricciones?: string } | null;
   consulta_rapida?: boolean;
   reposos: { id: string }[] | null;
-  tratamiento: unknown[] | null;
+  tratamiento: Medicamento[] | null;
+  indicaciones: string | null;
   paraclinicos: Paraclinico[] | null;
   origen: string | null;
 };
@@ -60,7 +62,7 @@ export async function listarConsultas(opciones: { desde?: string; hasta?: string
   const supabase = await crearClienteServidor();
   let q = supabase
     .from("consultas")
-    .select("id, fecha, hora_inicio, estado, tipo, trabajador_id, motivo:lista_items(nombre, grupo), trabajadores(nombres, apellidos, cedula), empresas(razon_social), aptitudes(clasificacion,limitaciones), reposos(id), tratamiento, paraclinicos, origen, condicion, reubicacion, consulta_rapida")
+    .select("id, fecha, hora_inicio, estado, tipo, trabajador_id, motivo:lista_items(nombre, grupo), trabajadores(nombres, apellidos, cedula), empresas(razon_social), aptitudes(clasificacion,limitaciones), reposos(id), tratamiento, indicaciones, paraclinicos, origen, condicion, reubicacion, consulta_rapida")
     .order("fecha", { ascending: false })
     .order("hora_inicio", { ascending: false })
     .limit(opciones.limite ?? 200);
@@ -96,7 +98,7 @@ export async function listarConsultas(opciones: { desde?: string; hasta?: string
       resultadoLaboral: c.estado === "borrador" ? null : resultadoLaboral(c.condicion, apt?.limitaciones, c.reubicacion?.restricciones),
       consultaRapida: c.consulta_rapida === true,
       tieneReposo: (c.reposos ?? []).length > 0,
-      tieneTratamiento: (c.tratamiento ?? []).length > 0,
+      tieneTratamiento: tieneTratamiento(c),
       pendientes: c.origen ? 0 : contarResultados(listaParaclinicos(c.paraclinicos)).pendientes,
     };
   });

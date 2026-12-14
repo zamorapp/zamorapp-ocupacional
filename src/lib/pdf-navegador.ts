@@ -70,7 +70,7 @@ export function rutaImprimir(ruta: string, base = urlInterna()): string | null {
 }
 
 // Genera un PDF por cada ruta de /imprimir, en un solo navegador, con las cookies de la sesión. Mismo orden.
-export async function pdfConNavegador(rutas: string[], sesion: { name: string; value: string }[], ejemplar?: {imagen:string;resumen:string}): Promise<Buffer[]> {
+export async function pdfConNavegador(rutas: string[], sesion: { name: string; value: string }[], ejemplar?: {imagen:string;resumen:string;fotos?: import("./material-informe").PieFoto[]}): Promise<Buffer[]> {
   const base = urlInterna();
   const destinos = rutas.map((r) => rutaImprimir(r, base));
   if (destinos.some((d) => !d)) throw new Error("Solo se convierten páginas de /imprimir");
@@ -88,6 +88,17 @@ export async function pdfConNavegador(rutas: string[], sesion: { name: string; v
       // El índice del informe de vigilancia calcula sus páginas al abrir: se espera a que termine (máx. 10 s)
       await pagina.waitForFunction(() => document.documentElement.getAttribute("data-indice-paginas") !== "midiendo", { timeout: 10_000 }).catch(() => {});
       if(ejemplar){
+        if (ejemplar.fotos) {
+          await pagina.waitForSelector('[data-selector-fotos="listo"]', {timeout:5000});
+          await pagina.evaluate(pies => {
+            document.querySelector("[data-selector-fotos]")!.dispatchEvent(new CustomEvent("ejemplar-fotos", { detail: pies }));
+          }, ejemplar.fotos);
+          await pagina.waitForFunction(resumen => document.querySelector<HTMLElement>("[data-ejemplar]")?.dataset.ejemplar === resumen,
+            { timeout: 6000 }, ejemplar.resumen);
+        }
+        await pagina.evaluate(async () => {
+          await Promise.all(Array.from(document.querySelectorAll<HTMLImageElement>("img[data-archivo-clinico]"), i => i.decode()));
+        });
         await pagina.waitForSelector("[data-ejemplar]",{timeout:5000});
         await pagina.evaluate(async({imagen,resumen})=>{
           const cajas=document.querySelectorAll<HTMLElement>(".hoja [data-firma-trabajador]");

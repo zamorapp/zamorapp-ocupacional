@@ -6,9 +6,10 @@ import { CompletarRecipe } from "../../completar-recipe";
 import { opcionesDe, revisionDeUrl } from "@/lib/documentos-opciones";
 import { OpcionesImpresion } from "../../opciones";
 import { FirmaEnDocumento } from "@/components/firma/documento";
-import { puedeFirmarRegistro } from "@/lib/registro-documentos-servidor";
 import { BarraImpresion } from "../../barra";
-import { ConstanciaAtencion, Referencia } from "../../documentos";
+import { accesoInformePrivado, materialClinico } from "@/lib/material-informe-servidor";
+import { AvisosInforme } from "../../material-consulta";
+import { ConstanciaAtencion, Informe, Referencia } from "../../documentos";
 import { TIPOS } from "../../tipos";
 import { ControlTension, PlanAlimentacion } from "../../indicaciones";
 import { Bienestar } from "../../bienestar";
@@ -23,7 +24,7 @@ import { versionesHojas } from "@/lib/hojas-version-servidor";
 import { crearClienteServidor } from "@/lib/supabase/server";
 
 
-type Props = { params: Promise<{ tipo: string; id: string }>; searchParams: Promise<{ dx?: string; sin?: string; copia?: string; dias?: string; plan?: string; tema?: string; dieta?: string; c?: string; rev?: string; borrador?: string; version?: string; items?: string }> };
+type Props = { params: Promise<{ tipo: string; id: string }>; searchParams: Promise<{ dx?: string; sin?: string; copia?: string; dias?: string; plan?: string; tema?: string; dieta?: string; c?: string; rev?: string; borrador?: string; version?: string; items?: string; clinica?: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { tipo } = await params;
@@ -69,6 +70,11 @@ export default async function Imprimir({ params, searchParams }: Props) {
     else datos = { ...datos, paraclinicos: datos.paraclinicos.filter((_, i) => items.has(i)) };
   }
   const d = { ...base, datos, impreso: { ...base.impreso, mostrarRevision: version !== undefined || revisionDeUrl(rev) }, sin: opcionesDeUrl(sin), copia: copiaDeUrl(copia, base.org.ajustes) };
+  const privada = !version && !consulta.borrador && accesoInformePrivado(sesion, d);
+  const puedeFirmar = privada && d.datos.estado === "firmada";
+  const material = tipo === "informe" && consulta.clinica === "1" && privada && sesion.orgId
+    ? await materialClinico(sesion.orgId, d)
+    : null;
   const faltan = tipo === "recipe" ? faltantesRecipe(d) : [];
   // Dieta y bienestar: la versión propia del servicio, con los cambios de esta consulta encima
   const versiones = tipo === "dieta" || tipo === "bienestar" ? await versionesHojas(await crearClienteServidor()) : null;
@@ -76,13 +82,17 @@ export default async function Imprimir({ params, searchParams }: Props) {
 
   return (
     <div className="min-h-dvh bg-neutral-100 print:bg-white">
-      <BarraImpresion volver={consulta.borrador ? "/borradores" : `/atencion/${id}`} titulo={`${t.titulo} · ${d.trabajador.nombre}`} bloqueado={faltan.length > 0} trabajador={trabajador} />
+      <BarraImpresion volver={consulta.borrador ? "/borradores" : `/atencion/${id}`} titulo={`${t.titulo} · ${d.trabajador.nombre}`} bloqueado={faltan.length > 0 || material?.incompleto} trabajador={trabajador} />
+      {material && d.datos.estado !== "firmada" && <p className="mx-auto mb-2 max-w-[216mm] rounded border bg-white p-3 text-sm print:hidden">
+        Para pedir la firma del trabajador en este informe, primero firma la consulta como profesional.
+      </p>}
+      {material && <AvisosInforme material={material} />}
+      {material && <div id="panel-fotos" className="mx-auto max-w-[216mm] print:hidden" />}
       {faltan.length > 0 ? (
         <CompletarRecipe {...await datosCompletarRecipe(d)} />
       ) : (
         <>
-          {!version && !consulta.borrador && !sesion.demo && puedeFirmarRegistro(sesion) && d.datos.estado === "firmada" && !d.firmadaEnSame &&
-            (d.medicoId === sesion.usuarioId || sesion.rol === "gerente_medico" || sesion.rol === "administrador") &&
+          {puedeFirmar && !material?.incompleto &&
             <FirmaEnDocumento key={JSON.stringify([tipo,id,consulta,d.datos.revision])} consulta={id} tipo={tipo} revision={d.datos.revision ?? 1}
               org={sesion.orgId!} trabajador={d.trabajador.id} nombre={d.trabajador.nombre} fecha={d.datos.fecha} titulo={t.titulo} />}
           <OpcionesImpresion disponibles={opcionesDe(tipo)} copia={tipo === "constancia" ? d.copia : undefined} revision={base.impreso.revision} />
@@ -99,6 +109,7 @@ export default async function Imprimir({ params, searchParams }: Props) {
             : tipo === "control-ta" ? <ControlTension d={d} dias={diasTa(dias)} />
             : tipo === "dieta" ? <PlanAlimentacion d={d} dieta={dieta} planes={clavesPlan(plan)} cambios={conVersion(versiones, { dieta }, leerCambios(c))} />
             : tipo === "bienestar" ? <Bienestar d={d} temas={temasBienestar(tema)} cambios={conVersion(versiones, { temas: temasBienestar(tema) }, leerCambios(c))} />
+            : tipo === "informe" ? <Informe d={d} material={material} />
             : <t.Componente d={d} />}
         </>
       )}

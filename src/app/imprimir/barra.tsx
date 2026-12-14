@@ -46,6 +46,11 @@ export function BarraImpresion({ volver, titulo, bloqueado, esperarAnexos, envio
     setError("");
     setOcupado(que);
     try {
+      const material = Array.from(document.querySelectorAll<HTMLImageElement>(".hoja img[data-archivo-clinico]"));
+      if (material.length) {
+        try { await Promise.all(material.map(i => i.decode())); }
+        catch { throw Error("Falta una fotografía o el consentimiento. Vuelve a cargar el informe antes de imprimir."); }
+      }
       // alImprimir: el escritorio imprime sin el evento «afterprint» del navegador; se avisa aquí al terminar
       if (que === "imprimir" && escritorio && talonarioDirecto) {
         setTrabajo(null);

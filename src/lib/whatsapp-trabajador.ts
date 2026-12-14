@@ -7,7 +7,7 @@ import { telefonoWhatsApp } from "@/lib/envios-tipos";
 import type { DatosConsulta } from "@/lib/consultas-tipos";
 
 export const DOCS_TRABAJADOR = {
-  recipe: { nombre: "récipe e indicaciones", corto: "Tratamiento (récipe)", clinico: true },
+  recipe: { nombre: "tratamiento e indicaciones", corto: "Tratamiento e indicaciones", clinico: true },
   "informe-trabajador": { nombre: "informe médico", corto: "Informe médico", clinico: true },
   informe: { nombre: "informe completo de consulta", corto: "Informe completo de consulta", clinico: true },
   preoperatoria: { nombre: "evaluación preoperatoria", corto: "Evaluación preoperatoria", clinico: true },

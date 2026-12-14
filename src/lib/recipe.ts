@@ -3,6 +3,11 @@ import type { Medicamento } from "@/lib/consultas-tipos";
 // Datos de cada medicina que exige la Res. MPPS 028 (reformada por la 031 de 2013) para imprimir el récipe.
 // Módulo puro (sin servidor): lo usan la impresión, el editor de la consulta y las pruebas.
 
+// Un plan puede contener solo indicaciones. Las filas vacías no son una receta.
+export function tieneTratamiento(d: { tratamiento: Pick<Medicamento, "medicina">[] | null; indicaciones: string | null }) {
+  return Boolean(d.indicaciones?.trim() || d.tratamiento?.some(m => m?.medicina?.trim()));
+}
+
 export const CAMPOS_RECIPE = [
   ["concentracion", "concentración"],
   ["presentacion", "presentación"],

@@ -1,11 +1,12 @@
 import "server-only";
+import { esActaPrivada } from "./material-informe";
 import { cache } from "react";
 import { leerConsultaParaDocumento, obtenerConsulta } from "@/lib/consultas";
 import { crearClienteServidor } from "@/lib/supabase/server";
 import { obtenerSesion } from "@/lib/sesion";
 import type { OpcionImpresion } from "@/lib/documentos-opciones";
 import { ahora } from "@/lib/fecha";
-import { faltantesMedicinas, sugerenciasCatalogo, textoFalta, type CampoRecipe } from "@/lib/recipe";
+import { tieneTratamiento, faltantesMedicinas, sugerenciasCatalogo, textoFalta, type CampoRecipe } from "@/lib/recipe";
 import { opciones } from "@/lib/listas";
 
 export { opcionesDeUrl, type OpcionImpresion } from "@/lib/documentos-opciones";
@@ -141,7 +142,7 @@ export function faltantesGenerales(d: DatosDocumento): { texto: string; href: st
   if (!d.org.direccion) f.push({ texto: "dirección del centro", href: org });
   if (!d.org.rif) f.push({ texto: "RIF del centro", href: org });
   if (!d.extra.fecha_nacimiento) f.push({ texto: "fecha de nacimiento del paciente", href: ficha });
-  if (!d.datos.tratamiento.some((x) => x.medicina)) f.push({ texto: "al menos una medicina", href: null });
+  if (!tieneTratamiento(d.datos)) f.push({ texto: "una medicina o indicaciones", href: null });
   return f;
 }
 
@@ -154,7 +155,7 @@ export type Anexo = { id: string; nombre: string; tipo: string; descripcion: str
 
 // Exámenes escaneados para anexar al imprimir: los subidos en la consulta y los que se subieron a la ficha
 // del trabajador ese mismo día sin consulta. URLs firmadas de corta duración (el bucket es privado; RLS: solo clínicos).
-export async function obtenerAnexos(d: Pick<DatosDocumento, "datos" | "trabajador">): Promise<Anexo[]> {
+export async function obtenerAnexos(d: Pick<DatosDocumento, "datos" | "trabajador">, soloPdf = false): Promise<Anexo[]> {
   const supabase = await crearClienteServidor();
   const dia = d.datos.fecha.slice(0, 10);
   const { data } = await supabase
@@ -164,7 +165,7 @@ export async function obtenerAnexos(d: Pick<DatosDocumento, "datos" | "trabajado
     .or(`consulta_id.eq.${d.datos.id},and(consulta_id.is.null,creado_en.gte.${dia}T00:00:00-04:00,creado_en.lt.${dia}T23:59:59.999-04:00)`)
     .order("creado_en");
   // Las actas de firma son privadas. Nunca se añaden al lote de estudios para imprimir.
-  const lista = (data ?? []).filter(a => !a.nombre.startsWith("firma-presencial-"));
+  const lista = (data ?? []).filter(a => !esActaPrivada(a.nombre) && (!soloPdf || a.tipo_mime === "application/pdf"));
   if (!lista.length) return [];
   const { data: firmadas } = await supabase.storage.from("adjuntos").createSignedUrls(lista.map((a) => a.ruta), 1800);
   const url = new Map((firmadas ?? []).map((f) => [f.path, f.signedUrl]));
