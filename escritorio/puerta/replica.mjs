@@ -156,7 +156,8 @@ export class Replica {
       const propia = miembros.find((m) => m.usuario_id === otro && m.org_id === org && m.activo);
       if (!propia) continue;
       if (tabla === "public.miembros") filas.push(propia);
-      else {
+      // Los roles externos no están autorizados a pedir una instantánea del equipo.
+      else if (ROLES_ACCESO_AMPLIO.includes(propia.rol)) {
         // La instantánea aplica las columnas permitidas y obtiene la firma a través
         // de firma_sello. No se pueden consultar directamente todas las columnas.
         const eq = this.estado.d.equipo;
