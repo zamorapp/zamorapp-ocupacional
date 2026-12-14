@@ -1,5 +1,9 @@
 # Reglas fijas y errores que ya pasaron
 
+## Relaciones del historial y lista de pacientes · 13 de diciembre de 2026
+
+La prueba instalada detectó PGRST201 al abrir Pacientes. Una clave primaria compuesta de una bitácora incluía las referencias a trabajador y empresa y PostgREST la interpretó como otra relación entre ambas tablas. Conservar las referencias y la unicidad de cada versión mediante UNIQUE, con un identificador propio como clave primaria. Comprobar las consultas anidadas en ambos sentidos con PostgREST, la prueba 305 y las aperturas en Windows.
+
 ## Reglas fijas de Cesar
 - **SAME** solo lectura absoluta (programa, accesos, registro, base «Integral», SQL Server, fecha de Windows). Consultas pequeñas, una a la vez, con ≥ 1 GB de RAM libre. Si algo del SAME falla: diagnosticar solo leyendo y pedir su sí.
 - **winspiroPRO**: no instalar, mover ni modificar; no usar el CD. Solo archivos GDT.

@@ -31,7 +31,12 @@ begin
   f.verificacion_medica := paso='cierre';
   f := jsonb_populate_record(f, cambios);
   begin
-    insert into public.restricciones_laborales select (f).*;
+    insert into public.restricciones_laborales
+      (org_id,empresa_id,trabajador_id,version,etapa,fecha,plazo,proxima_revision,medida,evolucion,
+       participacion,verificacion_medica,consulta_id,consulta_revision,autor,creado_en)
+    values
+      (f.org_id,f.empresa_id,f.trabajador_id,f.version,f.etapa,f.fecha,f.plazo,f.proxima_revision,f.medida,f.evolucion,
+       f.participacion,f.verificacion_medica,f.consulta_id,f.consulta_revision,f.autor,f.creado_en);
   exception when others then
     if rechazo = sqlstate then return 1; end if;
     raise;
