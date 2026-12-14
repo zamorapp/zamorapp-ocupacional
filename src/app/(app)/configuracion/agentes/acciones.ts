@@ -17,7 +17,7 @@ function explicar(error: { code?: string; message: string }): string {
 async function organizacion(): Promise<{ org: string } | { no: string }> {
   const s = await obtenerSesion();
   if (s.demo || !s.orgId) return { no: "En modo demo no hay puerta para agentes." };
-  if (s.rol !== "administrador") return { no: "Solo el administrador maneja la puerta para agentes." };
+  if (!s.titularAdministrativo || s.rol !== "administrador") return { no: "Solo el administrador maneja la puerta para agentes." };
   return { org: s.orgId };
 }
 

@@ -25,12 +25,13 @@ async function contexto(roles?: Rol[]) {
   const sesion = await obtenerSesion();
   if (sesion.demo) throw new Error("En modo demo no se guardan datos.");
   if (!sesion.orgId) throw new Error("Tu usuario no tiene organización asignada.");
-  if (roles && (!sesion.rol || !roles.includes(sesion.rol))) throw new Error("Tu rol no permite hacer este cambio.");
+  if (roles && (!sesion.titularAdministrativo || !sesion.rol || !roles.includes(sesion.rol))) throw new Error("Tu rol no permite hacer este cambio.");
   return { sesion, supabase: await crearClienteServidor() };
 }
 
 async function contextoPerfilProfesional() {
   const sesion = await obtenerSesion();
+  if (esRolEmpresa(sesion.rol)) throw new Error("Tu cuenta no permite modificar un perfil profesional.");
   if (sesion.orgId || sesion.demo) return contexto();
   const supabase = await crearClienteServidor();
   const { data } = await supabase.rpc("mis_alcances_colaborador");
@@ -232,7 +233,7 @@ export async function guardarOrganizacion(_: Resultado | null, datos: FormData):
       firma_medico_ocupacional: datos.get("firma_medico_ocupacional") === "on",
       reposo_pie_copia: texto(datos, "reposo_pie_copia"),
       reposo_pie_original: texto(datos, "reposo_pie_original"),
-      reposo_diagnostico_original: datos.get("reposo_diagnostico_original") === "on",
+      reposo_diagnostico_original: false,
       orden_nota: texto(datos, "orden_nota"),
       orden_nota_preempleo: String(datos.get("orden_nota_preempleo") ?? "").trim(),
       nota_riesgos_puesto: String(datos.get("nota_riesgos_puesto") ?? "").trim(),
@@ -334,6 +335,7 @@ export async function agregarUsuario(_: Resultado | null, datos: FormData): Prom
     const correo = texto(datos, "correo");
     const rol = texto(datos, "rol") as Rol | null;
     if (!correo || !rol) return { ok: false, mensaje: "Escribe el correo y elige el rol." };
+    if (rol === "administrador") return { ok: false, mensaje: "La administración está reservada al titular." };
     const empresas = datos.getAll("empresas").map(String).filter(Boolean);
     const { error } = await supabase.rpc("agregar_miembro", { p_correo: correo, p_rol: rol, p_empresas: empresas.length ? empresas : null });
     if (error) return { ok: false, mensaje: error.message };
@@ -421,8 +423,10 @@ export async function anularInvitacion(id: string): Promise<Resultado> {
 // Qué puede hacer una persona de la empresa en el portal (consultas, atendidos del mes, descargas). Todo = null.
 export async function cambiarPermisosPortal(miembroId: string, permisos: string[]): Promise<Resultado> {
   try {
-    const { supabase } = await contexto(["administrador"]);
-    const { error } = await supabase.from("miembros").update({ permisos_portal: normalizarPermisos(permisos) }).eq("id", miembroId);
+    const { sesion, supabase } = await contexto(["administrador"]);
+    const { data: actualizado, error } = await supabase.from("miembros").update({ permisos_portal: normalizarPermisos(permisos) })
+      .eq("id", miembroId).eq("org_id", sesion.orgId!).eq("rol", "gerente_empresa").select("id").maybeSingle();
+    if (!error && !actualizado) return { ok: false, mensaje: "No se encontró un perfil de RR. HH. de esta organización." };
     if (error) throw error;
     invalidarSesion();
     revalidatePath("/configuracion/usuarios");
@@ -457,12 +461,16 @@ export async function asignarEmpresas(miembroId: string, ids: string[]): Promise
 export async function cambiarRol(miembroId: string, rol: Rol, activo: boolean, accesoClinico: boolean): Promise<Resultado> {
   try {
     const { sesion, supabase } = await contexto(["administrador"]);
-    const { data: m } = await supabase.from("miembros").select("usuario_id").eq("id", miembroId).maybeSingle();
+    const { data: m } = await supabase.from("miembros").select("usuario_id, rol").eq("id", miembroId).eq("org_id", sesion.orgId!).maybeSingle();
+    if (!m) return { ok: false, mensaje: "No se encontró el perfil en esta organización." };
+    if (rol === "administrador" && m.usuario_id !== sesion.usuarioId && (m.rol !== "administrador" || activo)) {
+      return { ok: false, mensaje: "La administración está reservada al titular." };
+    }
     if (m?.usuario_id === sesion.usuarioId && (rol !== "administrador" || !activo)) {
       return { ok: false, mensaje: "No puedes quitarte a ti mismo el rol de administrador." };
     }
     // Roles de empresa nunca son clínicos (la base lo exige: miembros_empresa_sin_clinico)
-    const { error } = await supabase.from("miembros").update({ rol, activo, acceso_clinico: esRolEmpresa(rol) ? false : accesoClinico }).eq("id", miembroId);
+    const { error } = await supabase.from("miembros").update({ rol, activo, acceso_clinico: esRolEmpresa(rol) ? false : accesoClinico }).eq("id", miembroId).eq("org_id", sesion.orgId!);
     if (error) throw error;
     invalidarEmpresas();
     invalidarSesion();
@@ -530,6 +538,7 @@ export async function mostrarFirmaSello(campo: "mostrar_firma" | "mostrar_sello"
 export async function activarEquipo(id: string, activo: boolean): Promise<{ ok: boolean; mensaje: string }> {
   const sesion = await obtenerSesion();
   if (sesion.demo) return { ok: false, mensaje: "En modo demo no se guardan cambios." };
+  if (!sesion.titularAdministrativo || sesion.rol !== "administrador") return { ok: false, mensaje: "Solo el titular gestiona los equipos." };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.from("equipos").update({ activo }).eq("id", id);
   if (error) return { ok: false, mensaje: error.message };

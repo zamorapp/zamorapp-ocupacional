@@ -1,3 +1,5 @@
+import { esRolEmpresa } from "@/lib/sesion-roles";
+import { esTitularDeOrganizacion, rutaPermitidaPorRol } from "@/lib/acceso-enfermeria";
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { COOKIE_EQUIPO, cabecerasEquipo } from "@/lib/equipo-confianza";
@@ -107,6 +109,18 @@ export async function middleware(request: NextRequest) {
   // Verificación en dos pasos (administrador y gerente médico): sin el código de 6 dígitos no se abre nada.
   // La puerta local del escritorio pone "aal" solo a quien la necesita (la verificación pasa por ella a la nube).
   const ruta = request.nextUrl.pathname;
+  // Next puede conservar el layout al cambiar de página. Comprobar antes de renderizar
+  // las rutas internas restringidas, incluso al pedir una impresión o una precarga.
+  if (conSesion && /^\/(?:actividad-rrhh|atencion|borradores|configuracion|conflictos|documentos|empresas|envios|ergonomia|evaluaciones|facturacion|imprimir|inspeccion|movil|pacientes|portal|psicosocial|reportes|riesgos|solicitudes|supervision|vigilancia-preventiva)(?:\/|$)/.test(ruta)
+      && data?.claims?.sub) {
+    const { data: miembro, error } = await supabase.from("miembros").select("rol, organizaciones(titular_administrativo_id)")
+      .eq("usuario_id", data.claims.sub).eq("activo", true).limit(1).maybeSingle();
+    const portal = esRolEmpresa(miembro?.rol);
+    if (error || !rutaPermitidaPorRol(miembro?.rol, ruta, esTitularDeOrganizacion(data.claims.sub, miembro))) {
+      if (request.method !== "GET" && request.method !== "HEAD") return conTiempo(new NextResponse(null, { status: 403 }));
+      return irA(portal ? "/portal" : "/panel");
+    }
+  }
   const enDosPasos = ruta.startsWith("/login/dos-pasos");
   const aal = data?.claims?.aal;
   if (conSesion && aal === "aal2" && enDosPasos) return irA("/panel");

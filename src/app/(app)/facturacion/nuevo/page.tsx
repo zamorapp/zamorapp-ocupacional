@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { sinAdministracion } from "@/lib/sesion-roles";
+import { obtenerSesion } from "@/lib/sesion";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { listarEmpresas } from "@/lib/empresas";
@@ -10,6 +12,8 @@ export const metadata: Metadata = { title: "Nueva nota de cobro" };
 export const dynamic = "force-dynamic";
 
 export default async function NuevoCobro({ searchParams }: { searchParams: Promise<{ empresa?: string; desde?: string; hasta?: string; factura?: string; proyecto?: string }> }) {
+  const sesion = await obtenerSesion();
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo)) notFound();
   const q = await searchParams;
   const dia = /^\d{4}-\d{2}-\d{2}$/;
   if (!q.empresa || !q.desde || !q.hasta || !dia.test(q.desde) || !dia.test(q.hasta) || (q.proyecto && !/^[a-f0-9-]{36}$/i.test(q.proyecto))) notFound();

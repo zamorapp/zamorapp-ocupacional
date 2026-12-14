@@ -1,12 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { sinAdministracion } from "@/lib/sesion-roles";
 import { obtenerSesion } from "@/lib/sesion";
 import { crearClienteServidor } from "@/lib/supabase/server";
 
 export async function guardarPrestador(datos: FormData): Promise<string | null> {
   const sesion = await obtenerSesion();
-  if (sesion.demo || !sesion.orgId || !sesion.clinico || !["administrador", "gerente_medico"].includes(sesion.rol ?? "")) {
+  if (sesion.demo || !sesion.orgId || !sesion.clinico || sinAdministracion(sesion.rol, sesion.titularAdministrativo)) {
     return "Tu cuenta no puede editar el directorio.";
   }
   const id = String(datos.get("id") ?? "");

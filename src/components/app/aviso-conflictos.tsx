@@ -13,10 +13,10 @@ import { EVENTO_BANDEJA, leerBandeja } from "@/lib/escritorio-bandeja";
 const CLAVE = "zamorapp-aviso-conflictos";
 
 // Casos que quien mira puede resolver; se repasa cada minuto y al resolver uno. La usan el aviso y el menú.
-export function useCasosBandeja(): string[] {
+export function useCasosBandeja(habilitado = true): string[] {
   const [ids, setIds] = useState<string[]>([]);
   useEffect(() => {
-    if (!ESCRITORIO) return;
+    if (!ESCRITORIO || !habilitado) return;
     let vivo = true;
     const mirar = async () => {
       const l = await leerBandeja();
@@ -26,8 +26,8 @@ export function useCasosBandeja(): string[] {
     const t = setInterval(mirar, 60e3);
     window.addEventListener(EVENTO_BANDEJA, mirar);
     return () => { vivo = false; clearInterval(t); window.removeEventListener(EVENTO_BANDEJA, mirar); };
-  }, []);
-  return ids;
+  }, [habilitado]);
+  return habilitado ? ids : [];
 }
 
 const leerIgnorados = (): string[] => {

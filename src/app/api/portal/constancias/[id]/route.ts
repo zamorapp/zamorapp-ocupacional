@@ -1,3 +1,5 @@
+import { esRolEmpresa, sinAdministracion } from "@/lib/sesion-roles";
+import { obtenerSesion } from "@/lib/sesion";
 import { crearClienteServidor } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -7,6 +9,8 @@ export async function HEAD() {
 }
 
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
+  const sesion = await obtenerSesion();
+  if (!esRolEmpresa(sesion.rol) && sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return new Response("Sin permiso para descargar este documento.", { status: 403 });
   const { id } = await params;
   if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) return new Response("No encontrado", { status: 404 });
   const supabase = await crearClienteServidor();

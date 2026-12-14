@@ -64,3 +64,9 @@ No ocultes el código de salida con `| tail`. Antes de empujar: `git status` vac
 - Una rama por cambio; PR contra `main`. `main` despliega solo la web (Vercel) y dispara el CI de Windows si toca `escritorio/` o migraciones.
 - Las fusiones a `main` van en **tandas** (`union/tanda-N`) para gastar un solo despliegue.
 - Migraciones: `supabase/migrations/AAAAMMDDNNNNNN_nombre.sql`, número mayor que la última aplicada en producción; cada una con su prueba en `supabase/pruebas/NNN_*.sql`.
+
+## Norma permanente de acceso · 14 de diciembre de 2026
+
+En web, móvil y Windows, incluida la base local, solo la cuenta titular verificada de cada organización puede ver o gestionar administración, cobros, archivos fiscales, usuarios, roles, invitaciones y permisos. Exigir la identidad autenticada, la organización, la membresía activa y el rol habilitado. Un cargo por sí solo nunca transfiere la titularidad. Ante datos incompletos, denegar el acceso administrativo. Conservar las funciones asistenciales de Enfermería por empresa. Los perfiles del portal acceden solo a la información laboral autorizada. No exponer historias clínicas ni diagnósticos por permisos de empresa o de descarga. Cualquier entrega excepcional requiere autorización específica del titular, alcance individual y un canal permitido.
+
+Probar los controles en navegación, búsquedas, avisos, acciones, consultas, réplicas, archivos y exportaciones con datos sintéticos. Comprobar también otra organización, una cuenta del mismo cargo sin titularidad y la revocación. No incorporar identificadores de producción al código ni a las pruebas.

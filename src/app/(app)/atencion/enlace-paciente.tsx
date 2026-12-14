@@ -83,8 +83,8 @@ function FilaDoc({ marcado, alCambiar, titulo, children }: { marcado: boolean; a
 // para: trabajador ya registrado (botón «Enviar enlace» de su ficha). No escribe sus datos (salvo lo que le falte a la ficha):
 // los documentos salen con los de su ficha y el mismo enlace le sirve para enviar resultados (20261030918000).
 export type ParaTrabajador = { id: string; nombre: string; telefono: string | null; empresaId: string | null; empresa: string };
-export function EnlacePaciente({ habilitado, empresas, perfiles = [], examenes = [], frases = [], motivos = [], puedeFirmar = false, para, apertura }: {
-  habilitado: boolean; empresas: Opcion[]; perfiles?: Perfil[]; examenes?: ExamenCatalogo[]; frases?: string[]; motivos?: Opcion[]; puedeFirmar?: boolean; para?: ParaTrabajador;
+export function EnlacePaciente({ sinGestion = false, habilitado, empresas, perfiles = [], examenes = [], frases = [], motivos = [], puedeFirmar = false, para, apertura }: {
+  sinGestion?: boolean; habilitado: boolean; empresas: Opcion[]; perfiles?: Perfil[]; examenes?: ExamenCatalogo[]; frases?: string[]; motivos?: Opcion[]; puedeFirmar?: boolean; para?: ParaTrabajador;
   apertura?: { abierta: boolean; cambiar: (abierta: boolean) => void };
 }) {
   const [abierto, setAbierto] = useState(false);
@@ -297,7 +297,7 @@ export function EnlacePaciente({ habilitado, empresas, perfiles = [], examenes =
                         {motivos.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
                       </select>
                     )}
-                    {!perfiles.length && <p className="text-xs text-muted-foreground">Sin perfiles todavía: arma uno en <Link href="/configuracion/listas?l=grupo_paraclinicos" className="font-medium text-primary underline">Perfiles de paraclínicos</Link>.</p>}
+                    {!sinGestion && !perfiles.length && <p className="text-xs text-muted-foreground">Sin perfiles todavía: arma uno en <Link href="/configuracion/listas?l=grupo_paraclinicos" className="font-medium text-primary underline">Perfiles de paraclínicos</Link>.</p>}
                   </>
               </FilaDoc>
               <FilaDoc marcado={docs.rec} alCambiar={marcar("rec")} titulo={DOCS_REGISTRO.recomendaciones.nombre}>
@@ -308,7 +308,7 @@ export function EnlacePaciente({ habilitado, empresas, perfiles = [], examenes =
                   <Buscador items={frases} texto={(x) => x} clave={(x) => x} etiqueta="Agregar una frase guardada…" vacio="No hay frases con esa palabra."
                     alElegir={(x) => setRec((v) => (v.trim() ? `${v.replace(/\s+$/, "")}\n${x}` : x).slice(0, MAX_RECOMENDACIONES))} />
                 )}
-                <p className="text-xs text-muted-foreground">Sale en una hoja con tu membrete. Las frases se editan en <Link href="/configuracion/clinica" className="font-medium text-primary underline">Configuración clínica</Link>.</p>
+                {!sinGestion && <p className="text-xs text-muted-foreground">Sale en una hoja con tu membrete. Las frases se editan en <Link href="/configuracion/clinica" className="font-medium text-primary underline">Configuración clínica</Link>.</p>}
               </FilaDoc>
               <FilaDoc marcado={docs.ta} alCambiar={marcar("ta")} titulo={DOCS_REGISTRO["control-ta"].nombre}>
                 <div role="radiogroup" aria-label="Días de control" className="flex gap-2">

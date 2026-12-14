@@ -20,7 +20,7 @@ function normalizarRif(v: string) {
 async function soloAdministrador() {
   const sesion = await obtenerSesion();
   if (sesion.demo) return { error: "En modo demo no se guardan datos." } as const;
-  if (!sesion.orgId || sesion.rol !== "administrador") return { error: "Solo un administrador puede modificar empresas." } as const;
+  if (!sesion.orgId || !sesion.titularAdministrativo || sesion.rol !== "administrador") return { error: "Solo un administrador puede modificar empresas." } as const;
   return { sesion } as const;
 }
 

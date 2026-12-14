@@ -21,8 +21,6 @@ export type AjustesDocumentos = {
   firma_medico_ocupacional?: boolean;
   reposo_pie_copia?: string | null;
   reposo_pie_original?: string | null;
-  // Diagnóstico en el original del reposo que va a RR. HH. (Cesar, 06-nov: por defecto NO; la copia del servicio sí lo lleva)
-  reposo_diagnostico_original?: boolean;
   orden_nota?: string | null;
   mensaje_cita?: string | null;
   mensaje_aptitud?: string | null;
@@ -66,8 +64,22 @@ export const firmaDeDocumento = cache(async (firmante: string, tipo: TipoDocumen
 });
 const perfilMedico = cache(async (id: string) =>
   (await crearClienteServidor()).from("perfiles").select("nombre_completo, cedula, mpps, colegio_medicos, registro_inpsasel, especialidad, correo, mostrar_firma, mostrar_sello").eq("id", id).maybeSingle());
+// El nombre y la matrícula de otro profesional se obtienen del documento autorizado.
+// El servidor no solicita un directorio de cuentas ni el correo de otros firmantes.
+export const perfilDeDocumento = cache(async (id: string, tipo: TipoDocumentoFirmado, docId: string) => {
+  const sesion = await obtenerSesion();
+  if (id === sesion.usuarioId) return perfilMedico(id);
+  const { data: p } = await (await crearClienteServidor()).rpc("profesional_de_documento", { p_tipo: tipo, p_id: docId }).maybeSingle();
+  if (!p) return { data: null };
+  const datos = p as NonNullable<Awaited<ReturnType<typeof perfilMedico>>["data"]>;
+  return { data: {
+    nombre_completo: datos.nombre_completo, cedula: datos.cedula, mpps: datos.mpps,
+    colegio_medicos: datos.colegio_medicos, registro_inpsasel: datos.registro_inpsasel,
+    especialidad: datos.especialidad, correo: null, mostrar_firma: datos.mostrar_firma, mostrar_sello: datos.mostrar_sello,
+  } };
+});
 const datosMedico = async (id: string, tipo: TipoDocumentoFirmado, docId: string) => {
-  const [{ data: p }, img] = await Promise.all([perfilMedico(id), firmaDeDocumento(id, tipo, docId)]);
+  const [{ data: p }, img] = await Promise.all([perfilDeDocumento(id, tipo, docId), firmaDeDocumento(id, tipo, docId)]);
   return { data: p ? { ...p, ...img } : null };
 };
 const datosMotivo = cache(async (id: string) => (await crearClienteServidor()).from("lista_items").select("nombre, codigo, grupo").eq("id", id).maybeSingle());

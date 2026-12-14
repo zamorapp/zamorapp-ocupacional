@@ -276,7 +276,9 @@ export class Bandeja {
     if (!TABLA.test(f.tabla)) return null;
     if (enTx) await c.query("savepoint fila");
     try {
-      const { rows: [n] } = await c.query(`select to_jsonb(t) as fila from ${f.tabla} t where id = $1`, [f.fila_id]);
+      // La vista conserva la RLS y aplica la proyección de importes por usuario.
+      const tabla = f.tabla === "clinico.consultas" ? "public.consultas" : f.tabla;
+      const { rows: [n] } = await c.query(`select to_jsonb(t) as fila from ${tabla} t where id = $1`, [f.fila_id]);
       if (enTx) await c.query("release savepoint fila");
       return n?.fila ?? null;
     } catch {

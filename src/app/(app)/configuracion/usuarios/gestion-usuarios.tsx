@@ -28,7 +28,7 @@ export function GestionUsuarios({ miembros, yo, esAdmin, empresas }: { miembros:
 
   const actualizar = (m: Miembro, cambio: Partial<Pick<Miembro, "rol" | "activo" | "acceso_clinico">>) => {
     const n = { ...m, ...cambio };
-    iniciar(async () => setAviso(await cambiarRol(m.id, n.rol, n.activo, n.acceso_clinico)));
+    iniciar(async () => setAviso(await cambiarRol(m.id, n.rol, n.activo, ROLES_EMPRESA.includes(n.rol) ? false : n.acceso_clinico)));
   };
 
   return (
@@ -67,7 +67,7 @@ export function GestionUsuarios({ miembros, yo, esAdmin, empresas }: { miembros:
                     </form>
                   </details>
                 )}
-                {esAdmin && m.rol==="gerente_empresa" && m.permisos_portal==null && <p className="mt-2 text-xs text-muted-foreground">Este perfil tiene todos los permisos del portal. Revisa si necesita descargas y nómina.</p>}
+                {esAdmin && m.rol==="gerente_empresa" && m.permisos_portal==null && <p className="mt-2 text-xs text-muted-foreground">Este perfil tiene todos los permisos laborales del portal. Revisa si necesita descargas y nómina.</p>}
                 {ROLES_EMPRESA.includes(m.rol) && m.rol !== "trabajador" && (
                   esAdmin
                     ? <div className="mt-2"><CasillasPermisos compacto valor={m.permisos_portal ?? null} deshabilitado={ocupado}
@@ -78,17 +78,17 @@ export function GestionUsuarios({ miembros, yo, esAdmin, empresas }: { miembros:
               {esAdmin ? (
                 <>
                   <select
-                    value={m.rol}
+                    value={m.rol} disabled={ocupado || m.usuario_id === yo}
                     onChange={(e) => actualizar(m, { rol: e.target.value as Rol })}
                     className="h-9 rounded-md border bg-transparent px-2 text-sm"
                   >
-                    {ROLES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                    {ROLES.map(([k, v]) => <option key={k} value={k} disabled={k === "administrador" && m.usuario_id !== yo}>{v}</option>)}
                   </select>
 {ROLES_EMPRESA.includes(m.rol) ? <span className="text-xs text-muted-foreground" title="Las personas de la empresa nunca ven diagnósticos">Sin acceso clínico</span> : (                  <label className="flex items-center gap-1.5 text-sm" title="Puede abrir historias clínicas">
                     <input type="checkbox" checked={m.acceso_clinico || ["medico", "enfermeria", "gerente_medico"].includes(m.rol)} disabled={["medico", "enfermeria", "gerente_medico"].includes(m.rol)} onChange={(e) => actualizar(m, { acceso_clinico: e.target.checked })} className="size-4 accent-[var(--primary)]" />
                     Clínico
                   </label>)}
-                  <Button variant="ghost" size="sm" onClick={() => actualizar(m, { activo: !m.activo })}>
+                  <Button variant="ghost" size="sm" disabled={m.usuario_id === yo || ocupado} onClick={() => actualizar(m, { activo: !m.activo })}>
                     {m.activo ? "Desactivar" : "Activar"}
                   </Button>
                   {m.usuario_id !== yo && ["administrador", "gerente_medico"].includes(m.rol) && (

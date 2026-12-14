@@ -1,3 +1,4 @@
+import { esTitularDeOrganizacion } from "@/lib/acceso-enfermeria";
 import { createClient } from "@supabase/supabase-js";
 import { correoConfigurado, enviarCorreo, type Adjunto } from "@/lib/correo";
 import { CUBETA_COLA, nombreDeArchivoCola } from "@/lib/envios-cola";
@@ -27,6 +28,14 @@ export async function POST(req: Request) {
   const uid = usuario.user?.id;
   if (!uid) return Response.json({ mensaje: "Sesión vencida" }, { status: 401 });
 
+  // La cola usa la sesión de nube enviada por la aplicación de Windows. Volver a
+  // comprobar la titularidad al despachar, incluso si se guardó el correo sin red.
+  const { data: membresias, error: errorAcceso } = await supabase.from("miembros")
+    .select("org_id, rol, organizaciones(titular_administrativo_id)").eq("usuario_id", uid).eq("activo", true);
+  if (errorAcceso) return Response.json({ mensaje: "No se pudo verificar el acceso." }, { status: 503 });
+  const permitidas = (membresias ?? []).filter(m => esTitularDeOrganizacion(uid, m)).map(m => m.org_id);
+  if (!permitidas.length) return Response.json({ mensaje: "Sin permiso para enviar documentos de empresa." }, { status: 403 });
+
   // Huérfanos propios (más de 7 días sin envío en cola): se borran por la API de Storage; si falla, no frena el envío
   const { data: huerfanos } = await supabase.rpc("envios_cola_huerfanos");
   if (Array.isArray(huerfanos) && huerfanos.length) await supabase.storage.from(CUBETA_COLA).remove(huerfanos as string[]);
@@ -34,7 +43,7 @@ export async function POST(req: Request) {
   const cuerpo = (await req.json().catch(() => null)) as { ids?: unknown } | null;
   const ids = Array.isArray(cuerpo?.ids) ? cuerpo.ids.filter((x): x is string => typeof x === "string" && UUID.test(x)).slice(0, MAX) : null;
   let consulta = supabase.from("envios").select("id, org_id, destinatario, asunto, mensaje, creado_en")
-    .eq("estado", "en_cola").eq("canal", "correo").eq("enviado_por", uid).order("creado_en").limit(MAX);
+    .in("org_id", permitidas).eq("estado", "en_cola").eq("canal", "correo").eq("enviado_por", uid).order("creado_en").limit(MAX);
   if (ids) consulta = consulta.in("id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]);
   const { data: filas, error } = await consulta;
   if (error) return Response.json({ mensaje: error.message }, { status: 500 });

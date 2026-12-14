@@ -12,8 +12,7 @@ import { obtenerSesion } from "@/lib/sesion";
 import { esRolEmpresa } from "@/lib/sesion-roles";
 import { documentoBase } from "../../base";
 import { BarraImpresion } from "../../barra";
-import { firmaDeDocumento, type DatosDocumento } from "@/lib/documentos";
-import { crearClienteServidor } from "@/lib/supabase/server";
+import { firmaDeDocumento, perfilDeDocumento, type DatosDocumento } from "@/lib/documentos";
 import { Bloque, fechaCorta, Ficha, FirmaMedico, Firmas, folio, Hoja, Membrete, Pie } from "../../componentes";
 
 export const metadata: Metadata = { title: "Riesgos psicosociales" };
@@ -42,9 +41,8 @@ function BarraPapel({ d, n }: { d: Dimension; n: number }) {
 type Medico = NonNullable<DatosDocumento["medicoDatos"]>;
 async function datosMedico(usuario: string | null, conImagenes: boolean, evaluacion: string): Promise<Medico | null> {
   if (!usuario) return null;
-  const supabase = await crearClienteServidor();
   const [{ data: p }, img] = await Promise.all([
-    supabase.from("perfiles").select("nombre_completo, cedula, especialidad, mpps, colegio_medicos, registro_inpsasel, correo, mostrar_firma, mostrar_sello").eq("id", usuario).maybeSingle(),
+    perfilDeDocumento(usuario, "psicosocial", evaluacion),
     conImagenes ? firmaDeDocumento(usuario, "psicosocial", evaluacion).then((data) => ({ data })) : Promise.resolve({ data: null }),
   ]);
   if (!p) return null;

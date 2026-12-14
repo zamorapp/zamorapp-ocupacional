@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { FilePlus2, Printer, Receipt } from "lucide-react";
 import { NuevoPresupuesto } from "./nuevo-presupuesto";
 import { AvisoFacturar } from "./aviso-facturar";
@@ -16,6 +17,7 @@ import { bs, type Cobro, etiquetaEstado, saldo, totales, usd } from "@/lib/factu
 import { ETIQUETA_APTITUD, type Aptitud, fecha } from "@/lib/pacientes";
 import { resolverPeriodo } from "@/lib/reportes";
 import { periodoAnterior } from "@/lib/periodos";
+import { sinAdministracion } from "@/lib/sesion-roles";
 import { obtenerSesion } from "@/lib/sesion";
 import { cn } from "@/lib/utils";
 import { Servicios } from "./servicios";
@@ -41,7 +43,9 @@ const dias = (iso: string, hoy: string) => Math.round((Date.parse(hoy) - Date.pa
 type Props = { searchParams: Promise<{ vista?: string; p?: string; desde?: string; hasta?: string; proyecto?: string; empresa?: string }> };
 
 export default async function Facturacion({ searchParams }: Props) {
-  const [q, sesion, empresaActiva, empresas, tasa0] = await Promise.all([searchParams, obtenerSesion(), empresaActivaId(), listarEmpresas(true), tasasDeHoy()]);
+  const sesion = await obtenerSesion();
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo)) notFound();
+  const [q, empresaActiva, empresas, tasa0] = await Promise.all([searchParams, empresaActivaId(), listarEmpresas(true), tasasDeHoy()]);
   // Tasa BCV: si falta la de hoy se busca ya (máx. 8 s) para facturar con ella; si solo falta la de mañana, después de
   // responder. Respaldo del cron diario, porque GitHub corre su latido cada varias horas.
   let tasa = tasa0;
@@ -52,7 +56,7 @@ export default async function Facturacion({ searchParams }: Props) {
     after(() => actualizarTasaBcv());
   }
   const vista = VISTAS.some(([k]) => k === q.vista) ? q.vista! : "cobros";
-  const editable = !sesion.demo && ["administrador", "gerente_medico", "recepcion"].includes(sesion.rol ?? "");
+  const editable = !sesion.demo;
   const periodo = resolverPeriodo(q.p ?? "mes", q.desde, q.hasta);
   const empresaId = (q.vista === "atendidos" && empresas.some(e => e.id === q.empresa)) ? q.empresa! : empresaActiva;
   const proyecto = q.proyecto && /^[a-f0-9-]{36}$/i.test(q.proyecto) ? q.proyecto : undefined;

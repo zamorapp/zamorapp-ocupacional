@@ -19,7 +19,7 @@ function explicar(error: { code?: string; message: string }): string {
 async function puede(): Promise<string | null> {
   const s = await obtenerSesion();
   if (s.demo || !s.orgId) return "En modo demo no se elimina nada.";
-  if (s.rol !== "administrador" || !s.clinico) return "Solo el administrador con acceso clínico puede eliminar o restaurar.";
+  if (!s.titularAdministrativo || s.rol !== "administrador" || !s.clinico) return "Solo el administrador con acceso clínico puede eliminar o restaurar.";
   return null;
 }
 

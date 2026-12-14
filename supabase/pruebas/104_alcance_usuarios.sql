@@ -23,16 +23,16 @@ set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a3',false) \g /dev/null
 select 'RR. HH. de A no ve el usuario de B (debe 0): ' || count(*) from public.miembros where usuario_id='00000000-0000-0000-0000-000000000d41';
 select 'RR. HH. de A no ve el perfil de B (debe 0): ' || count(*) from public.perfiles where id='00000000-0000-0000-0000-000000000d41';
-select 'RR. HH. de A ve al médico (debe 1): ' || count(*) from public.perfiles where id='00000000-0000-0000-0000-0000000000a2';
+select 'RR. HH. de A no accede al perfil médico (debe 0): ' || count(*) from public.perfiles where id='00000000-0000-0000-0000-0000000000a2';
 select 'RR. HH. de A ve su propio usuario (debe 1): ' || count(*) from public.miembros where usuario_id='00000000-0000-0000-0000-0000000000a3';
-select 'RR. HH. de A ve la trabajadora de su empresa con correo (debe 1): ' || count(*) from public.miembros where usuario_id='00000000-0000-0000-0000-000000000d42';
+select 'RR. HH. no ve las cuentas del personal de su empresa (debe 0): ' || count(*) from public.miembros where usuario_id='00000000-0000-0000-0000-000000000d42';
 select 'RR. HH. no lee perfiles de paraclínicos (debe 0): ' || count(*) from public.lista_items where nombre='Perfil Empresa B 104';
 select 'RR. HH. sí lee motivos de consulta (debe 1): ' || count(*) from public.lista_items where nombre='Motivo 104';
 select 'RR. HH. de A sigue viendo toda su nómina (debe 2): ' || count(*) from public.trabajadores where id in ('30000000-0000-0000-0000-00000000000a','30000000-0000-0000-0000-000000000a04');
 
 -- El médico ve a todos los usuarios y las listas clínicas
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2',false) \g /dev/null
-select 'El médico ve el perfil de RR. HH. de B (debe 1): ' || count(*) from public.perfiles where id='00000000-0000-0000-0000-000000000d41';
+select 'El médico no accede al perfil de RR. HH. de B (debe 0): ' || count(*) from public.perfiles where id='00000000-0000-0000-0000-000000000d41';
 select 'El médico lee perfiles de paraclínicos (debe 1): ' || count(*) from public.lista_items where nombre='Perfil Empresa B 104';
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000d43',false) \g /dev/null
 select 'El coordinador SST lee perfiles de paraclínicos (debe 1): ' || count(*) from public.lista_items where nombre='Perfil Empresa B 104';

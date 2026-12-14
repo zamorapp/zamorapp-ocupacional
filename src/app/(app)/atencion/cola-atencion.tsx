@@ -24,7 +24,7 @@ const minutosDesde = (iso: string | null, ahora: number) => (iso ? Math.max(0, M
 // Trabajadores con «Alerta para la próxima evaluación» pendiente (solo llega lleno para el personal clínico)
 const ConAlerta = createContext<Set<string>>(new Set());
 
-function Fila({ c, children, detalle, arrastrable }: { c: Cita; children?: React.ReactNode; detalle?: React.ReactNode; arrastrable?: boolean }) {
+function Fila({ c, children, detalle, arrastrable, sinGestion }: { c: Cita; sinGestion?: boolean; children?: React.ReactNode; detalle?: React.ReactNode; arrastrable?: boolean }) {
   const provisional = c.porConfirmar && c.estado === "citado";
   return (
     <li
@@ -42,7 +42,8 @@ function Fila({ c, children, detalle, arrastrable }: { c: Cita; children?: React
             <BellRing className="size-3.5 text-aviso-texto" aria-hidden />
           </span>
         )}
-        {provisional && <Link href="/atencion/por-confirmar" className="ml-1.5 rounded-full bg-aviso/20 px-2 py-px align-[1px] text-[11px] font-semibold whitespace-nowrap text-aviso-texto hover:underline">Por confirmar</Link>}
+        {provisional && sinGestion && <span className="ml-1.5 text-xs text-aviso-texto">Por confirmar</span>}
+        {provisional && !sinGestion && <Link href="/atencion/por-confirmar" className="ml-1.5 rounded-full bg-aviso/20 px-2 py-px align-[1px] text-[11px] font-semibold whitespace-nowrap text-aviso-texto hover:underline">Por confirmar</Link>}
         <div className="text-xs text-muted-foreground">{c.motivo}{c.telemedicina && " · Telemedicina"}{c.motivo && c.cedula ? " · " : ""}{c.cedula && <span className="whitespace-nowrap">{c.cedula}</span>}{detalle}</div>
       </div>
       <div className="ml-auto flex flex-wrap items-center gap-0.5">{children}</div>
@@ -56,7 +57,7 @@ function Faltan({ n }: { n?: number }) {
   return <span className="ml-1.5 rounded-full bg-aviso/20 px-2 py-px text-[11px] font-semibold whitespace-nowrap text-aviso-texto">Faltan {n} resultado{n === 1 ? "" : "s"}</span>;
 }
 
-export function ColaAtencion({ citas, esHoy, mensaje, pendientes = {}, conAlerta = [] }: { citas: Cita[]; esHoy: boolean; mensaje: { servicio: string; plantilla: string }; pendientes?: Record<string, number>; conAlerta?: string[] }) {
+export function ColaAtencion({ sinGestion = false, citas, esHoy, mensaje, pendientes = {}, conAlerta = [] }: { sinGestion?: boolean; citas: Cita[]; esHoy: boolean; mensaje: { servicio: string; plantilla: string }; pendientes?: Record<string, number>; conAlerta?: string[] }) {
   const claveAlertas = conAlerta.join();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const alertas = useMemo(() => new Set(conAlerta), [claveAlertas]);
@@ -128,7 +129,7 @@ export function ColaAtencion({ citas, esHoy, mensaje, pendientes = {}, conAlerta
       <div className={cn("grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-4", ocupado && "pointer-events-none opacity-70")}>
         <Columna titulo={esHoy ? "Citados para hoy" : "Citados"} icono={CalendarCheck2} n={citados.length} tono="text-primary">
           {citados.map((c) => (
-            <Fila key={c.id} c={c} arrastrable={esHoy} detalle={c.consultaId ? <span className="ml-1.5 rounded-full bg-primary/10 px-2 py-px text-[11px] font-semibold whitespace-nowrap text-primary">Borrador guardado</span> : undefined}>
+            <Fila sinGestion={sinGestion} key={c.id} c={c} arrastrable={esHoy} detalle={c.consultaId ? <span className="ml-1.5 rounded-full bg-primary/10 px-2 py-px text-[11px] font-semibold whitespace-nowrap text-primary">Borrador guardado</span> : undefined}>
               {esHoy && <Button size="sm" className="max-sm:min-h-11" onClick={() => estado(c, "en_espera")}><UserCheck /> Registrar llegada</Button>}
               {c.portal && <CompartirOrden cita={c.id} servicio />}
               <BotonWhatsAppCita telefono={c.telefono} trabajadorId={c.trabajadorId} paciente={c.paciente} texto={textoRecordatorio(c)} titulo="Recordar la cita por WhatsApp" />
@@ -147,7 +148,7 @@ export function ColaAtencion({ citas, esHoy, mensaje, pendientes = {}, conAlerta
           {espera.map((c) => {
             const min = minutosDesde(c.llegada, ahora);
             return (
-              <Fila key={c.id} c={c} arrastrable detalle={<span className={cn("font-medium tabular-nums", tonoEspera(min))}> · espera {min} min</span>}>
+              <Fila sinGestion={sinGestion} key={c.id} c={c} arrastrable detalle={<span className={cn("font-medium tabular-nums", tonoEspera(min))}> · espera {min} min</span>}>
                 <Button size="sm" className="max-sm:min-h-11" onClick={() => atender(c)}>{ocupado ? <Loader2 className="animate-spin" /> : <Stethoscope />} Atender</Button>
                 <BotonPosponer citaId={c.id} paciente={c.paciente} hora={c.hora} variante="texto" />
               </Fila>
@@ -157,7 +158,7 @@ export function ColaAtencion({ citas, esHoy, mensaje, pendientes = {}, conAlerta
 
         <Columna titulo="En consulta" icono={Stethoscope} n={enConsulta.length} tono="text-primary" destino="en_consulta">
           {enConsulta.map((c) => (
-            <Fila key={c.id} c={c} detalle={<Faltan n={c.consultaId ? pendientes[c.consultaId] : 0} />}>
+            <Fila sinGestion={sinGestion} key={c.id} c={c} detalle={<Faltan n={c.consultaId ? pendientes[c.consultaId] : 0} />}>
               {c.consultaId && <Button size="sm" className="max-sm:min-h-11" asChild><Link href={`/atencion/${c.consultaId}`}>Continuar atención</Link></Button>}
               <BotonPosponer citaId={c.id} paciente={c.paciente} hora={c.hora} variante="texto" />
             </Fila>
@@ -168,7 +169,7 @@ export function ColaAtencion({ citas, esHoy, mensaje, pendientes = {}, conAlerta
           {cierres.filter(grupo => grupo.estado === "atendido" || grupo.citas.length > 0).map(grupo => (
             <Columna key={grupo.estado} titulo={grupo.titulo} icono={grupo.icono} n={grupo.citas.length} tono={grupo.tono}>
               {grupo.citas.map(c => (
-                <Fila key={c.id} c={c} detalle={<span className={cn("font-medium", grupo.tono)}>
+                <Fila sinGestion={sinGestion} key={c.id} c={c} detalle={<span className={cn("font-medium", grupo.tono)}>
                   {" · "}{grupo.etiqueta}<Faltan n={c.consultaId ? pendientes[c.consultaId] : 0} />
                 </span>}>
                   {c.consultaId && <Button size="sm" variant="ghost" asChild><Link href={`/atencion/${c.consultaId}`}>Abrir</Link></Button>}

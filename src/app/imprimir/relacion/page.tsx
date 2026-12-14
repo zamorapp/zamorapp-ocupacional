@@ -11,8 +11,7 @@ import { docEmpresa } from "../orden/doc-empresa";
 export const metadata: Metadata = { title: "Relación de evaluaciones realizadas" };
 export const dynamic = "force-dynamic";
 
-// Relación de lo realizado en el período para una empresa, para cotejar con el cobro y la factura.
-// Solo datos administrativos (la función de la base no entrega otra cosa).
+// Solo la relación laboral autorizada, sin datos clínicos ni económicos.
 export default async function ImprimirRelacion({ searchParams }: { searchParams: Promise<{ empresa?: string } & FiltroRelacion> }) {
   const q = await searchParams;
   const sesion = await obtenerSesion();
@@ -39,7 +38,6 @@ export default async function ImprimirRelacion({ searchParams }: { searchParams:
           { k: "Realizadas", v: String(r.total) },
           { k: "Con orden de RR. HH.", v: String(r.conOrden) },
           { k: "Sin orden", v: String(r.total - r.conOrden) },
-          { k: "En nota de cobro", v: `${r.facturadas} de ${r.total}` },
           { k: "Por tipo de evaluación", v: r.porTipo.map(([t, n]) => `${t}: ${n}`).join(" · ") || "—", ancho: 4 },
         ]} />
 
@@ -47,7 +45,7 @@ export default async function ImprimirRelacion({ searchParams }: { searchParams:
           <table className="w-full border-collapse text-[10.5px]">
             <thead>
               <tr className="bg-doc-suave text-left text-[8.5px] uppercase tracking-[.08em] text-doc-tenue">
-                {["Nº", "Fecha", "Trabajador", "Cédula", "Evaluación", "Orden", "Nota de cobro", "Factura"].map((h) => <th key={h} className="border-b border-doc-linea px-1.5 py-1.5 font-semibold">{h}</th>)}
+                {["Nº", "Fecha", "Trabajador", "Cédula", "Evaluación", "Orden"].map((h) => <th key={h} className="border-b border-doc-linea px-1.5 py-1.5 font-semibold">{h}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -59,8 +57,6 @@ export default async function ImprimirRelacion({ searchParams }: { searchParams:
                   <td className="px-1.5 py-1 font-cifra">{f.cedula}</td>
                   <td className="px-1.5 py-1">{f.evaluacion ?? "—"}</td>
                   <td className="px-1.5 py-1 font-cifra">{f.orden ? String(f.orden).padStart(5, "0") : <span className="font-doc italic text-doc-tenue">sin orden</span>}</td>
-                  <td className="px-1.5 py-1 font-cifra">{f.notaCobro ? `${f.notaCobro}${f.estadoCobro === "pagada" ? " · pagada" : ""}` : <span className="font-doc italic text-doc-tenue">pendiente</span>}</td>
-                  <td className="px-1.5 py-1 font-cifra">{f.factura ?? "—"}</td>
                 </tr>
               ))}
             </tbody>
@@ -68,7 +64,6 @@ export default async function ImprimirRelacion({ searchParams }: { searchParams:
         )}
         <p className="mt-3 text-[10.5px] text-doc-tenue">
           «Sin orden»: la atención no vino de una solicitud del portal (por ejemplo, una consulta de morbilidad o un trabajador que llegó sin cita).
-          «Pendiente»: aún no está en una nota de cobro emitida.
         </p>
         <Firmas>
           <div className="w-[46%] text-center text-[10.5px]"><div className="h-[18mm]" /><div className="border-t border-[#15201e] pt-1 font-semibold">Revisado por RR. HH.</div><div className="text-doc-tenue">Nombre, firma y fecha</div></div>

@@ -7,18 +7,19 @@ import { useState } from "react";
 import { useCasosBandeja } from "@/components/app/aviso-conflictos";
 import { APP_NOMBRE } from "@/lib/config";
 import { buscarActualizacion, ESCRITORIO } from "@/lib/escritorio-actualizar";
-import { type Seccion, SECCIONES, SECCIONES_EMPRESA, seccionesPorGrupo } from "@/lib/navegacion";
+import { type Seccion, SECCIONES, SECCIONES_ENFERMERIA, SECCIONES_EMPRESA, seccionesPorGrupo } from "@/lib/navegacion";
+import { rutaPermitidaPorRol } from "@/lib/acceso-enfermeria";
 import { cn } from "@/lib/utils";
 import { alPasar, IconoEnlace } from "./icono-enlace";
 import { CambiarVistaMenu } from "./boton-vista-menu";
 
-type Props = { organizacion: string; titular?: string | null; portal?: boolean; alNavegar?: () => void };
+type Props = { organizacion: string; titular?: string | null; portal?: boolean; enfermeria?: boolean; rol?: string | null; titularAdministrativo?: boolean; alNavegar?: () => void };
 
-export function BarraLateral({ organizacion, titular, portal = false, alNavegar }: Props) {
+export function BarraLateral({ organizacion, titular, portal = false, enfermeria = false, rol, titularAdministrativo = false, alNavegar }: Props) {
   const ruta = usePathname();
-  const secciones = portal ? SECCIONES_EMPRESA : SECCIONES;
+  const secciones = portal ? SECCIONES_EMPRESA : enfermeria ? SECCIONES_ENFERMERIA : SECCIONES.filter(s => rutaPermitidaPorRol(rol, s.href, titularAdministrativo));
   const [aviso, setAviso] = useState("");
-  const casos = useCasosBandeja().length;
+  const casos = useCasosBandeja(titularAdministrativo).length;
   // El servicio ve tres grupos con título; el portal de empresas, una lista corta sin títulos
   const grupos = portal ? [{ titulo: "", secciones }] : seccionesPorGrupo(secciones);
   const enlace = ({ href, titulo, icono: Icono, descripcion, incluye }: Seccion) => {
@@ -50,7 +51,7 @@ export function BarraLateral({ organizacion, titular, portal = false, alNavegar 
       <nav data-za-secciones aria-label="Secciones" className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
         {grupos.map(({ titulo, secciones: lista }, i) => (
           <div key={titulo} className={cn(i > 0 && "mt-3")}>
-            {titulo && <h2 className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[.08em] text-muted-foreground">{titulo}</h2>}
+            {titulo && <h2 className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[.08em] text-muted-foreground">{enfermeria ? (titulo === "Gestión" ? "Seguimiento clínico" : titulo === "Ajustes" ? "Ayuda" : titulo) : titulo}</h2>}
             <ul className="space-y-0.5">
               {lista.map((s) => (
                 <li key={s.href}>{enlace(s)}</li>
@@ -64,7 +65,7 @@ export function BarraLateral({ organizacion, titular, portal = false, alNavegar 
       </div>
       {ESCRITORIO && (
         <div className="mx-3">
-          {!portal && (
+          {titularAdministrativo && (
             <Link
               href="/conflictos"
               onClick={alNavegar}

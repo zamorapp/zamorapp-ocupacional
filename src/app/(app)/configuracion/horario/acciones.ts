@@ -1,5 +1,6 @@
 "use server";
 
+import { sinAdministracion } from "@/lib/sesion-roles";
 import { revalidatePath } from "next/cache";
 import { hoyCaracas } from "@/lib/fecha";
 import { obtenerSesion } from "@/lib/sesion";
@@ -9,11 +10,13 @@ type Resultado = { ok: boolean; mensaje: string };
 export type Tramo = { dia: number; desde: string; hasta: string };
 
 const HORA = /^\d{2}:\d{2}$/;
-const sinPermiso = (e: { code?: string; message: string }) => (e.code === "42501" ? "Tu rol no permite cambiar la disponibilidad." : e.message);
+const SIN_HORARIO = { ok: false, mensaje: "Tu rol no permite cambiar la disponibilidad." } as const;
+const sinPermiso = (e: { code?: string; message: string }) => (e.code === "42501" ? SIN_HORARIO.mensaje : e.message);
 
 // Horario semanal completo (reemplaza el anterior). Se escribe por la tabla: en el escritorio funciona sin internet.
 export async function guardarHorario(tramos: Tramo[], minutos: number, cupos: number): Promise<Resultado> {
   const sesion = await obtenerSesion();
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return SIN_HORARIO;
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "No disponible en modo demo." };
   if (!(minutos >= 10 && minutos <= 240)) return { ok: false, mensaje: "Cada turno dura entre 10 y 240 minutos." };
   if (!(cupos >= 1 && cupos <= 50)) return { ok: false, mensaje: "Entre 1 y 50 personas por turno." };
@@ -39,6 +42,7 @@ export async function guardarHorario(tramos: Tramo[], minutos: number, cupos: nu
 
 export async function agregarBloqueo(b: { fecha: string; desde: string | null; hasta: string | null; motivo: string | null }): Promise<Resultado> {
   const sesion = await obtenerSesion();
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return SIN_HORARIO;
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "No disponible en modo demo." };
   if (!b.fecha) return { ok: false, mensaje: "Indica el día." };
   if (b.fecha < hoyCaracas()) return { ok: false, mensaje: "Ese día ya pasó." };
@@ -51,6 +55,8 @@ export async function agregarBloqueo(b: { fecha: string; desde: string | null; h
 }
 
 export async function quitarBloqueo(id: string): Promise<Resultado> {
+  const sesion = await obtenerSesion();
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return SIN_HORARIO;
   const supabase = await crearClienteServidor();
   const { error } = await supabase.from("bloqueos_agenda").delete().eq("id", id);
   if (error) return { ok: false, mensaje: sinPermiso(error) };

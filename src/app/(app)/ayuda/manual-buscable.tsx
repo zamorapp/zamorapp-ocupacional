@@ -42,7 +42,7 @@ function Resaltado({ texto, palabras }: { texto: string; palabras: string[] }) {
 }
 
 // Manual con buscador: filtra secciones, partes y pasos por palabras (sin importar acentos), las resalta y muestra lo nuevo.
-export function ManualBuscable({ temas, novedades }: { temas: TemaManual[]; novedades: { fecha: string; texto: string; tema: string }[] }) {
+export function ManualBuscable({ temas, novedades, enfermeria = false, empresa = false }: { enfermeria?: boolean; empresa?: boolean; temas: TemaManual[]; novedades: { fecha: string; texto: string; tema: string }[] }) {
   const [q, setQ] = useState("");
   const [todasNuevas, setTodasNuevas] = useState(false);
   const entrada = useRef<HTMLInputElement>(null);
@@ -109,7 +109,7 @@ export function ManualBuscable({ temas, novedades }: { temas: TemaManual[]; nove
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Escape") setQ(""); }}
-            placeholder="Buscar en el manual: RULA, levantamiento, firmar, reposo…"
+            placeholder={empresa ? "Buscar en el portal…" : enfermeria ? "Buscar en la guía de Enfermería…" : "Buscar en el manual: RULA, levantamiento, firmar, reposo…"}
             aria-label="Buscar en el manual"
             className="h-12 min-w-0 flex-1 bg-transparent text-base outline-none [&::-webkit-search-cancel-button]:hidden"
           />
@@ -122,7 +122,7 @@ export function ManualBuscable({ temas, novedades }: { temas: TemaManual[]; nove
         {!palabras.length ? (
           <div className="flex items-center gap-1.5 overflow-x-auto text-sm sm:flex-wrap sm:overflow-visible">
             <span className="shrink-0 text-muted-foreground">Prueba:</span>
-            {SUGERENCIAS.map((s) => (
+            {(empresa ? ["citas", "trabajadores", "solicitudes", "constancias", "accidentes"] : enfermeria ? ["tensión", "evolución", "orden", "reportes", "avisos"] : SUGERENCIAS).map((s) => (
               <button key={s} type="button" onClick={() => setQ(s)} className="shrink-0 rounded-full bg-muted px-2.5 py-0.5 hover:bg-primary/10 hover:text-primary">{s}</button>
             ))}
           </div>

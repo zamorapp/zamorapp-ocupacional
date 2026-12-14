@@ -38,3 +38,33 @@ test("los botones que nombra la guía existen en el editor", () => {
   const editor = readFileSync(new URL("../../src/app/(app)/ergonomia/[id]/editor-ergonomia.tsx", import.meta.url), "utf8");
   for (const b of ["Proponer desde el resultado", "Cerrar evaluación", "Reabrir para corregir", "Informe completo", "Fotos de la tarea", "Trabajadores expuestos", "Lado evaluado", "Cómo se calculó", "Otros riesgos del puesto"]) assert.ok(editor.includes(b), `no existe «${b}»`);
 });
+
+test("El manual de Enfermería solo publica sus tareas y las novedades que les corresponden", async () => {
+  const { MANUAL_ENFERMERIA, NOVEDADES_ENFERMERIA } = await jiti.import("../../src/app/(app)/ayuda/manual-enfermeria.ts");
+  const ids = new Set(MANUAL_ENFERMERIA.map((tema) => tema.id));
+  assert.equal(ids.size, MANUAL_ENFERMERIA.length);
+  for (const tema of ["enfermeria", "pacientes", "atencion", "reportes", "accidentes", "ingreso"]) assert.ok(ids.has(tema));
+  for (const novedad of NOVEDADES_ENFERMERIA) assert.ok(ids.has(novedad.tema));
+  const manual = JSON.stringify([MANUAL_ENFERMERIA, NOVEDADES_ENFERMERIA]);
+  assert.doesNotMatch(manual, /factura|honorarios|cobro|tarifas|precios|usuarios y roles|configuración|respaldos|administraci[óo]n|\/empresas|\/envios|\/solicitudes/i);
+  assert.match(manual, /evolución/i);
+  assert.match(manual, /control de tensión/i);
+  assert.match(manual, /activar avisos/i);
+  assert.ok(MANUAL.some((tema) => tema.id === "facturacion"));
+});
+
+test("Los cinco perfiles del portal ven solo su ayuda y los permisos de RR. HH. se respetan", async () => {
+  const { manualPortal } = await jiti.import("../../src/lib/manual-portal.ts");
+  const { ROLES_EMPRESA } = await jiti.import("../../src/lib/sesion-roles.ts");
+  for (const rol of ROLES_EMPRESA) {
+    const texto = JSON.stringify(manualPortal({ rol, permisos: null }));
+    assert.doesNotMatch(texto, /factura|honorarios|cobro|tarifas|precios|usuarios y roles|configuración|respaldos|administraci[óo]n/i);
+    assert.match(texto, /solicitudes/i);
+    assert.equal(texto.includes("«Solicitar cita»"), rol === "gerente_empresa");
+    assert.equal(texto.includes("«Crear enlace»"), rol === "gerente_empresa");
+    assert.equal(texto.includes("«Órdenes y relación de atendidos»"), ["gerente_empresa", "auditor"].includes(rol));
+  }
+  const restringido = JSON.stringify(manualPortal({ rol: "gerente_empresa", permisos: [] }));
+  assert.doesNotMatch(restringido, /«Solicitar cita»|«Crear enlace»|«Descargar documento»|«Órdenes y relación de atendidos»/);
+  assert.match(restringido, /«Nueva solicitud»/);
+});

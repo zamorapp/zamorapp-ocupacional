@@ -21,6 +21,9 @@ insert into clinico.diagnosticos (org_id,consulta_id,cie10,descripcion) values (
 insert into clinico.aptitudes (org_id,consulta_id,trabajador_id,clasificacion) values
  ('10000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-00000000000a','30000000-0000-0000-0000-00000000000a','no_elegible'),
  ('10000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-00000000000b','30000000-0000-0000-0000-00000000000b','elegible');
+-- Fijación explícita de la cuenta administradora ficticia para las pruebas de autorización.
+update public.organizaciones set titular_administrativo_id='00000000-0000-0000-0000-0000000000a1'
+ where id='10000000-0000-0000-0000-000000000001';
 update public.miembros set acceso_clinico=true where rol='administrador';
 -- Otro médico y una enfermera de la empresa A (para probar la firma)
 insert into auth.users (id,email) values ('00000000-0000-0000-0000-0000000000a4','medA2@x'),('00000000-0000-0000-0000-0000000000a5','enfA@x');

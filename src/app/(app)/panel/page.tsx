@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { NOMBRE_ESTADO, Semaforo } from "@/components/app/semaforo";
 import { accidentabilidadInicio, alertasInicio, aptitudInicio, indicadoresInicio, panelVacio, vencimientosInicio } from "@/lib/panel";
+import { rutaPermitidaPorRol } from "@/lib/acceso-enfermeria";
 import { accionesDelRol } from "@/lib/panel-rol";
 import { AccidentabilidadAnual, VencimientosPorEmpresa } from "./tableros";
 import { AgendaSemanal } from "./agenda-semanal";
@@ -61,7 +62,7 @@ const ICONOS = { consulta: ClipboardPlus, paciente: UserPlus, accidente: HardHat
 export default async function Panel({ searchParams }: { searchParams: Promise<{ semana?: string; dia?: string }> }) {
   const [sesion, { semana, dia }] = await Promise.all([obtenerSesion(), searchParams]);
   // El recordatorio y el centinela no esperan a la base: corren con after(), cuando la página ya salió
-  await Promise.all([recordarResultados(sesion), vigilarPlazos(sesion), barrerConstancias()]);
+  await Promise.all([recordarResultados(sesion), vigilarPlazos(sesion), sesion.titularAdministrativo && barrerConstancias()]);
   const acciones = accionesDelRol(sesion);
 
   // La agenda y los pendientes del rol comparten la primera vista. El resto carga por secciones.
@@ -79,21 +80,21 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
           </span>
           <ArrowRight className="size-4 shrink-0"/>
         </Link>}
-      {["administrador","gerente_medico","medico"].includes(sesion.rol ?? "") &&
+      {sesion.titularAdministrativo &&
         <Link href="/supervision" className="flex items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 text-sm font-semibold text-primary hover:bg-muted">
           Centro de supervisión · Sincronización y constancias <ArrowRight className="size-4 shrink-0"/>
         </Link>}
 
-      {!sesion.demo && !esRolEmpresa(sesion.rol) && process.env.NEXT_PUBLIC_ESCRITORIO !== "1" && <OfertaAvisosCelular />}
+      {!sesion.demo && !esRolEmpresa(sesion.rol) && process.env.NEXT_PUBLIC_ESCRITORIO !== "1" && <OfertaAvisosCelular enfermeria={sesion.rol === "enfermeria"} />}
 
       {/* El respaldo solo lo ven administrador y gerente médico: su espacio queda reservado para que no empuje el Inicio */}
-      <Suspense fallback={!sesion.demo && (sesion.rol === "administrador" || sesion.rol === "gerente_medico") ? <div role="status" aria-label="Revisando el respaldo" className="h-14 animate-pulse rounded-xl border bg-muted/40" /> : null}>
+      <Suspense fallback={!sesion.demo && sesion.titularAdministrativo ? <div role="status" aria-label="Revisando el respaldo" className="h-14 animate-pulse rounded-xl border bg-muted/40" /> : null}>
         <Respaldo sesion={sesion} />
       </Suspense>
 
 
       {/* Lo que preparó el agente (récipes y órdenes): solo aparece si hay algo por revisar */}
-      {(revisaBorradores(sesion) || revisaCambiosCitas(sesion)) && <Suspense fallback={null}><BorradoresAgente sesion={sesion} /></Suspense>}
+      {sesion.titularAdministrativo && (revisaBorradores(sesion) || revisaCambiosCitas(sesion)) && <Suspense fallback={null}><BorradoresAgente sesion={sesion} /></Suspense>}
 
       {/* Últimos atendidos de todas las empresas: a un toque, sin buscar (solo personal de salud) */}
       {sesion.clinico && !sesion.demo && <Suspense fallback={<div role="status" aria-label="Cargando los últimos atendidos" className="h-48 animate-pulse rounded-xl border bg-muted/40" />}><UltimosAtendidos /></Suspense>}
@@ -101,7 +102,7 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
       {/* Telemedicina: consultas a distancia que esperan que el paciente vuelva (no ocupa lugar si nadie espera) */}
       {sesion.clinico && !sesion.demo && <Suspense fallback={null}><SalaDistanciaInicio /></Suspense>}
 
-      <Suspense fallback={null}><PrimerosPasos /></Suspense>
+      {sesion.titularAdministrativo && <Suspense fallback={null}><PrimerosPasos /></Suspense>}
 
       <Suspense fallback={<Esqueleto filas={4} alto="h-32" columnas="grid-cols-2 lg:grid-cols-4" />}><Indicadores /></Suspense>
 
@@ -294,10 +295,11 @@ async function Indicadores() {
 }
 
 async function Alertas() {
-  const [alertas, sesion] = await Promise.all([alertasInicio(), obtenerSesion()]);
+  const [todas, sesion] = await Promise.all([alertasInicio(), obtenerSesion()]);
+  const alertas = todas.filter(a => !a.href || rutaPermitidaPorRol(sesion.rol, a.href, sesion.titularAdministrativo));
   // El engranaje de cada empresa solo para el administrador (quien puede cambiar la empresa); las líneas informativas
   // (estado «ok», p. ej. «Vencimientos silenciados») no cuentan como alerta
-  const ajusta = sesion.rol === "administrador" && !sesion.demo;
+  const ajusta = sesion.titularAdministrativo && !sesion.demo;
   const pendientes = alertas.filter((a) => a.estado !== "ok").length;
   return (
         <Card>

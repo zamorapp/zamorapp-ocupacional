@@ -298,6 +298,31 @@ test("con internet, la app lee de la nube", { skip: omitir }, async () => {
   assert.ok(t.json.every((f) => f.empresa_id === "20000000-0000-0000-0000-00000000000a"));
 });
 
+test("solo la cuenta titular puede consultar los detalles de la PC, aun con otro rol administrativo en caché", { skip: omitir }, async () => {
+  const verBasico = async (token) => {
+    const { status, json } = await pedir("/zamorapp/estado", { token });
+    assert.equal(status, 200);
+    assert.equal(typeof json.enLinea, "boolean");
+    for (const campo of ["bandeja", "respaldo", "adjuntos", "numerosLibres", "error", "motivo", "incompatible"]) {
+      assert.ok(!(campo in json), campo);
+    }
+  };
+  await verBasico();
+  const med = estado.d.usuarios["00000000-0000-0000-0000-0000000000a2"];
+  const rol = med.rol;
+  try {
+    for (const otro of [rol, "enfermeria", "rrhh", "administrador", "gerente_medico"]) {
+      med.rol = otro;
+      await verBasico(tokenMed);
+      for (const ruta of ["/zamorapp/bandeja", "/zamorapp/bandeja/resumen", "/zamorapp/respaldo"]) {
+        assert.equal((await pedir(ruta, { token: tokenMed })).status, 403, otro + " " + ruta);
+      }
+    }
+  } finally { med.rol = rol; }
+  const completo = await pedir("/zamorapp/estado", { token: tokenAdmin });
+  assert.ok(completo.json.bandeja && completo.json.respaldo);
+});
+
 test("con internet y la copia al día: las lecturas salen de la copia local, sin ir a la nube", { skip: omitir }, async () => {
   await replicaObj.ciclo();
   assert.equal(replicaObj.error, null);
@@ -517,7 +542,7 @@ test("guardar en la PC: la base local responde al instante, queda en la bandeja 
   await bandejaObj.enCurso; // la puerta disparó la subida al guardar
   if (process.env.DEPURAR_BANDEJA) console.error("bandeja:", JSON.stringify(await enLocal("select * from local.bandeja")));
   await bandejaObj.subir();
-  const e = await pedir("/zamorapp/estado");
+  const e = await pedir("/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } });
   assert.deepEqual({ p: e.json.bandeja.pendientes, c: e.json.bandeja.conflictos }, { p: 0, c: 0 }, JSON.stringify(e.json.bandeja));
   // puerta.log dice qué subió, por tabla, sin los datos
   assert.ok(lineasBandeja.some((l) => /^\[bandeja\] subidos: .*public\.trabajadores \d/.test(l)), lineasBandeja.join("\n"));
@@ -536,7 +561,7 @@ test("sin internet: guardar en la PC queda pendiente y sube al volver la conexi�
   await nubeObj.comprobar();
   const r = await pedir(`/rest/v1/trabajadores?id=eq.${TRAB}`, { metodo: "PATCH", token: tokenAdmin, cuerpo: { telefono: "0414-0000002" } });
   assert.ok([200, 204].includes(r.status), JSON.stringify(r.json));
-  assert.equal((await pedir("/zamorapp/estado")).json.bandeja.pendientes, 1);
+  assert.equal((await pedir("/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } })).json.bandeja.pendientes, 1);
   // Un segundo cambio de la misma fila se funde con el pendiente (una sola subida, con la versión que la PC vio)
   await pedir(`/rest/v1/trabajadores?id=eq.${TRAB}`, { metodo: "PATCH", token: tokenAdmin, cuerpo: { correo: "t@x.com" } });
   const [b] = await enLocal("select datos, version_base from local.bandeja where estado = 'pendiente'");
@@ -546,7 +571,7 @@ test("sin internet: guardar en la PC queda pendiente y sube al volver la conexi�
   await bandejaObj.subir();
   const [f] = await enNube("select telefono, correo from public.trabajadores where id = $1", [TRAB]);
   assert.deepEqual(f, { telefono: "0414-0000002", correo: "t@x.com" });
-  assert.equal((await pedir("/zamorapp/estado")).json.bandeja.pendientes, 0);
+  assert.equal((await pedir("/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } })).json.bandeja.pendientes, 0);
 });
 
 
@@ -601,7 +626,7 @@ test("borrador del agente: el médico lo emite sin internet y la marca sube a la
   assert.deepEqual(n, { estado: "emitido", indicacion_id: I, revisado_por: "00000000-0000-0000-0000-0000000000a2" }, "subió con la sesión del médico");
   const [e] = await enNube("select tipo, estado, medico_id from clinico.indicaciones where id = $1", [I]);
   assert.deepEqual(e, { tipo: "examenes", estado: "emitida", medico_id: "00000000-0000-0000-0000-0000000000a2" });
-  assert.equal((await pedir("/zamorapp/estado")).json.bandeja.conflictos, 0);
+  assert.equal((await pedir("/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } })).json.bandeja.conflictos, 0);
 });
 
 test("dos equipos sin conexión editan la misma consulta: la nube no pisa nada y queda en Conflictos", { skip: omitir || !postgrestReal, timeout: 60_000 }, async () => {
@@ -621,25 +646,28 @@ test("dos equipos sin conexión editan la misma consulta: la nube no pisa nada y
   assert.equal(n.motivo_texto, "cambiado en la nube", "la nube no se pisó");
   const [c] = await enNube("select count(*)::int n from sync.conflictos where fila_id = $1 and resuelto_en is null", [CONSULTA_MED]);
   assert.equal(c.n, 1, "la nube guardó lo que la PC quiso escribir");
-  assert.equal((await pedir("/zamorapp/estado")).json.bandeja.conflictos, 1);
+  assert.equal((await pedir("/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } })).json.bandeja.conflictos, 1);
   // La copia local vuelve a mostrar lo que hay en la nube; lo que escribió la PC queda en la lista para revisarlo
   const [l] = await enLocal("select motivo_texto from clinico.consultas where id = $1", [CONSULTA_MED]);
   assert.equal(l.motivo_texto, "cambiado en la nube", "la fila en conflicto volvió a bajar de la nube");
-  const lista = await pedir("/zamorapp/bandeja", { token: tokenMed });
+  const lista = await pedir("/zamorapp/bandeja", { token: tokenAdmin });
   assert.equal(lista.status, 200);
   const item = lista.json.revisar.find((x) => x.fila_id === CONSULTA_MED);
   assert.ok(item && item.estado === "conflicto" && item.datos.motivo_texto === "cambiado en la PC" && item.motivo, JSON.stringify(lista.json));
   // Lado a lado: la versión de la nube, solo de los campos que cambió la PC
   assert.deepEqual(item.nube, { motivo_texto: "cambiado en la nube" }, JSON.stringify(item));
   assert.equal((await pedir("/zamorapp/bandeja")).status, 401, "la lista exige sesión");
-  // Quien revisa decide: otro usuario sin rol no puede; el autor descarta y la bandeja queda limpia
+  // Ser autor del cambio no convierte la cuenta clínica en titular.
+  assert.equal((await pedir("/zamorapp/bandeja", { token: tokenMed })).status, 403);
+  const autor = await pedir("/zamorapp/bandeja/resolver", { metodo: "POST", token: tokenMed, cuerpo: { id: item.id, accion: "descartar" } });
+  assert.equal(autor.status, 403);
   const admin = estado.d.usuarios["00000000-0000-0000-0000-0000000000a1"];
   const rolAdmin = admin.rol; admin.rol = "rrhh"; // alguien que no es el autor ni administra
   const ajenaLista = await pedir("/zamorapp/bandeja", { token: tokenAdmin });
-  assert.ok(!ajenaLista.json.revisar.some((x) => x.id === item.id), "quien no puede resolverlo no lo ve");
+  assert.equal(ajenaLista.status, 403);
   const ajeno = await pedir("/zamorapp/bandeja/resolver", { metodo: "POST", token: tokenAdmin, cuerpo: { id: item.id, accion: "descartar" } });
   admin.rol = rolAdmin;
-  assert.equal(ajeno.status, 400, JSON.stringify(ajeno.json));
+  assert.equal(ajeno.status, 403, JSON.stringify(ajeno.json));
   // Un administrador sin acceso clínico no ve ni resuelve el conflicto de la consulta de otro médico; el gerente médico sí
   const A1 = "00000000-0000-0000-0000-0000000000a1";
   const sinDisparar = (sql) => enLocal(`begin; set local session_replication_role = replica; ${sql}; commit`);
@@ -657,9 +685,9 @@ test("dos equipos sin conexión editan la misma consulta: la nube no pisa nada y
   assert.deepEqual(visto?.nube, { motivo_texto: "cambiado en la nube" }, JSON.stringify(gerente.json));
   await sinDisparar(`update public.miembros set rol = '${m1.rol}', acceso_clinico = ${m1.acceso_clinico} where usuario_id = '${A1}'`);
   admin.rol = rolAdmin;
-  const ok = await pedir("/zamorapp/bandeja/resolver", { metodo: "POST", token: tokenMed, cuerpo: { id: item.id, accion: "descartar" } });
+  const ok = await pedir("/zamorapp/bandeja/resolver", { metodo: "POST", token: tokenAdmin, cuerpo: { id: item.id, accion: "descartar" } });
   assert.equal(ok.status, 200, JSON.stringify(ok.json));
-  assert.equal((await pedir("/zamorapp/estado")).json.bandeja.conflictos, 0);
+  assert.equal((await pedir("/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } })).json.bandeja.conflictos, 0);
 });
 
 // 30/10/2026 (hilo del celular): «reintentar» con el mismo id volvía de la nube como «duplicado» y la bandeja lo
@@ -672,15 +700,15 @@ test("reintentar un conflicto sube lo escrito en la PC sobre la versión de la n
   await enNube("update clinico.consultas set motivo_texto = 'otro cambio en la nube' where id = $1", [CONSULTA_MED]);
   nube.estado.caida = false; await nubeObj.comprobar();
   await bandejaObj.subir();
-  const item = (await pedir("/zamorapp/bandeja", { token: tokenMed })).json.revisar.find((x) => x.fila_id === CONSULTA_MED);
+  const item = (await pedir("/zamorapp/bandeja", { token: tokenAdmin })).json.revisar.find((x) => x.fila_id === CONSULTA_MED);
   assert.equal(item?.estado, "conflicto", JSON.stringify(item));
-  const ok = await pedir("/zamorapp/bandeja/resolver", { metodo: "POST", token: tokenMed, cuerpo: { id: item.id, accion: "reintentar" } });
+  const ok = await pedir("/zamorapp/bandeja/resolver", { metodo: "POST", token: tokenAdmin, cuerpo: { id: item.id, accion: "reintentar" } });
   assert.equal(ok.status, 200, JSON.stringify(ok.json));
   await bandejaObj.enCurso;
   await bandejaObj.subir();
   const [n] = await enNube("select motivo_texto from clinico.consultas where id = $1", [CONSULTA_MED]);
   assert.equal(n.motivo_texto, "reintento desde la PC", "lo reintentado llegó a la nube");
-  const b = (await pedir("/zamorapp/estado")).json.bandeja;
+  const b = (await pedir("/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } })).json.bandeja;
   assert.deepEqual({ p: b.pendientes, c: b.conflictos }, { p: 0, c: 0 }, JSON.stringify(b));
 });
 
@@ -747,7 +775,7 @@ test("fase B: con un bloque reservado, el alta de un paciente sin internet lleva
   assert.equal(await bloquesObj.reponer(), true, bloquesObj.ultimoError || "");
   const [b] = await enLocal("select desde, hasta from local.bloques order by id desc limit 1");
   assert.equal(Number(b.hasta) - Number(b.desde), 99);
-  assert.equal((await pedir("/zamorapp/estado")).json.numerosLibres, 100);
+  assert.equal((await pedir("/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } })).json.numerosLibres, 100);
   assert.equal(await bloquesObj.reponer(), false, "con números de sobra no pide otro bloque");
   // Sin internet: alta en la PC con el primer número del bloque
   nube.estado.caida = true; await nubeObj.comprobar();
@@ -756,7 +784,7 @@ test("fase B: con un bloque reservado, el alta de un paciente sin internet lleva
   assert.ok([200, 201].includes(alta.status), JSON.stringify(alta.json));
   const [t] = await enLocal("select numero_historia from public.trabajadores where id = $1", [id]);
   assert.equal(Number(t.numero_historia), Number(b.desde), "el número es del bloque, no el que mandó el cliente ni uno provisional");
-  assert.equal((await pedir("/zamorapp/estado")).json.numerosLibres, 99);
+  assert.equal((await pedir("/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } })).json.numerosLibres, 99);
   // Vuelve internet: sube con ese mismo número y la nube lo acepta
   nube.estado.caida = false; await nubeObj.comprobar();
   await bandejaObj.subir();
@@ -787,8 +815,8 @@ test("fase C: «Respaldar ahora» sincroniza y deja la copia local y la copia ci
   assert.equal((await pedir("/zamorapp/respaldo/configurar", { metodo: "POST", token: tokenAdmin, cuerpo: { carpeta: path.join(externa, "no-existe") } })).status, 400);
   assert.equal((await pedir("/zamorapp/respaldo/configurar", { metodo: "POST", token: tokenAdmin, cuerpo: { clave: "corta-corta", confirmacion: "corta-corta" } })).status, 400, "menos de 12 caracteres");
   assert.equal((await pedir("/zamorapp/respaldo/configurar", { metodo: "POST", token: tokenAdmin, cuerpo: { clave: "clave-de-respaldo", confirmacion: "clave-de-respaldO" } })).status, 400, "las dos escrituras no coinciden");
-  // El estado del respaldo lo ve el personal de salud y el administrador; un rol de RR. HH. no
-  assert.equal((await pedir("/zamorapp/respaldo", { token: tokenMed })).status, 200);
+  // El estado del respaldo está reservado al titular.
+  assert.equal((await pedir("/zamorapp/respaldo", { token: tokenMed })).status, 403);
   // Con carpeta pero sin clave, la copia no sale de la PC
   assert.equal((await pedir("/zamorapp/respaldo/configurar", { metodo: "POST", token: tokenAdmin, cuerpo: { carpeta: externa } })).status, 200);
   let r = await fetch(`${urlPuerta}/zamorapp/respaldar`, { method: "POST", headers: { "X-Zamorapp-Control": CONTROL } });
@@ -815,7 +843,7 @@ test("fase C: «Respaldar ahora» sincroniza y deja la copia local y la copia ci
   assert.ok(anot.n >= 1, "la prueba de restauración está en la nube");
   const [anot2] = await enNube("select estado, destinos from public.respaldos where tipo = 'respaldo' order by id desc limit 1");
   assert.deepEqual(anot2, { estado: "ok", destinos: 2 });
-  assert.equal((await pedir("/zamorapp/estado")).json.respaldo.ultimo.ok, true);
+  assert.equal((await pedir("/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } })).json.respaldo.ultimo.ok, true);
   // La copia externa está cifrada: con otra clave no se abre; con la buena es el volcado de pg_dump
   const tmp = path.join(externa, "prueba.dump");
   await assert.rejects(descifrarArchivo(j.externo, tmp, "otra-clave"), /clave de respaldo/);
@@ -859,6 +887,10 @@ test("fase C: «Respaldar ahora» sincroniza y deja la copia local y la copia ci
   const [n] = await enNube("select telefono from public.trabajadores where id = $1", [TRAB]);
   const [l] = await enLocal("select telefono from public.trabajadores where id = $1", [TRAB]);
   assert.equal(l.telefono, n.telefono, "tras restaurar, manda la nube");
+  const propias = await enLocal("select count(*)::int as total from public.miembros where activo and usuario_id in ('00000000-0000-0000-0000-0000000000a1','00000000-0000-0000-0000-0000000000a2')");
+  assert.equal(propias[0].total, 2, "la copia de una sesión conserva las otras cuentas activas de la PC");
+  assert.ok((await pedir("/zamorapp/estado", { token: tokenAdmin })).json.bandeja);
+  assert.ok(!("bandeja" in (await pedir("/zamorapp/estado", { token: tokenMed })).json));
   fs.rmSync(externa, { recursive: true, force: true });
 });
 
@@ -1803,7 +1835,7 @@ test("la nube cambió y esta versión no la entiende: se avisa que hay que actua
   nube.estado.caida = false;
   await nubeObj.comprobar();
   assert.equal(nubeObj.enLinea, true);
-  let e = await pedir("/zamorapp/estado");
+  let e = await pedir("/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } });
   assert.equal(e.json.actualizar, false);
   nube.estado.migradaPorDelante = true;
   replicaObj.ultimaMs = performance.now() - 120_000; // copia vieja: la lectura va a la nube (C11)
@@ -1813,7 +1845,7 @@ test("la nube cambió y esta versión no la entiende: se avisa que hay que actua
     assert.equal(r.json.code, "42501");
     assert.match(r.json.message, /necesita actualizarse/);
     assert.match(r.json.message, /permission denied for table trabajadores/);
-    e = await pedir("/zamorapp/estado");
+    e = await pedir("/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } });
     assert.equal(e.json.actualizar, true);
     assert.equal(e.json.incompatible.codigo, "42501");
     // Gana el primer 42501: puede ser esta consulta o la sincronía de fondo (cambios_desde) si cae en la ventana.
@@ -1827,7 +1859,7 @@ test("la nube cambió y esta versión no la entiende: se avisa que hay que actua
   // El aviso queda hasta que el programa se actualice (reinicio): una consulta que sí pasa no lo borra.
   const ok = await pedir("/rest/v1/trabajadores?select=id,empresa_id", { token: tokenAdmin });
   assert.equal(ok.status, 200);
-  e = await pedir("/zamorapp/estado");
+  e = await pedir("/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } });
   assert.equal(e.json.actualizar, true);
   nubeObj.incompatible = null; // para las pruebas que siguen
 });
@@ -1886,7 +1918,7 @@ test("una RLS que niega una escritura (también 42501) NO se confunde con «hay 
     assert.equal(r.json.code, "42501");
     assert.match(r.json.message, /^new row violates row-level security policy/);
     assert.doesNotMatch(r.json.message, /necesita actualizarse/);
-    const e = await pedir("/zamorapp/estado");
+    const e = await pedir("/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } });
     assert.equal(e.json.actualizar, false);
     assert.equal(e.json.incompatible, null);
   } finally {
@@ -1976,7 +2008,7 @@ test("adjuntos: con internet se guardan en la PC, se ven desde ella y suben solo
   assert.equal((await enLaCola(RUTA_A)).estado, "subido");
   // Lo que ya está en la nube no se reemplaza desde la PC (el bucket no tiene UPDATE)
   conEstado(await subirArchivo(RUTA_A, { token: tokenMed, upsert: true }), 409);
-  const est = await pedir("/zamorapp/estado");
+  const est = await pedir("/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } });
   assert.deepEqual(est.json.adjuntos, { pendientes: 0, rechazados: 0 });
 });
 
@@ -2053,7 +2085,7 @@ test("adjuntos: si la nube rechaza un archivo, se reintenta y a los 5 intentos q
   assert.equal(c.intentos, 5);
   assert.match(c.motivo, /mime type/);
   assert.ok(fs.existsSync(path.join(datos, "adjuntos", "adjuntos", ...ruta.split("/"))));
-  assert.equal((await pedir("/zamorapp/estado")).json.adjuntos.rechazados, 1);
+  assert.equal((await pedir("/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } })).json.adjuntos.rechazados, 1);
   // Reemplazarlo (upsert) lo vuelve a poner en cola
   conEstado(await subirArchivo(ruta, { token: tokenMed, upsert: true }), 200);
   assert.equal((await enLaCola(ruta)).estado, "pendiente");

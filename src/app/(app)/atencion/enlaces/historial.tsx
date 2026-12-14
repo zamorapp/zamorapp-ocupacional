@@ -33,7 +33,8 @@ const ESTADOS: { clave: Estado; nombre: string; color: string }[] = [
 const DE = Object.fromEntries(ESTADOS.map((e) => [e.clave, e])) as Record<Estado, (typeof ESTADOS)[number]>;
 const DIAS_ALARGAR = [3, 7, 15, 30] as const;
 
-export function HistorialEnlaces({ enlaces, desde, hasta, hoy, ahora, mas, sinProrroga }: {
+export function HistorialEnlaces({ sinGestion = false, enlaces, desde, hasta, hoy, ahora, mas, sinProrroga }: {
+  sinGestion?: boolean;
   enlaces: SolicitudPaciente[]; desde: string; hasta: string; hoy: string; ahora: number; mas: boolean; sinProrroga?: boolean;
 }) {
   const router = useRouter();
@@ -212,7 +213,7 @@ export function HistorialEnlaces({ enlaces, desde, hasta, hoy, ahora, mas, sinPr
       )}
       <p className="text-xs text-muted-foreground">
         Alargar: si no lo ha llenado, más días para llenarlo; si ya lo aceptó, más días para enviar resultados (nunca más de 30 días desde hoy; las descargas de documentos no se reabren).
-        Los enlaces que ya terminaron se borran solos con el tiempo: el plazo se cambia en <Link href="/configuracion/limpieza" className="font-medium text-primary underline">Limpieza</Link>.
+        {sinGestion ? "Los enlaces finalizados se eliminan automáticamente." : <>Los enlaces que ya terminaron se borran solos con el tiempo: el plazo se cambia en <Link href="/configuracion/limpieza" className="font-medium text-primary underline">Limpieza</Link>.</>}
       </p>
     </div>
   );

@@ -12,7 +12,7 @@ export default async function Ingreso() {
   const escritorio = process.env.NEXT_PUBLIC_ESCRITORIO === "1";
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <Volver />
+      {sesion.titularAdministrativo && <Volver />}
       <div>
         <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight sm:text-3xl"><Fingerprint className="size-7 text-primary" /> Ingreso y seguridad</h1>
         <p className="text-muted-foreground">

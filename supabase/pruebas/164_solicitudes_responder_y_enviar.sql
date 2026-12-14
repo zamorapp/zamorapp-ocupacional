@@ -18,7 +18,7 @@ insert into public.miembros (org_id,usuario_id,rol,empresas_permitidas) values
  ('10000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000164','recepcion','{20000000-0000-0000-0000-00000000000a}');
 
 set role authenticated;
-select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2',false) \g /dev/null
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false) \g /dev/null
 insert into public.envios (org_id,empresa_id,fecha_lote,canal,destinatario,contacto_id,consultas,documentos,ruta,asunto,mensaje,estado) values
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-00000000000a',public.hoy_caracas(),'correo','rrhh164@a.com','c1640000-0000-0000-0000-0000000000a1','{}','{solicitud}','/api/solicitudes/c1640000-0000-0000-0000-000000000002','x','x','enviando'),
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-00000000000a',public.hoy_caracas(),'correo','salud164@a.com','c1640000-0000-0000-0000-0000000000a2','{}','{solicitud}','/api/solicitudes/c1640000-0000-0000-0000-000000000001','x','x','enviando');

@@ -13,8 +13,8 @@ insert into public.miembros (org_id,usuario_id,rol,empresas_permitidas) values
  ('10000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000159','recepcion','{20000000-0000-0000-0000-00000000000a}');
 set role authenticated;
 
--- El médico responde: el informe solo para salud y la constancia para la empresa
-select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2',false) \g /dev/null
+-- El titular responde: el informe solo para salud y la constancia para la empresa
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false) \g /dev/null
 update public.solicitudes set estado='respondida', respuesta='Dx: lumbalgia', documento_nombre='Informe médico.pdf', solo_salud=true,
   documento_ruta='10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-00000000000a/c1590000-0000-0000-0000-000000000001/informe.pdf'
  where id='c1590000-0000-0000-0000-000000000001';
@@ -57,7 +57,7 @@ select 'RRHH no cambia solo_salud (debe 0): ' || count(*) from x;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000159',false) \g /dev/null
 select 'recepción no ve la respuesta médica (debe 0): ' || count(*) from public.solicitudes_respuesta where id='c1590000-0000-0000-0000-000000000001';
 select 'recepción no baja el documento médico (debe 0): ' || count(*) from storage.objects where bucket_id='solicitudes' and name like '%/c1590000-0000-0000-0000-000000000001/%';
-select 'recepción baja la constancia (debe 1): ' || count(*) from storage.objects where bucket_id='solicitudes' and name like '%/c1590000-0000-0000-0000-000000000002/%';
+select 'recepción no baja la constancia administrativa (debe 0): ' || count(*) from storage.objects where bucket_id='solicitudes' and name like '%/c1590000-0000-0000-0000-000000000002/%';
 
 reset role;
 delete from storage.objects where bucket_id='solicitudes' and name like '%/c1590000-%';

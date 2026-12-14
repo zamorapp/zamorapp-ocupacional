@@ -67,7 +67,7 @@ function Imagen({ tipo, titulo, ayuda, inicial, mostrarInicial }: { tipo: "firma
 }
 
 /** Firma y sello del médico: se imprimen en sus casillas en constancias, reposos, informes, certificados, órdenes y récipes. */
-export function FirmaSello({ firma, sello, mostrarFirma, mostrarSello }: { firma: string | null; sello: string | null; mostrarFirma: boolean; mostrarSello: boolean }) {
+export function FirmaSello({ firma, sello, mostrarFirma, mostrarSello, enfermeria = false }: { enfermeria?: boolean; firma: string | null; sello: string | null; mostrarFirma: boolean; mostrarSello: boolean }) {
   return (
     <Card>
       <CardHeader><CardTitle className="text-base">Firma y sello</CardTitle></CardHeader>
@@ -75,7 +75,7 @@ export function FirmaSello({ firma, sello, mostrarFirma, mostrarSello }: { firma
         <Imagen tipo="firma" titulo="Firma" ayuda="Foto o escaneo de tu firma en papel blanco." inicial={firma} mostrarInicial={mostrarFirma} />
         <Imagen tipo="sello" titulo="Sello" ayuda="Foto o escaneo del sello húmedo en papel blanco." inicial={sello} mostrarInicial={mostrarSello} />
         <p className="text-xs text-muted-foreground sm:col-span-2">
-          Si desmarcas «Imprimir en los documentos», queda la casilla vacía para firmar o sellar a mano. Si la firma y el sello van en casillas separadas o juntos se elige en Configuración › Organización.
+          Si desmarcas «Imprimir en los documentos», queda la casilla vacía para firmar o sellar a mano.{!enfermeria && " Si la firma y el sello van en casillas separadas o juntos se elige en Configuración › Organización."}
         </p>
       </CardContent>
     </Card>

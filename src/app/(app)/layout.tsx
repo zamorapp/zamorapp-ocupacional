@@ -12,7 +12,7 @@ import { FranjaDeshacer } from "@/components/app/franja-deshacer";
 import { Suspense } from "react";
 import { empresaActivaId } from "@/lib/empresa-activa";
 import { listarEmpresas } from "@/lib/empresas";
-import { RUTAS_EMPRESA } from "@/lib/navegacion";
+import { rutaPermitidaPorRol } from "@/lib/acceso-enfermeria";
 import { ETIQUETA_ROL, obtenerSesion } from "@/lib/sesion";
 import { esRolEmpresa } from "@/lib/sesion-roles";
 import { resumenTiempos } from "@/lib/tiempos";
@@ -27,11 +27,14 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
   // Los usuarios de empresas cliente (RR. HH., supervisor, delegado, auditor, trabajador) solo ven el portal,
   // sus trabajadores y accidentes; cualquier otra ruta los devuelve al portal
   const portal = esRolEmpresa(sesion.rol);
+  const enfermeria = sesion.rol === "enfermeria";
   const ruta = cabeceras.get("x-ruta") ?? "";
   if (!sesion.demo && !sesion.rol && process.env.NEXT_PUBLIC_ESCRITORIO !== "1") redirect("/colaboracion");
   // Al terminar de responder, una línea «[tiempo]» por pantalla en los registros del servidor (D1 de la auditoría)
   after(() => console.log(resumenTiempos(ruta || "/")));
-  if (portal && ruta && !RUTAS_EMPRESA.some((r) => ruta === r || ruta.startsWith(r + "/"))) redirect("/portal");
+  const { titularAdministrativo } = sesion;
+  if (ruta && !rutaPermitidaPorRol(sesion.rol, ruta, titularAdministrativo))
+    redirect(portal ? "/portal" : sesion.rol ? "/panel" : "/login");
   if (!sesion.demo && sesion.rol === "gerente_empresa" && !cabeceras.has("next-router-prefetch")
       && cabeceras.get("purpose") !== "prefetch" && !cabeceras.get("sec-purpose")?.includes("prefetch")) {
     const propias = empresas.filter((e) => !e.esParticular);
@@ -62,21 +65,21 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
       {/* Barra lateral o vista de botones (/menu): se decide antes de pintar, sin parpadeo */}
       <script dangerouslySetInnerHTML={{ __html: scriptVistaMenu(sesion.vistaMenu) }} />
       <aside data-barra-lateral className="sticky top-0 hidden h-dvh w-64 shrink-0 border-r bg-sidebar lg:block">
-        <BarraLateral organizacion={sesion.organizacion} titular={sesion.titular} portal={portal} />
+        <BarraLateral enfermeria={enfermeria} rol={sesion.rol} titularAdministrativo={titularAdministrativo} organizacion={sesion.organizacion} titular={sesion.titular} portal={portal} />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <Encabezado usuario={usuario} empresas={opciones} empresaActiva={activa} organizacion={sesion.organizacion} titular={sesion.titular} portal={portal} />
+        <Encabezado enfermeria={enfermeria} rol={sesion.rol} titularAdministrativo={titularAdministrativo} usuario={usuario} empresas={opciones} empresaActiva={activa} organizacion={sesion.organizacion} titular={sesion.titular} portal={portal} />
         <AvisoActualizar />
         {!portal && <AvisoHello />}
-        {!portal && <AvisoConflictos />}
+        {titularAdministrativo && <AvisoConflictos />}
         <main className="flex-1 p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8">
           {/* «Deshacer» después de eliminar una consulta o un trabajador (solo lo usa el administrador) */}
-          {!portal && sesion.rol === "administrador" && <Suspense fallback={null}><div className="mx-auto mb-4 max-w-6xl empty:hidden"><FranjaDeshacer /></div></Suspense>}
+          {titularAdministrativo && <Suspense fallback={null}><div className="mx-auto mb-4 max-w-6xl empty:hidden"><FranjaDeshacer /></div></Suspense>}
           {children}
         </main>
       </div>
       <BarraInferior portal={portal} />
-      <BuscadorGlobal portal={portal} empresas={paraRegistrar} empresaActiva={paraRegistrar.some((o) => o.id === activa) ? activa : null} clinico={!portal && sesion.clinico} rol={sesion.rol} />
+      <BuscadorGlobal titularAdministrativo={titularAdministrativo} portal={portal} empresas={paraRegistrar} empresaActiva={paraRegistrar.some((o) => o.id === activa) ? activa : null} clinico={!portal && sesion.clinico} rol={sesion.rol} />
     </div>
   );
 }

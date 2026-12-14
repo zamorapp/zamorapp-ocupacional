@@ -16,23 +16,21 @@ set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a3',false) \g /dev/null
 select 'RR. HH. de la empresa no ve plantillas (debe 0): ' || count(*) from public.plantillas_correo;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2',false) \g /dev/null
-select 'médico ve la plantilla general (debe 1): ' || count(*) from public.plantillas_correo where empresa_id is null;
-do $$ begin
-  update public.plantillas_correo set mensaje = 'otro' where empresa_id is null;
-  raise notice 'FALLA: un médico cambió la plantilla general';
-exception when others then
-  if sqlerrm like '%Solo el gerente médico o el administrador%' then raise notice 'médico no cambia la plantilla general (debe 1): 1';
-  else raise notice 'FALLA: %', sqlerrm; end if;
-end $$;
+select 'médico sin plantillas administrativas (debe 0): ' || count(*) from public.plantillas_correo;
+with x as (update public.plantillas_correo set mensaje='otro' where empresa_id is null returning id)
+select 'médico no cambia la plantilla general (debe 0): ' || count(*) from x;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false) \g /dev/null
 insert into public.plantillas_correo (org_id,empresa_id,nombre,asunto,mensaje,predeterminada)
 values ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-00000000000a','Para A','Asunto A','Hola [empresa]',true);
-select 'médico crea la plantilla de su empresa (debe 1): ' || count(*) from public.plantillas_correo where empresa_id = '20000000-0000-0000-0000-00000000000a';
+select 'titular crea la plantilla de su empresa (debe 1): ' || count(*) from public.plantillas_correo where empresa_id = '20000000-0000-0000-0000-00000000000a';
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2',false) \g /dev/null
 do $$ begin
   insert into public.plantillas_correo (org_id,empresa_id,nombre,asunto,mensaje)
   values ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-00000000000b','Para B','x','x');
   raise notice 'FALLA: un médico creó plantilla de una empresa que no ve';
 exception when insufficient_privilege then raise notice 'médico no crea plantilla de otra empresa (debe 1): 1';
 end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false) \g /dev/null
 do $$ begin
   insert into public.plantillas_correo (org_id,empresa_id,nombre,asunto,mensaje,predeterminada)
   values ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-00000000000a','Otra A','x','x',true);
@@ -49,7 +47,7 @@ update public.plantillas_correo set asunto = 'Evaluaciones · [empresa]' where e
 select 'administrador cambia la plantilla general (debe 1): ' || count(*) from public.plantillas_correo where asunto = 'Evaluaciones · [empresa]';
 
 -- ── Reintentos
-select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2',false) \g /dev/null
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false) \g /dev/null
 insert into public.envios (id,org_id,empresa_id,fecha_lote,canal,destinatario,contacto_id,consultas,documentos,asunto,mensaje,estado) values
  ('6a000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-00000000000a',public.hoy_caracas(),'correo','rrhh2@a.com','5a000000-0000-0000-0000-0000000000a1','{4a000000-0000-0000-0000-00000000000a}','{constancia}','x','x','enviando'),
  ('6a000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-00000000000a',public.hoy_caracas(),'correo','rrhh2@a.com','5a000000-0000-0000-0000-0000000000a1','{4a000000-0000-0000-0000-00000000000a}','{constancia}','x','x','enviando');

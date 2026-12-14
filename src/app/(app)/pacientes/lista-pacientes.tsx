@@ -124,7 +124,7 @@ export function ListaPacientes({ trabajadores, busquedaInicial, nuevo, depurar, 
           <div className="grid place-items-center gap-2 py-16 text-center text-muted-foreground">
             <Users className="size-8" />
             {trabajadores.length === 0
-              ? "Aún no hay pacientes. Regístralos uno a uno o importa la nómina desde Excel."
+              ? (importar ? "Aún no hay pacientes. Regístralos uno a uno o importa la nómina desde Excel." : "Aún no hay pacientes.")
               : "Ningún trabajador coincide con la búsqueda."}
           </div>
         ) : (

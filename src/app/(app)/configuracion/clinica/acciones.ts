@@ -20,7 +20,7 @@ async function contexto() {
   const sesion = await obtenerSesion();
   if (sesion.demo) throw new Error("En modo demo no se guardan datos.");
   if (!sesion.orgId) throw new Error("Tu usuario no tiene organización asignada.");
-  if (sesion.rol !== "administrador" && sesion.rol !== "gerente_medico") throw new Error("Solo el administrador o el gerente médico cambian los ajustes clínicos.");
+  if (!sesion.titularAdministrativo || (sesion.rol !== "administrador" && sesion.rol !== "gerente_medico")) throw new Error("Solo el administrador o el gerente médico cambian los ajustes clínicos.");
   return { sesion, supabase: await crearClienteServidor() };
 }
 
