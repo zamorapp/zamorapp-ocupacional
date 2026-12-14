@@ -68,7 +68,7 @@ export default async function PruebaImpresion({ params, searchParams }: Props) {
     d.datos.indicaciones = "Texto de ensayo sin medicamentos.";
     return <TIPOS.recipe.Componente d={d} />;
   }
-  if (tipo === "evolucion") {
+  if (tipo === "evolucion" || tipo === "integrado") {
     const d = documentoDePrueba(caso === "largo" ? "largo" : "normal");
     d.motivo = { nombre: "Revaloración ocupacional", codigo:"RVO", grupo:"preventivo" };
     d.datos.tipo = "sucesiva";
@@ -91,8 +91,8 @@ export default async function PruebaImpresion({ params, searchParams }: Props) {
         '<text x="140" y="163" font-size="20" text-anchor="middle">Muestra ' + (i + 1) + '</text></svg>'),
       consulta: "ejemplo" + i, actual: i === 4, fecha: "2026-12-" + dia, hora: "09:00", nota: "Imagen de prueba " + (i + 1),
     }));
-    return <EnsayoEvolucion d={d}>
-      <Informe d={d} material={{ fotos, consentimiento: fotos[0].url, comparar: true, anteriores: false, ejemplares: [], incompleto: false }} />
+    return <EnsayoEvolucion d={d} integrado={tipo === "integrado"}>
+      <Informe d={d} material={{ fotos, consentimiento: tipo === "integrado" ? undefined : fotos[0].url, comparar: true, anteriores: false, ejemplares: [], incompleto: false }} />
     </EnsayoEvolucion>;
   }
   const largo = caso === "largo" ? "largo" : "normal";

@@ -46,6 +46,9 @@ export function BarraImpresion({ volver, titulo, bloqueado, esperarAnexos, envio
     setError("");
     setOcupado(que);
     try {
+      if (document.querySelector("[data-consentimiento-pendiente]")) {
+        throw Error("Completa los cuatro apartados del consentimiento o desmarca su inclusión antes de imprimir o guardar el PDF.");
+      }
       const material = Array.from(document.querySelectorAll<HTMLImageElement>(".hoja img[data-archivo-clinico]"));
       if (material.length) {
         try { await Promise.all(material.map(i => i.decode())); }

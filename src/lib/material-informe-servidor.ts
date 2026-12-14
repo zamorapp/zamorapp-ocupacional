@@ -16,11 +16,12 @@ export async function materialClinico(org: string, d: DatosDocumento): Promise<M
   const comparar = esRevaloracion(d.motivo);
   const vacio: MaterialInforme = { fotos: [], comparar, anteriores: false, ejemplares: [], incompleto: true };
   const sb = await crearClienteServidor();
-  const archivosDePersona = () => sb.from("adjuntos")
-    .select("id,nombre,ruta,tipo_mime,descripcion,consulta_id,creado_en")
+  const archivosDePersona = (contar = false) => sb.from("adjuntos")
+    .select("id,nombre,ruta,tipo_mime,descripcion,consulta_id,creado_en", contar ? { count: "exact" } : {})
     .eq("org_id", org).eq("trabajador_id", trabajador).order("creado_en").order("id");
-  const { data, error } = await archivosDePersona().eq("consulta_id", consulta);
-  if (error || !data) return vacio;
+  // Un listado parcial podría ocultar un consentimiento ya firmado.
+  const { data, error, count } = await archivosDePersona(true).eq("consulta_id", consulta);
+  if (error || !data || count === null || data.length !== count) return vacio;
   const { fotos, bloque, ejemplares, anteriores, ambiguo } = clasificarMaterial(data, consulta, revision);
   if (ambiguo) return vacio;
 

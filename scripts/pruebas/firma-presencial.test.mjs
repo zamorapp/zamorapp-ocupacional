@@ -17,8 +17,9 @@ function leerQr(texto) {
   return jsQR(pixeles, lado, lado)?.data;
 }
 test("dos QR sin datos personales, tres actos independientes y una sola aceptación", async () => {
-  for (const fin of ["asistencia", "consentimiento", "documento"]) {
+  for (const [indice, fin] of ["asistencia", "consentimiento", "documento"].entries()) {
     const pc = await pedirFirma(fin, "Paciente ficticio de prueba");
+    assert.ok(pc.valor.startsWith("ZP1." + indice + "."));
     assert(!pc.valor.includes("Paciente"));
     const recibido = solicitudDe(leerQr("https://localhost/firma-presencial#" + pc.valor));
     assert.equal(recibido.motivo, fin);
@@ -31,6 +32,34 @@ test("dos QR sin datos personales, tres actos independientes y una sola aceptaci
     await assert.rejects(pc.recibir(codigo, "Paciente ficticio de prueba"));
   }
 });
+test("una firma conjunta exige lectura voluntaria de ambos y queda ligada a esa versión completa", async () => {
+  const contexto = JSON.stringify({ consentimiento: "Texto ficticio", informe: "Informe ficticio", revision: 2 });
+  const pc = await pedirFirma("informeConsentimiento", contexto);
+  const movil = solicitudDe(leerQr("https://localhost/firma-presencial#" + pc.valor));
+  assert.match(movil.valor, /^ZP1\.3\.[A-Za-z0-9_-]{87}$/);
+  assert.doesNotMatch(movil.valor, /^ZP1\.[012]\./); // una pantalla anterior lo rechaza
+  assert.equal(movil.motivo, "informeConsentimiento");
+  assert.equal(movil.numero, pc.numero);
+  assert.throws(() => solicitudDe(movil.valor.replace("ZP1.3.", "ZP1.4.")));
+  await assert.rejects(sellarRespuesta(movil.valor, ejemplo), /consentimiento/);
+  await assert.rejects(sellarRespuesta(movil.valor, ejemplo, false), /consentimiento/);
+  const respuesta = leerQr(await sellarRespuesta(movil.valor, ejemplo, true));
+  assert.ok(respuesta);
+  for (const [indice, motivo] of ["asistencia", "consentimiento", "documento"].entries()) {
+    const anterior = await pedirFirma(motivo, contexto);
+    await assert.rejects(anterior.recibir(respuesta, contexto));
+    const cambiado = movil.valor.replace("ZP1.3.", "ZP1." + indice + ".");
+    await assert.rejects(pc.recibir(await sellarRespuesta(cambiado, ejemplo), contexto));
+  }
+  for (const previo of ["Texto ficticio", "Informe ficticio", '"revision":2']) {
+    await assert.rejects(pc.recibir(respuesta, contexto.replace(previo, "corrección")), /Cambió el contenido/);
+  }
+  assert.deepEqual(await pc.recibir(respuesta, contexto), ejemplo);
+  await assert.rejects(pc.recibir(respuesta, contexto), /utilizada/);
+  const nueva = await pedirFirma("informeConsentimiento", contexto);
+  await assert.rejects(nueva.recibir(respuesta, contexto));
+});
+
 test("rechaza otra consulta, fin cambiado, documento corregido, alteración, vencimiento y cancelación", async () => {
   let reloj = 0;
   const pc = await pedirFirma("asistencia", "una", () => reloj);

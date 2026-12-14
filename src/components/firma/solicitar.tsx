@@ -19,6 +19,8 @@ type Props = {
   deshabilitado?: boolean;
 };
 export function SolicitarFirma({motivo, etiqueta, contexto, antes, lectura, confirmar, deshabilitado}:Props) {
+  const conjunta=motivo==="informeConsentimiento";
+  const paraDocumento=motivo==="documento" || conjunta;
   const modal=useRef<HTMLDialogElement>(null);
   const [abierto, abrir]=useState(false);
   const [sesion, iniciar]=useState<SolicitudFirma|null>(null);
@@ -51,7 +53,7 @@ export function SolicitarFirma({motivo, etiqueta, contexto, antes, lectura, conf
     tick();const t=setInterval(tick,1000);return ()=>clearInterval(t);
   },[sesion,guardando]);
   const verificar=async(s:SolicitudFirma)=>{
-    if(activa.current!==s || ahora()-inicio.current>=DURACION || ahora()<inicio.current || (await huella(contexto()))!==s.resumen)
+    if(activa.current!==s || s.motivo!==motivo || ahora()-inicio.current>=DURACION || ahora()<inicio.current || (await huella(contexto()))!==s.resumen)
       throw Error("La solicitud venció o cambió el contenido. Cancela y pide una nueva firma.");
   };
   async function preparar() {
@@ -65,6 +67,7 @@ export function SolicitarFirma({motivo, etiqueta, contexto, antes, lectura, conf
     finally{guardar(false);}
   }
   async function solicitar(){
+    if(!aceptado||guardando)return;
     const n=ciclo.current;
     guardar(true);aviso("");
     try {
@@ -104,7 +107,9 @@ export function SolicitarFirma({motivo, etiqueta, contexto, antes, lectura, conf
         {!sesion ? <>
           <div className="space-y-3 whitespace-pre-line rounded-xl bg-slate-50 p-4 text-base leading-relaxed">{lectura}</div>
           <label className="flex gap-3 text-sm"><input type="checkbox" className="size-5 shrink-0 accent-teal-700" checked={aceptado} onChange={e=>aceptar(e.target.checked)}/>
-            Verifiqué la identidad. La persona leyó el contenido, pudo preguntar y quiere firmar.</label>
+            {conjunta
+              ? "Verifiqué la identidad. La persona leyó el consentimiento y el informe médico, pudo preguntar y desea firmar esta versión de ambos."
+              : "Verifiqué la identidad. La persona leyó el contenido, pudo preguntar y quiere firmar."}</label>
         </> : <>
           <div className="flex items-center justify-between gap-2 rounded-xl bg-[#e4f6f3] px-4 py-2 text-sm">Código de control <strong className="font-mono text-xl">{sesion.numero}</strong></div>
           {!firma ? <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-2">
@@ -113,6 +118,7 @@ export function SolicitarFirma({motivo, etiqueta, contexto, antes, lectura, conf
               <p><b>1.</b> Escanea el código con tu celular. Sin internet, utiliza la pantalla «Firma presencial» preparada de antemano.</p>
               <p><b>2.</b> Comprueba el número y entrega el celular para que la persona firme.</p>
               <p><b>3.</b> Muestra el código de respuesta a la cámara de la computadora.</p>
+              {conjunta && <p>El celular debe mostrar «Consentimiento e informe médico». Si no lo reconoce, abre «Firma presencial» con internet y vuelve a escanear.</p>}
               <LectorQR recibir={leer}/>
             </div>
           </div> : <>
@@ -126,7 +132,7 @@ export function SolicitarFirma({motivo, etiqueta, contexto, antes, lectura, conf
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
           <button type="button" disabled={guardando} className="min-h-11 px-2 text-sm underline" onClick={cerrar}>Cancelar sin firmar</button>
           {(!sesion||firma)&&<button type="button" className="min-h-11 rounded-xl bg-[#006e68] px-4 font-semibold text-white disabled:opacity-50"
-            disabled={!aceptado||guardando} onClick={firma?aplicar:solicitar}>{guardando?"Procesando…":!firma?"Activar firma en celular":motivo==="documento"?"Colocar firma en el documento":"Guardar en la consulta"}</button>}
+            disabled={!aceptado||guardando} onClick={firma?aplicar:solicitar}>{guardando?"Procesando…":!firma?"Activar firma en celular":paraDocumento?"Colocar firma en el documento":"Guardar en la consulta"}</button>}
         </div>
       </div>}
     </dialog>

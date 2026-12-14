@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { camposCompletos, camposConsentimiento } from "@/lib/consentimiento-informe";
+import { ConsentimientoAlPie, EditorConsentimiento } from "./consentimiento-informe";
 import { SolicitarFirma, type FirmaRecibida } from "./solicitar";
 import { huella } from "@/lib/firma-presencial";
 import { subirAdjunto } from "@/lib/preparar-archivo";
@@ -39,6 +41,11 @@ export function FirmaEnDocumento(p:Props){
   const ref=useRef<HTMLDivElement>(null);
   const [caja,ubicar]=useState<HTMLElement|null>(null);
   const [aplicada,fijar]=useState<Aplicada|null>(null);
+  const [espacio, situar] = useState<HTMLElement | null>(null);
+  const [integrar, activar] = useState(true);
+  const [campos, editar] = useState<string[]>(() => camposConsentimiento.map(() => ""));
+  const conjunto = !!espacio && integrar;
+  const completo = camposCompletos(campos);
   const [aviso,avisar]=useState("");
   const [archivo,estadoArchivo]=useState<"guardando"|"guardado"|"pendiente"|null>(null);
   useEffect(()=>{
@@ -68,6 +75,9 @@ export function FirmaEnDocumento(p:Props){
       const fotos = informe && caja.closest(".hoja")?.querySelector("[data-fotos-consulta]") ?
         Array.from(caja.closest(".hoja")!.querySelectorAll<HTMLElement>("[data-foto]"), f =>
           ({ id: f.dataset.foto, nota: f.querySelector("[data-pie-foto]")?.textContent ?? "" })) : undefined;
+      const bloque = caja.closest(".hoja")?.querySelector("[data-integrado]");
+      const consentimiento = bloque ? Array.from(bloque.querySelectorAll("[data-apartado]"), a => a.textContent ?? "") : undefined;
+      if (consentimiento && (!informe || !camposCompletos(consentimiento))) throw Error();
       const sb=crearClienteNavegador();
       const descripcion = p.titulo+" · Ejemplar firmado por el trabajador · Revisión "+p.revision;
       const q = sb.from("adjuntos").select("id").eq("org_id",p.org).eq("trabajador_id",p.trabajador)
@@ -76,7 +86,7 @@ export function FirmaEnDocumento(p:Props){
       if(error) throw Error();
       if(!data?.length){
         const respuesta=await fetch("/api/pdf",{method:"POST",cache:"no-store",headers:{"content-type":"application/json"},
-          body:JSON.stringify({rutas:[location.pathname+location.search],ejemplar:{imagen:firma.imagen,resumen:await huella(texto),fotos}})});
+          body:JSON.stringify({rutas:[location.pathname+location.search],ejemplar:{imagen:firma.imagen,resumen:firma.resumen,fotos,consentimiento}})});
         if(!respuesta.ok || instantanea(p,caja)!==texto) throw Error();
         const blob=await respuesta.blob();
         if(blob.type!=="application/pdf" || blob.size<100 || instantanea(p,caja)!==texto) throw Error();
@@ -92,10 +102,28 @@ export function FirmaEnDocumento(p:Props){
     if(!raiz)return;
     const destinos=raiz.querySelectorAll<HTMLElement>(".hoja [data-firma-trabajador]");
     ubicar(destinos.length===1?destinos[0]:null);
+    const pie = p.tipo === "informe" && destinos.length === 1
+      ? destinos[0].closest(".hoja")?.querySelector<HTMLElement>("[data-espacio-consentimiento]") : null;
+    situar(pie ?? null);
     const salir=()=>fijar(null);
     window.addEventListener("pagehide",salir);
     return ()=>window.removeEventListener("pagehide",salir);
-  },[]);
+  },[p.tipo]);
+  useEffect(() => {
+    if (!espacio || aplicada) return;
+    const restaurar = (evento: Event) => {
+      const textos: unknown = (evento as CustomEvent).detail;
+      if (!camposCompletos(textos)) return;
+      editar(textos);
+      activar(true);
+    };
+    espacio.addEventListener("ejemplar-consentimiento", restaurar);
+    espacio.dataset.receptor = "listo";
+    return () => {
+      espacio.removeEventListener("ejemplar-consentimiento", restaurar);
+      delete espacio.dataset.receptor;
+    };
+  }, [espacio, aplicada]);
   useEffect(()=>{
     if(!aplicada||!caja)return;
     const validar=()=>{
@@ -112,6 +140,9 @@ export function FirmaEnDocumento(p:Props){
   },[aplicada,caja,p]);
   const firma=aplicada?.firma;
   async function listoParaFirmar() {
+    if (conjunto && (!completo || !espacio?.querySelector("[data-integrado]"))) {
+      throw Error("Completa los cuatro apartados y revisa la hoja con el trabajador.");
+    }
     const fotos = caja?.closest(".hoja")?.querySelectorAll<HTMLImageElement>("img[data-archivo-clinico]");
     try {
       await Promise.all(Array.from(fotos ?? [], img => img.decode()));
@@ -120,17 +151,25 @@ export function FirmaEnDocumento(p:Props){
     }
     return true;
   }
-  return <div className="print:hidden" ref={ref}>
+  return <div className="print:hidden" ref={ref} data-consentimiento-pendiente={conjunto && !completo ? "" : undefined}>
+    {espacio && !firma && <EditorConsentimiento campos={campos} activo={integrar} activar={activar} editar={editar} />}
+    {espacio && conjunto && completo && createPortal(<ConsentimientoAlPie campos={campos} />, espacio)}
     {caja&&<div className="mx-auto mb-3 flex max-w-[216mm] flex-wrap items-center gap-3 rounded-xl border bg-white px-4 py-3 text-sm text-[#092442] [color-scheme:light]">
-      {!firma?<SolicitarFirma motivo="documento" antes={listoParaFirmar} etiqueta={p.tipo==="informe"?"Firmar este informe":"Firma del trabajador"} contexto={()=>instantanea(p,caja)}
+      {!firma?<SolicitarFirma key={conjunto ? "conjunto" : "documento"} motivo={conjunto ? "informeConsentimiento" : "documento"}
+        deshabilitado={conjunto && !completo} antes={listoParaFirmar} etiqueta={conjunto ? "Firmar consentimiento e informe" : p.tipo==="informe"?"Firmar este informe":"Firma del trabajador"} contexto={()=>instantanea(p,caja)}
         lectura={p.titulo+" · "+p.nombre+"\nFecha de atención "+p.fecha.split("-").reverse().join("/")+" · Revisión "+p.revision+
+        (conjunto ? "\nUna sola firma para esta versión del informe y el consentimiento que figura al pie." : "") +
         "\nAntes de continuar, muestra a la persona la hoja completa, incluida la declaración sobre su firma. Si necesita leerla otra vez, cancela y vuelve a la vista previa."}
         confirmar={async recibida=>{
-          const ejemplar={firma:recibida,texto:instantanea(p,caja)};
+          const texto = instantanea(p, caja);
+          if (await huella(texto) !== recibida.resumen || instantanea(p, caja) !== texto) {
+            throw Error("Cambió el contenido. Revisa de nuevo la hoja y solicita otra firma.");
+          }
+          const ejemplar={firma:recibida,texto};
           fijar(ejemplar);avisar("");void archivar(ejemplar);
         }}/>:
         <button type="button" disabled={archivo==="guardando"} onClick={()=>{fijar(null);avisar("");estadoArchivo(null);}} className="min-h-10 rounded-lg border px-3">Retirar de la vista</button>}
-      <p role="status" className="min-w-56 flex-1">{!firma?(p.tipo==="informe"?"Elige las fotos y revisa el informe antes de firmar. El consentimiento tiene su propia firma.":"La persona debe leer la hoja. Al confirmar, el ejemplar firmado se archivará en la consulta.") :
+      <p role="status" className="min-w-56 flex-1">{!firma?(conjunto ? (completo ? "Revisen el consentimiento al pie y las fotos. La firma aparecerá en la línea del trabajador." : "Completa los cuatro apartados para incluir el consentimiento y habilitar la firma conjunta.") : p.tipo==="informe"?"La firma se aplicará solo a esta versión del informe. Revisa la selección de fotos.":"La persona debe leer la hoja. Al confirmar, el ejemplar firmado se archivará en la consulta.") :
         archivo==="guardado"?"Ejemplar firmado guardado en los archivos privados del trabajador.":
         archivo==="guardando"?"Archivando el ejemplar firmado. Mantén esta página abierta…":
         "No se confirmó el archivo. Guarda o imprime esta copia antes de salir."} Los envíos automáticos no incluyen el trazo ni la selección privada de fotos.</p>
