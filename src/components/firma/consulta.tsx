@@ -144,7 +144,7 @@ export function FirmasConsulta(p:Datos) {
   const registrado=guardadas.includes("consentimiento")||p.originales.some(a=>a.consulta_id===p.consultaId&&a.nombre.startsWith("firma-presencial-consentimiento-"));
   return <section className="space-y-3 rounded-xl border bg-card p-4">
     <h3 className="flex items-center gap-2 font-semibold"><ShieldCheck className="size-5 text-primary"/>Firma del trabajador</h3>
-    <p className="text-sm text-muted-foreground">El consentimiento se verá al final de la consulta médica. Para firmar el informe, abre Imprimir → Consulta médica (informe) → Firmar este informe.</p>
+    <p className="text-sm text-muted-foreground">Para una sola firma, elige Imprimir → Consulta médica (informe) al terminar. Completa el consentimiento y revisen juntos la hoja. Si ya se firmó el consentimiento por separado, se conserva y la firma final corresponde al informe.</p>
     {(!p.cedula||!p.medico||!p.nombre)&&<p className="text-sm text-alerta-texto">Completa el nombre, la cédula y el profesional a cargo antes de activar la firma.</p>}
     {registrado?control("consentimiento"):<details className="group rounded-lg border p-3">
       <summary className="cursor-pointer font-medium">Consentimiento informado antes de la consulta</summary>

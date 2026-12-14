@@ -7,9 +7,10 @@ import { bloqueConsentimiento } from "@/components/firma/consulta";
 import type { DatosDocumento } from "@/lib/documentos";
 
 // Banco de impresión local. Nada se guarda. Solo se usa tinta sintética.
-export function EnsayoEvolucion({ d, children }: { d: DatosDocumento; children: ReactNode }) {
+export function EnsayoEvolucion({ d, children, integrado }: { d: DatosDocumento; children: ReactNode; integrado?: boolean }) {
   const [imagen, cambiar] = useState("");
   useEffect(() => {
+    if (integrado) return;
     const c = document.createElement("canvas");
     c.width = 256;
     c.height = 128;
@@ -31,12 +32,12 @@ export function EnsayoEvolucion({ d, children }: { d: DatosDocumento; children: 
       "Esta autorización se limita a lo explicado. No incluye procedimientos adicionales ni la entrega de mi historia clínica a la empresa."].join("\n");
     void bloqueConsentimiento(texto,{ imagen: c.toDataURL(), numero:"000000", resumen:"0".repeat(64), instante: Date.parse("2026-12-14T09:00:00-04:00") },d.datos.id)
       .then(file => { const reader = new FileReader(); reader.onload = () => cambiar(String(reader.result)); reader.readAsDataURL(file); });
-  }, [d.datos.id]);
+  }, [d.datos.id, integrado]);
   useEffect(() => {
     const img = document.querySelector<HTMLImageElement>("[data-consentimiento] img");
     if (img && imagen) img.src = imagen;
   }, [imagen]);
-  if (!imagen) return <p>Preparando la prueba…</p>;
+  if (!imagen && !integrado) return <p>Preparando la prueba…</p>;
   return <div>
     <div id="panel-fotos" className="mx-auto max-w-[216mm] print:hidden" />
     <FirmaEnDocumento consulta={d.datos.id} tipo="informe" revision={d.datos.revision} org="" trabajador={d.trabajador.id}

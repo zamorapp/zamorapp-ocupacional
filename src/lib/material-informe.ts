@@ -36,7 +36,7 @@ export type MaterialInforme = {
 };
 
 export function esActaPrivada(nombre: string) {
-  return /^(firma-presencial-|ejemplar-)/i.test(nombre);
+  return /^(firma-presencial-|ejemplar-)/i.test(nombre.trimStart());
 }
 
 // La búsqueda en base está limitada por organización, trabajador y consulta. Nunca
@@ -44,7 +44,7 @@ export function esActaPrivada(nombre: string) {
 export function clasificarMaterial(archivos: Archivo[], consulta: string, revision: number) {
   const actuales = archivos.filter(a => a.consulta_id === consulta);
   const fotos = actuales.filter(esFotoClinica);
-  const actas = actuales.filter(a => a.nombre.startsWith("firma-presencial-consentimiento-"));
+  const actas = actuales.filter(a => /^firma-presencial-consentimiento-/i.test(a.nombre.trimStart()));
   const bloque = actas.find(a => a.tipo_mime === "image/png" &&
     /^firma-presencial-consentimiento-\d{6}\.png$/.test(a.nombre) &&
     a.descripcion === "Consentimiento informado · Firma presencial · " + a.nombre.slice(-10, -4) + " · " + consulta);

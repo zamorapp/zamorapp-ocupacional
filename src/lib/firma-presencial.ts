@@ -4,6 +4,7 @@ export const motivosFirma = {
   asistencia: "Constancia de asistencia",
   consentimiento: "Consentimiento informado",
   documento: "Firma del documento",
+  informeConsentimiento: "Consentimiento e informe médico",
 } as const;
 export type MotivoFirma = keyof typeof motivosFirma;
 export type Punto = [number, number];
@@ -15,7 +16,9 @@ const curva = { name: "ECDH", namedCurve: "P-256" };
 const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 const leer = (s: string) => Uint8Array.from(atob(s.replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0));
 const bytes = (s: string) => new TextEncoder().encode(s);
-const tipos = Object.keys(motivosFirma) as MotivoFirma[];
+// Códigos estables para las pantallas ya instaladas. Las versiones que solo
+// conocen 0, 1 y 2 rechazan el 3 sin convertirlo en otro acto.
+const tipos: readonly MotivoFirma[] = ["asistencia", "consentimiento", "documento", "informeConsentimiento"];
 export const huella = async (texto: string) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes(texto))), v => v.toString(16).padStart(2, "0")).join("");
 const par = () => crypto.subtle.generateKey(curva, false, ["deriveKey"]);
 const publica = async (par: CryptoKeyPair) => new Uint8Array(await crypto.subtle.exportKey("raw", par.publicKey));
@@ -27,7 +30,7 @@ async function clave(llave: CryptoKey, remoto: Uint8Array<ArrayBuffer>) {
 export function solicitudDe(codigo: string) {
   // El fragmento no incluye nombres, cédulas, datos de la atención ni el texto.
   const valor = codigo.slice(codigo.lastIndexOf("#") + 1);
-  if (!/^ZP1\.[012]\.[A-Za-z0-9_-]{87}$/.test(valor)) throw Error("Escanea la solicitud de firma que muestra ZamorApp.");
+  if (!/^ZP1\.[0123]\.[A-Za-z0-9_-]{87}$/.test(valor)) throw Error("Escanea la solicitud de firma que muestra ZamorApp.");
   const pub = leer(valor.split(".")[2]);
   if (pub[0] !== 4) throw Error("Código no válido.");
   const numero = String(new DataView(pub.buffer).getUint32(1) % 1000000).padStart(6, "0");
@@ -44,8 +47,11 @@ function validar(trazos: Trazos) {
   if (puntos.length < 3 || recorrido < 12) throw Error("Dibuja tu firma antes de confirmar.");
 }
 
-export async function sellarRespuesta(valor: string, trazos: Trazos) {
+export async function sellarRespuesta(valor: string, trazos: Trazos, aceptaAmbos = false) {
   const solicitud = solicitudDe(valor);
+  if (solicitud.motivo === "informeConsentimiento" && aceptaAmbos !== true) {
+    throw Error("Confirma que leíste el consentimiento y el informe médico y que deseas firmar esta versión.");
+  }
   validar(trazos);
   const datos = Uint8Array.from(trazos.flatMap(t => [t.length, ...t.flat()]));
   const llaves = await par();

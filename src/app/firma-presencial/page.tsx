@@ -10,6 +10,7 @@ const mensajes = {
   asistencia: "Confirmo que recibí la atención indicada en la pantalla del profesional.",
   consentimiento: "Leí la explicación en la computadora, pude preguntar y acepto voluntariamente la consulta descrita.",
   documento: "Leí el documento en la computadora y acepto firmar esta versión.",
+  informeConsentimiento: "Leí el consentimiento y el informe médico. Pude preguntar y acepto firmar voluntariamente esta versión.",
 };
 
 export default function FirmaPresencial() {
@@ -36,8 +37,9 @@ export default function FirmaPresencial() {
     ciclo.current++;limpiar();marcar(false);mostrar("");cambiar(null);procesar(false);
   },[limpiar]);
   const abrir=useCallback((texto:string)=>{
-    const peticion=solicitudDe(texto);
-    cerrar();cambiar(peticion);
+    // Incluso una solicitud incompatible invalida el trazo y la aceptación anteriores.
+    cerrar();
+    cambiar(solicitudDe(texto));
   },[cerrar]);
   useEffect(()=>{
     document.title="Firma presencial · ZamorApp";
@@ -95,7 +97,7 @@ export default function FirmaPresencial() {
     const numero=ciclo.current;
     procesar(true);
     try{
-      const datos=await sellarRespuesta(sol.valor,simplificar(encajarFirma(rutas.current)));
+      const datos=await sellarRespuesta(sol.valor,simplificar(encajarFirma(rutas.current)),acepta);
       if(numero===ciclo.current){limpiar();mostrar(datos);}
     } catch(e){avisar(e instanceof Error?e.message:"No se pudo confirmar.");}
     finally{procesar(false);}
@@ -126,7 +128,7 @@ export default function FirmaPresencial() {
           </> : <>
             <div className={estilos.lectura}>
               <p className="mb-3 text-sm">Compara los códigos y lee el texto completo en la computadora. Puedes preguntar o no firmar.</p>
-              <label className="flex items-start gap-3 text-sm font-medium"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[#006e68]" checked={acepta} onChange={e=>marcar(e.target.checked)}/>{mensajes[sol.motivo]}</label>
+              <label className="flex items-start gap-3 text-sm font-medium"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[#006e68]" checked={acepta} disabled={ocupado} onChange={e=>marcar(e.target.checked)}/>{mensajes[sol.motivo]}</label>
             </div>
             <div className={estilos.lienzo}>
               <span className="pointer-events-none absolute inset-x-5 bottom-[20%] border-b border-[#b2cdd0]"/>

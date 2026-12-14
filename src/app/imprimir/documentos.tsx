@@ -330,10 +330,12 @@ export function Informe({ d, variante = "completo", identificar = true, material
         <CuerpoConsulta c={d.datos} sin={d.sin} ajustes={d.org.ajustes} variante={variante} particular={esParticular(d.empresa)} compacto />
       </div>
       {laboral && material && <FotosConsulta key={d.datos.id + ":" + d.datos.revision} fotos={material.fotos} comparar={material.comparar} />}
-      {/* El consentimiento conserva su propio trazo y no firma la certificación. */}
+      {/* Los consentimientos ya firmados se conservan íntegros, sin reutilizar su trazo. */}
       <div className="doc-cierre mt-auto break-inside-avoid">
         {laboral && material?.consentimiento && <ConsentimientoConsulta url={material.consentimiento} />}
         {certificacion && <p className="mt-1 border-l-[3px] border-doc-linea py-0.5 pl-2.5 text-[8.5pt] leading-snug text-doc-tenue"><b className="text-[#15201e]">Certificación del {esParticular(d.empresa) ? "paciente" : "trabajador"}.</b> {certificacion}</p>}
+        {laboral && material && !material.consentimiento && !material.anteriores && !material.incompleto &&
+          <div data-espacio-consentimiento="" />}
         <Firmas compacto>
           {laboral ? <FirmaTrabajador d={d} informe /> : <span />}
           <FirmaMedico d={d} compacto />
