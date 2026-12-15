@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { coincidePersona, indicePersona, prepararBusquedaPersona } from "@/lib/busqueda-persona";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { Ban, CalendarPlus, Check, Eye, FileDown, FileText, Loader2, MessageCircle, Search, Trash2, UserRound, X } from "lucide-react";
@@ -19,7 +20,6 @@ const ZONA = "America/Caracas";
 const dia = (iso: string) => new Intl.DateTimeFormat("es-VE", { timeZone: ZONA, day: "2-digit", month: "2-digit", year: "2-digit" }).format(new Date(iso));
 const momento = (iso: string) => new Intl.DateTimeFormat("es-VE", { timeZone: ZONA, day: "2-digit", month: "2-digit", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(iso));
 const telefonoVisible = (t: string) => (t.startsWith("58") && t.length === 12 ? `0${t.slice(2, 5)}-${t.slice(5)}` : `+${t}`);
-const sinTildes = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 type Estado = "esperando" | "por revisar" | "aceptada" | "descartada" | "vencido" | "anulado";
 const ESTADOS: { clave: Estado; nombre: string; color: string }[] = [
@@ -55,9 +55,9 @@ export function HistorialEnlaces({ sinGestion = false, enlaces, desde, hasta, ho
 
   const conEstado = useMemo(() => enlaces.filter((e) => !borrados.includes(e.id)).map((e) => ({ e, estado: estadoEnlace(e, ahora) as Estado })), [enlaces, borrados, ahora]);
   const cuenta = (k: Estado) => conEstado.filter((x) => x.estado === k).length;
-  const buscado = sinTildes(q.trim());
+  const buscado = prepararBusquedaPersona(q);
   const visibles = conEstado.filter(({ e, estado }) => (filtro === "todos" || estado === filtro)
-    && (!buscado || sinTildes([nombreDe(e), e.telefono ?? "", e.datos?.cedula ?? "", e.empresaSugerida ?? "", e.datos?.empresa ?? ""].join(" ")).includes(buscado)));
+    && (buscado.vacia || coincidePersona(indicePersona(nombreDe(e), e.telefono, e.datos?.cedula, e.empresaSugerida, e.datos?.empresa), buscado)));
 
   const hecho = (r: { ok: boolean; mensaje?: string }, texto: string) => {
     setAviso(r.ok ? { ok: true, texto } : { ok: false, texto: r.mensaje ?? "No se pudo." });

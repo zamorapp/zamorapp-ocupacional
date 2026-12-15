@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, useTransition } from "react";
+import { coincidePersona, indicePersona, prepararBusquedaPersona } from "@/lib/busqueda-persona";
 import { useRouter } from "next/navigation";
 import { Download, Loader2, Search, Undo2, Upload, UserMinus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -101,8 +102,8 @@ export function DepurarTrabajadores({ empresas, empresaInicial }: { empresas: { 
   });
 
   const visibles = useMemo(() => {
-    const q = filtro.trim().toLowerCase();
-    return q ? lista.filter((c) => `${c.cedula} ${c.nombres} ${c.apellidos} ${c.cargo ?? ""}`.toLowerCase().includes(q)) : lista;
+    const q = prepararBusquedaPersona(filtro);
+    return q.vacia ? lista : lista.filter((c) => coincidePersona(indicePersona(c.cedula, c.nombres, c.apellidos, c.cargo), q));
   }, [lista, filtro]);
   const alternar = (id: string) => setMarcados((m) => { const n = new Set(m); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const todosVisibles = visibles.length > 0 && visibles.every((c) => marcados.has(c.id));

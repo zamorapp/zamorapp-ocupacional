@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertTriangle, ChevronRight, Clock, CloudOff, ExternalLink, Lock, RefreshCw, Search, UserPlus } from "lucide-react";
 import { AlternarTema } from "@/components/app/selector-tema";
 import { Button } from "@/components/ui/button";
@@ -128,9 +128,13 @@ export function Trabajo({ a, alBloquear }: { a: Abierta; alBloquear: () => void 
   );
 }
 
+const LOTE_PACIENTES = 30;
+
 function Inicio({ motor, enLinea, ir }: { motor: Motor; enLinea: boolean; ir: (v: Vista) => void }) {
   const [q, setQ] = useState("");
-  const lista = useMemo(() => buscarPacientes(motor, q), [motor, q]);
+  const [mostrar, setMostrar] = useState(LOTE_PACIENTES);
+  // Al recibir cambios, el motor mantiene su referencia. Consultar las filas actuales incluso con la misma búsqueda.
+  const lista = buscarPacientes(motor, q);
   const total = motor.tabla("public.trabajadores").size;
   const abrir = (id: string) => { motor.anotarReciente(id); ir({ v: "ficha", id }); };
   const recientes = motor.meta.recientes.map((id) => buscarPorId(motor, id)).filter((p): p is NonNullable<typeof p> => Boolean(p));
@@ -138,26 +142,38 @@ function Inicio({ motor, enLinea, ir }: { motor: Motor; enLinea: boolean; ir: (v
     <div className="space-y-4">
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" />
-        <Input autoFocus inputMode="search" value={q} onChange={(ev) => setQ(ev.target.value)}
+        <Input autoFocus inputMode="search" value={q} onChange={(ev) => { setQ(ev.target.value); setMostrar(LOTE_PACIENTES); }}
+          aria-label="Buscar por cédula, nombre o apellido"
           placeholder="Cédula o nombre del paciente" className="h-12 pl-10 text-base" />
       </div>
       {q.trim() ? (
         lista.length ? (
-          <ul className="divide-y rounded-xl border bg-card">
-            {lista.map((p) => (
-              <li key={p.id}>
-                <button type="button" onClick={() => abrir(p.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-muted">
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium">{p.apellidos}, {p.nombres}</div>
-                    <div className="truncate text-xs text-muted-foreground">{p.cedula}{p.empresa ? ` · ${p.empresa}` : ""}{p.numero ? ` · H. ${p.numero}` : ""}</div>
-                  </div>
-                  <ChevronRight className="size-4 text-muted-foreground" />
-                </button>
-              </li>
-            ))}
-          </ul>
+          <section className="space-y-2">
+            <p role="status" className="text-sm text-muted-foreground">
+              {lista.length === 1 ? "1 coincidencia" : `${lista.length} coincidencias`}
+              {lista.length > mostrar && ` · Mostrando ${mostrar}`}
+            </p>
+            <ul className="divide-y rounded-xl border bg-card">
+              {lista.slice(0, mostrar).map((p) => (
+                <li key={p.id}>
+                  <button type="button" onClick={() => abrir(p.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-muted">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium">{p.apellidos}, {p.nombres}</div>
+                      <div className="truncate text-xs text-muted-foreground">{p.cedula}{p.empresa ? ` · ${p.empresa}` : ""}{p.numero ? ` · H. ${p.numero}` : ""}</div>
+                    </div>
+                    <ChevronRight className="size-4 text-muted-foreground" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {lista.length > mostrar && (
+              <Button type="button" variant="outline" className="h-12 w-full" onClick={() => setMostrar((n) => n + LOTE_PACIENTES)}>
+                Ver {Math.min(LOTE_PACIENTES, lista.length - mostrar)} más
+              </Button>
+            )}
+          </section>
         ) : (
-          <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">No está en el teléfono. Si es nuevo, regístralo.</p>
+          <p role="status" className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">Sin coincidencias en el teléfono. Prueba con un apellido o la cédula.</p>
         )
       ) : (
         <>

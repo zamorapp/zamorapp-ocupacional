@@ -6,7 +6,8 @@ import { ClipboardPlus, Loader2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { RegistroRapido } from "@/components/app/registro-rapido";
-import { buscarPacientes, iniciarConsulta, type PacienteEncontrado } from "./acciones";
+import { MasPacientes, useBusquedaPacientes } from "@/components/app/use-busqueda-pacientes";
+import { iniciarConsulta } from "./acciones";
 
 type Props = { secundaria?: boolean; habilitado: boolean; empresas: { id: string; nombre: string }[]; empresaActiva: string | null };
 
@@ -15,22 +16,15 @@ export function NuevaConsulta({ secundaria, habilitado, empresas, empresaActiva 
   const router = useRouter();
   const [abierto, setAbierto] = useState(false);
   const [texto, setTexto] = useState("");
-  const [resultados, setResultados] = useState<PacienteEncontrado[]>([]);
-  // Texto cuya búsqueda ya terminó: el registro sale solo después de una búsqueda sin resultados y sigue
-  // montado mientras se corrige el texto (no se pierde lo que el médico ya escribió en él)
-  const [buscado, setBuscado] = useState<string | null>(null);
-  const [buscando, iniciarBusqueda] = useTransition();
+  const { resultados, buscando, hayMas, cargarMas, error: errorBusqueda } = useBusquedaPacientes(texto, undefined, abierto);
+  const [mostrarRegistro, setMostrarRegistro] = useState(false);
   const [abriendo, iniciarApertura] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
+  // Mantener el borrador mientras se corrige la búsqueda. Un fallo no equivale a cero coincidencias.
   useEffect(() => {
-    const t = setTimeout(() => iniciarBusqueda(async () => {
-      const r = await buscarPacientes(texto);
-      setResultados(r);
-      setBuscado(texto);
-    }), 250);
-    return () => clearTimeout(t);
-  }, [texto]);
+    if (!buscando && !errorBusqueda) setMostrarRegistro(abierto && texto.trim().length >= 2 && resultados.length === 0);
+  }, [abierto, texto, buscando, errorBusqueda, resultados.length]);
 
   return (
     <Dialog open={abierto} onOpenChange={setAbierto}>
@@ -40,7 +34,7 @@ export function NuevaConsulta({ secundaria, habilitado, empresas, empresaActiva 
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Nueva consulta</DialogTitle>
-          <DialogDescription>Busca al paciente por cédula o nombre. Si es nuevo, lo registras aquí mismo.</DialogDescription>
+          <DialogDescription>Busca por cédula o por partes del nombre y del apellido en cualquier orden. Si es nuevo, lo registras aquí mismo.</DialogDescription>
         </DialogHeader>
         <label className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -48,6 +42,7 @@ export function NuevaConsulta({ secundaria, habilitado, empresas, empresaActiva 
             autoFocus
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
+            aria-label="Buscar paciente"
             placeholder="Cédula o nombre"
             className="h-11 w-full rounded-lg border bg-card pl-9 pr-9 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
           />
@@ -76,10 +71,11 @@ export function NuevaConsulta({ secundaria, habilitado, empresas, empresaActiva 
               </button>
             </li>
           ))}
+          <MasPacientes hayMas={hayMas} buscando={buscando} cargarMas={cargarMas} error={errorBusqueda} />
         </ul>
-        {texto.trim().length >= 2 && (buscado?.trim().length ?? 0) >= 2 && resultados.length === 0 && (
-          <div className="space-y-2">
-            <p className="text-center text-sm text-muted-foreground">Ningún paciente coincide con «{buscado?.trim()}».</p>
+        {mostrarRegistro && resultados.length === 0 && (
+          <div className="space-y-2" hidden={!!errorBusqueda} inert={buscando}>
+            {!buscando && <p className="text-center text-sm text-muted-foreground">Ningún paciente coincide con «{texto.trim()}».</p>}
             <RegistroRapido texto={texto} empresas={empresas} empresaActiva={empresaActiva} clinico alListo={(href) => href && router.push(href)} />
           </div>
         )}

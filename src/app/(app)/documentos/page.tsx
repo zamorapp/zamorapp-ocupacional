@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { coincidePersona, indicePersona, prepararBusquedaPersona } from "@/lib/busqueda-persona";
 import Link from "next/link";
 import { FileText, PenLine, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -32,9 +33,9 @@ export default async function Documentos({ searchParams }: { searchParams: Promi
   const conFecha = impreso !== hoy ? `&impreso=${impreso}` : "";
   const todas = sesion.demo ? [] : await listarConsultas({ desde, hasta, limite: LIMITE });
   const buscar = (typeof p.trabajador === "string" ? p.trabajador.trim().slice(0, 100) : "");
-  const normalizar = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const consulta = prepararBusquedaPersona(buscar);
   const consultas = todas.filter((c) => c.estado !== "borrador" &&
-    (!buscar || normalizar(`${c.paciente} ${c.cedula}`).includes(normalizar(buscar))));
+    (!buscar || coincidePersona(indicePersona(c.paciente, c.cedula), consulta)));
   const seleccion = (ids: string[]) => `/imprimir/lote?seleccionar=1&ids=${ids.join(",")}${conFecha}`;
   // Por día y empresa, con «Imprimir lote»: todas las constancias o informes de ese grupo en un solo documento
   const grupos: { clave: string; fecha: string; empresa: string; items: typeof consultas }[] = [];

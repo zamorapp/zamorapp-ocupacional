@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { coincidePersona, indicePersona, prepararBusquedaPersona } from "@/lib/busqueda-persona";
 import {
   ESTILO_APTITUD,
   ETIQUETA_APTITUD,
@@ -22,11 +23,6 @@ import { cn } from "@/lib/utils";
 import { iniciarConsulta } from "../atencion/acciones";
 
 const TODAS = "todas";
-
-// Quita acentos y guiones para buscar "v18456123" o "gonzalez" igual que "V-18.456.123" o "González"
-function normalizar(s: string) {
-  return s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[-.\s]/g, "").toLowerCase();
-}
 
 type Props = { trabajadores: Trabajador[]; busquedaInicial: string; nuevo: React.ReactNode; depurar?: React.ReactNode; clinico?: boolean; importar?: boolean };
 
@@ -54,17 +50,24 @@ export function ListaPacientes({ trabajadores, busquedaInicial, nuevo, depurar, 
   const empresas = useMemo(() => [...new Set(trabajadores.map((t) => t.empresa))].sort(), [trabajadores]);
   const inactivos = useMemo(() => trabajadores.filter((t) => t.estado === "inactivo").length, [trabajadores]);
 
+  // Preparar una vez por nómina. Las coincidencias por cargo o historia van después de las de nombre y cédula.
+  const indices = useMemo(() => trabajadores.map((t) => {
+    const identidad = indicePersona(t.nombres, t.apellidos, t.cedula);
+    return { trabajador: t, identidad, completo: identidad + " " + indicePersona(t.cargo, t.historia) };
+  }), [trabajadores]);
   const filtrados = useMemo(() => {
-    const q = normalizar(busqueda);
-    return trabajadores.filter(
-      (t) =>
-        (empresa === TODAS || t.empresa === empresa) &&
-        // «Todos» deja fuera a los inactivos (ya no están en la empresa): se ven eligiendo «Inactivo»
-        (estado === TODAS ? t.estado !== "inactivo" : t.estado === estado) &&
-        (!sinTelefono || !t.telefono?.trim()) &&
-        (!q || normalizar(`${t.cedula} ${t.nombres} ${t.apellidos} ${t.cargo} ${t.historia}`).includes(q)),
-    );
-  }, [trabajadores, busqueda, empresa, estado, sinTelefono]);
+    const consulta = prepararBusquedaPersona(busqueda);
+    const personas: Trabajador[] = [];
+    const otros: Trabajador[] = [];
+    for (const { trabajador: t, identidad, completo } of indices) {
+      if (empresa !== TODAS && t.empresa !== empresa) continue;
+      if (estado === TODAS ? t.estado === "inactivo" : t.estado !== estado) continue;
+      if (sinTelefono && t.telefono?.trim()) continue;
+      if (coincidePersona(identidad, consulta)) personas.push(t);
+      else if (coincidePersona(completo, consulta)) otros.push(t);
+    }
+    return personas.concat(otros);
+  }, [indices, busqueda, empresa, estado, sinTelefono]);
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
@@ -94,7 +97,8 @@ export function ListaPacientes({ trabajadores, busquedaInicial, nuevo, depurar, 
           <input
             autoFocus
             value={busqueda}
-            onChange={(e) => { setBusqueda(e.target.value); setMostrar(100); }}
+            onChange={(e) => { setBusqueda(e.target.value); setMostrar(100); setMostrarMovil(25); }}
+            aria-label="Buscar por cédula, nombre, apellido, cargo o número de historia"
             placeholder="Cédula, nombre, cargo o nº de historia"
             className="h-11 w-full rounded-lg border bg-card pl-9 pr-3 outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
           />
@@ -119,6 +123,13 @@ export function ListaPacientes({ trabajadores, busquedaInicial, nuevo, depurar, 
         </Button>
       </div>
 
+      {busqueda.trim() && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {filtrados.length === 1 ? "1 coincidencia" : `${filtrados.length} coincidencias`}
+          {filtrados.length > mostrarMovil && <span className="sm:hidden"> · Mostrando {mostrarMovil}</span>}
+          {filtrados.length > mostrar && <span className="hidden sm:inline"> · Mostrando {mostrar}</span>}
+        </p>
+      )}
       <Card className="overflow-hidden py-0">
         {filtrados.length === 0 ? (
           <div className="grid place-items-center gap-2 py-16 text-center text-muted-foreground">
@@ -161,7 +172,7 @@ export function ListaPacientes({ trabajadores, busquedaInicial, nuevo, depurar, 
             {filtrados.length > mostrarMovil && (
               <li className="px-4 py-3">
                 <Button variant="outline" className="w-full" onClick={() => setMostrarMovil((m) => m + 25)}>
-                  Ver 25 más ({filtrados.length - mostrarMovil} restantes)
+                  Ver {Math.min(25, filtrados.length - mostrarMovil)} más ({filtrados.length - mostrarMovil} restantes)
                 </Button>
               </li>
             )}
