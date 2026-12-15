@@ -174,9 +174,34 @@ try {
     });
     assert(rutas.includes("/firma-presencial") && rutas.length > 1 && rutas.every(r =>
       r === "/firma-presencial" || (r.startsWith("/_next/static/") && !r.includes("?"))));
+    // Salir primero para que una limpieza tardía del fragmento del QR no se
+    // interprete como navegación. La siguiente carga debe ser un documento nuevo.
+    await p.goto("about:blank");
+    const sw = await navegador.waitForTarget(t =>
+      t.type() === "service_worker" && t.url().startsWith(origen + "/sw.js"));
+    const sesion = await sw.createCDPSession();
+    await sesion.send("Network.enable");
+    await sesion.send("Network.emulateNetworkConditions", {
+      offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0,
+    });
     await p.setOfflineMode(true);
-    const recarga = await p.reload({ waitUntil: "domcontentloaded" });
-    assert(recarga?.fromServiceWorker() && await p.evaluate(() => !navigator.onLine));
+    const recarga = await p.goto(url, { waitUntil: "domcontentloaded" });
+    const estado = await p.evaluate(() => ({
+      sinRed: !navigator.onLine,
+      controlada: !!navigator.serviceWorker?.controller,
+      documento: location.pathname === "/firma-presencial",
+      worker: performance.getEntriesByType("navigation")[0]?.workerStart > 0,
+    }));
+    // Con la interceptación de Puppeteer una respuesta de caché puede carecer
+    // de HTTPResponse. Comprobar la navegación del navegador y el aislamiento
+    // de red del propio service worker, además de probar la firma completa.
+    const sinServidor = await sesion.send("Runtime.evaluate", {
+      expression: "fetch('/firma-presencial', {cache:'no-store'}).then(()=>false,()=>true)",
+      awaitPromise: true, returnByValue: true,
+    });
+    assert(sinServidor.result.value === true && (!recarga || recarga.fromServiceWorker()) &&
+      estado.sinRed && estado.controlada && estado.documento && estado.worker,
+      JSON.stringify({ ...estado, respuesta: recarga?.status(), viaWorker: recarga?.fromServiceWorker() }));
     await p.waitForFunction(() => document.body.innerText.includes("Disponible sin internet"));
     console.log("Reapertura sin red en el mismo navegador con", rutas.length, "recursos públicos");
   } else console.log("Sin prueba de caché ni desconexión");

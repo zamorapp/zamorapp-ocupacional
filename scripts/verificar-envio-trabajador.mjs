@@ -78,16 +78,32 @@ async function ensayar(width, height, movil) {
   const control = async (texto, clase="button") => (await p.waitForFunction((texto,clase) =>
     Array.from(document.querySelectorAll(clase)).find(el=> el.offsetWidth && el.textContent.trim().startsWith(texto)),
     {},texto,clase)).asElement();
+  // No hacer clic mientras el diálogo se abre o el confirmador anterior aún
+  // devuelve el foco. El centro debe recibir realmente el toque y estar visible.
+  const activar = async elemento => {
+    await elemento.evaluate(async el=>{
+      const dialogo = el.closest('[role="dialog"]');
+      await Promise.allSettled((dialogo?.getAnimations() ?? []).map(a=>a.finished));
+      el.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});
+    });
+    await p.waitForFunction(el=>{
+      const r=el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    },{},elemento);
+    if (movil) await elemento.tap();
+    else await elemento.click();
+  };
   const pulsar = async texto => {
     const boton = await control(texto);
     assert.equal(await boton.evaluate(el=>el.disabled),false,texto);
-    await boton.click();
+    await activar(boton);
   };
   const marcar = async texto => {
     const etiqueta=await control(texto,"label");
     const casilla=await etiqueta.$('input[type="checkbox"]');
     assert.equal(await casilla.evaluate(el=>el.checked),false,texto);
-    await casilla.click();
+    await activar(casilla);
+    assert.ok(await casilla.evaluate(el=>el.checked), "No se activó la casilla «" + texto + "»");
   };
   const escribir = async texto => {
     await p.$eval("#tel-trabajador",(el,valor)=>{
@@ -153,7 +169,8 @@ async function ensayar(width, height, movil) {
     if (!guardarTelefono) {
       await pulsar("Anular este enlace");
       await pulsar("Anular enlace");
-      await p.waitForFunction(()=>document.querySelector("#tel-trabajador")?.value==="");
+      await p.waitForFunction(()=>document.querySelector("#tel-trabajador")?.value==="" &&
+        !document.querySelector('[role="dialog"][data-state="closed"]'));
       assert.deepEqual(anulados,["paquete-1"]);
       assert.equal(await p.$(selector),null);
     } else {

@@ -28,7 +28,7 @@ import {
 import { anularEnvioTrabajador, consultasWhatsAppTrabajador, datosWhatsAppTrabajador, enviarAlTrabajador, type ConsultaParaEnvio, type DatosWhatsAppTrabajador, type ResultadoWhatsAppTrabajador } from "./trabajador-acciones";
 
 const fechaCorta = (iso: string) =>
-  new Intl.DateTimeFormat("es-VE", { day: "2-digit", month: "2-digit", hour: "numeric", minute: "2-digit", timeZone: "America/Caracas" }).format(new Date(iso));
+  new Intl.DateTimeFormat("es-VE", { day: "2-digit", month: "2-digit", hour: "numeric", minute: "2-digit", second: "2-digit", timeZone: "America/Caracas" }).format(new Date(iso));
 const TODOS = Object.keys(DOCS_TRABAJADOR) as DocTrabajador[];
 const fechaConsulta = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
 const leer = (k: string) => { try { return localStorage.getItem(k) ?? ""; } catch { return ""; } };
@@ -174,7 +174,12 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
 
   const anular = async (paquete: string) => {
     const solicitud = lectura.current;
-    if (!(await confirmar({ titulo: "¿Anular el enlace?", texto: "El trabajador ya no podrá abrir ninguno de los documentos de este envío.", accion: "Anular enlace", peligro: true }))) return;
+    const previo = listo?.envios.find(e => e.paquete === paquete);
+    const actual = resultado?.ok && resultado.paquete === paquete ? resultado : null;
+    if (!listo || (!previo && !actual)) return;
+    const detalle = previo ? `del ${fechaCorta(previo.creado)} para ${mostrarTelefono(previo.telefono)}`
+      : `que acabas de preparar para +${actual!.telefono}`;
+    if (!(await confirmar({ titulo: "¿Anular el enlace?", texto: `Se anulará solo el enlace ${detalle} de ${listo.nombre}. Si lo enviaste por WhatsApp, dejará de abrir los documentos. Los demás enlaces conservarán su estado.`, accion: "Anular enlace", peligro: true }))) return;
     if (solicitud !== lectura.current) return;
     setResultado(null);
     setConfirmado(null);
@@ -385,7 +390,7 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
                           </span>
                           <span className="block text-xs text-muted-foreground">
                             {mostrarTelefono(e.telefono)} · {fechaCorta(e.creado)} ·{" "}
-                            {anulado ? "anulado" : vencido ? "vencido" : abiertos ? <span className="inline-flex items-center gap-1 text-ok-texto"><Eye className="size-3" /> abierto {abiertos} {abiertos === 1 ? "vez" : "veces"}</span> : "sin abrir"}
+                            {anulado ? "anulado" : vencido ? "vencido" : fallos >= 5 ? "bloqueado" : <><strong>Vigente hasta {fechaCorta(e.vence)}</strong> · {abiertos ? <span className="inline-flex items-center gap-1 text-ok-texto"><Eye className="size-3" /> abierto {abiertos} {abiertos === 1 ? "vez" : "veces"}</span> : "sin abrir"}</>}
                             {fallos > 0 && <span className="text-aviso-texto"> · {fallos} cédula{fallos === 1 ? "" : "s"} errada{fallos === 1 ? "" : "s"}{fallos >= 5 ? " (bloqueado: reenvíalo)" : ""}</span>}
                           </span>
                           <ul className="mt-2 space-y-1 text-xs">
