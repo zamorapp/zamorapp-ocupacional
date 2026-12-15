@@ -15,7 +15,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ tipo: st
   const { tipo } = await params;
   const sesion = await obtenerSesion();
   const ruta = `/reportes/${encodeURIComponent(tipo)}/excel`;
-  if (!rutaPermitidaPorRol(sesion.rol, ruta, sesion.titularAdministrativo)) {
+  if (!rutaPermitidaPorRol(sesion.rol, ruta, sesion.titularAdministrativo, sesion.estadoActividades?.habilitadas ?? [])) {
     return new Response("Sin permiso para exportar este reporte.", { status: 403 });
   }
   const q = Object.fromEntries(new URL(req.url).searchParams) as ConsultaReporte;

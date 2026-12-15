@@ -4,6 +4,7 @@
 import crypto from "node:crypto";
 import pg, { enTransaccion, tomarCandado } from "./pg-local.mjs";
 import { CATALOGOS } from "./config.mjs";
+import { conActividades, miembrosActivos } from "./candados.mjs";
 
 const ROLES_ACCESO_AMPLIO = ["administrador", "gerente_medico", "medico", "enfermeria", "recepcion", "coordinador_sst", "auditor"];
 
@@ -54,7 +55,8 @@ export class Replica {
   // Usuario cuya sesión baja los datos: el último interno con sesión válida en la nube.
   usuarioSincronia() {
     const lista = Object.entries(this.estado.d.usuarios)
-      .filter(([, u]) => u.nube && !u.bloqueado && ROLES_ACCESO_AMPLIO.includes(u.rol))
+      // Un permiso temporal nunca sirve para descargar la copia de trabajo del equipo.
+      .filter(([, u]) => u.nube && !u.bloqueado && !u.requiereNube && !conActividades(u) && ROLES_ACCESO_AMPLIO.includes(u.rol))
       .sort(([, a], [, b]) => (b.ultimoOnline || 0) - (a.ultimoOnline || 0));
     return lista[0]?.[0] || null;
   }
@@ -115,9 +117,13 @@ export class Replica {
 
   // Si cambia el rol o las empresas permitidas del usuario, lo visible cambia: se repite la copia completa.
   async #vigilarPermisos(uid) {
-    const filas = await this.nube.leer(uid, `miembros?usuario_id=eq.${uid}&select=org_id,rol,empresas_permitidas,acceso_clinico,activo,permisos_portal`);
+    const filas = await this.nube.leer(uid, `miembros?usuario_id=eq.${uid}&select=org_id,rol,empresas_permitidas,acceso_clinico,activo,permisos_portal,candados_actividad,revision_candados`);
     // El valor nulo conserva la huella anterior. Una lista vacía significa revocación y sí debe cambiarla.
-    const permisos = filas.map((m) => ({ ...m, permisos_portal: m.permisos_portal ?? undefined }));
+    const permisos = filas.map((m) => ({
+      ...m, permisos_portal: m.permisos_portal ?? undefined,
+      candados_actividad: Object.keys(m.candados_actividad ?? {}).length ? m.candados_actividad : undefined,
+      revision_candados: m.revision_candados || undefined,
+    }));
     const huella = crypto.createHash("sha256").update(JSON.stringify(permisos)).digest("hex");
     const anterior = this.estado.d.firmasPermisos[uid];
     if (anterior && anterior !== huella) {
@@ -137,7 +143,7 @@ export class Replica {
       if (!u.nube) { if (!u.requiereNube) this.nube.exigirNube(uid); continue; }
       try {
         if (!(await this.nube.token(uid))) continue; // rechazada: token() ya exigió entrar con internet
-        const filas = await this.nube.leer(uid, `miembros?usuario_id=eq.${uid}&activo=is.true&select=rol`);
+        const filas = await miembrosActivos(this.estado, this.nube, uid);
         if (!filas.length) this.nube.exigirNube(uid, true);
         else if (u.rol !== filas[0].rol) { u.rol = filas[0].rol; this.estado.guardar(); }
       } catch (e) {
@@ -159,7 +165,7 @@ export class Replica {
       if (!propia) continue;
       if (tabla === "public.miembros") filas.push(propia);
       // Los roles externos no están autorizados a pedir una instantánea del equipo.
-      else if (ROLES_ACCESO_AMPLIO.includes(propia.rol)) {
+      else if (!conActividades(u) && ROLES_ACCESO_AMPLIO.includes(propia.rol)) {
         // La instantánea aplica las columnas permitidas y obtiene la firma a través
         // de firma_sello. No se pueden consultar directamente todas las columnas.
         const eq = this.estado.d.equipo;

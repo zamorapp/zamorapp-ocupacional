@@ -32,7 +32,7 @@ export async function POST(req: Request) {
   const sesion = await obtenerSesion();
   if (!sesion.rol || rutas.some((ruta) => {
     const destino = new URL(rutaImprimir(ruta)!);
-    return !rutaPermitidaPorRol(sesion.rol, destino.pathname + destino.search, sesion.titularAdministrativo);
+    return !rutaPermitidaPorRol(sesion.rol, destino.pathname + destino.search, sesion.titularAdministrativo, sesion.estadoActividades?.habilitadas ?? []);
   })) {
     return Response.json({ error: "Sin permiso para generar este documento." }, { status: 403 });
   }

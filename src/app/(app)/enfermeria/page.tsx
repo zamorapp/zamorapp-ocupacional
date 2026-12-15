@@ -1,3 +1,4 @@
+import { admiteActividad } from "@/lib/candados";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -43,21 +44,24 @@ async function pacienteInicial(trabajador?: string, consulta?: string) {
 
 export default async function Enfermeria({ searchParams }: { searchParams: Promise<{ empresa?: string; fecha?: string; trabajador?: string; consulta?: string }> }) {
   const sesion = await obtenerSesion();
-  if (!sesion.clinico) notFound();
+  const signos = admiteActividad(sesion, "signos");
+  const historia = sesion.clinico;
+  const descarga = historia && admiteActividad(sesion, "descargas");
+  if (!historia && !(sesion.rol === "enfermeria" && signos)) notFound();
   const { empresa: pedida, fecha: f, trabajador, consulta } = await searchParams;
   const hoy = hoyCaracas();
   const fecha = f && /^\d{4}-\d{2}-\d{2}$/.test(f) && f <= hoy ? f : hoy;
   const desdeMes = `${fecha.slice(0, 7)}-01`;
   const [empresas, activa, ajustes, listas, inicial] = await Promise.all([
     listarEmpresas().then(soloEmpresas), empresaActivaId(), ajustesEnfermeria(), opciones(sesion.orgId, ["motivo_enfermeria"]),
-    sesion.demo ? null : pacienteInicial(trabajador, consulta),
+    sesion.demo || !signos ? null : pacienteInicial(trabajador, historia ? consulta : undefined),
   ]);
   // Una sola empresa (la enfermera de esa empresa): siempre esa. Varias: la de la URL, «todas» o la activa
   const empresa = empresas.length === 1 ? empresas[0] : pedida !== undefined ? empresas.find((e) => e.id === pedida) ?? null : empresas.find((e) => e.id === activa) ?? null;
   const [atenciones, indicadores, ordenes] = await Promise.all([
-    listarAtenciones(empresa?.id ?? null, fecha),
-    indicadoresEnfermeria(empresa?.id ?? null, desdeMes, fecha),
-    ordenesPendientes(empresa?.id ?? null),
+    historia ? listarAtenciones(empresa?.id ?? null, fecha) : [],
+    historia ? indicadoresEnfermeria(empresa?.id ?? null, desdeMes, fecha) : null,
+    historia && signos ? ordenesPendientes(empresa?.id ?? null) : [],
   ]);
   const conEmpresa = empresa ? `&empresa=${empresa.id}` : "";
   const periodo = `?p=rango&desde=${desdeMes}&hasta=${fecha}${conEmpresa}`;
@@ -90,9 +94,9 @@ export default async function Enfermeria({ searchParams }: { searchParams: Promi
           <p className="text-muted-foreground">Lo que hace enfermería cada día: tensión, tratamientos, procedimientos, curas e inspecciones. Va aparte de las consultas del médico.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline"><Link href={`/imprimir/reporte/enfermeria?p=rango&desde=${fecha}&hasta=${fecha}${empresa ? `&empresa=${empresa.id}` : ""}`}><Printer /> Imprimir el día</Link></Button>
-          <Button asChild variant="outline"><Link href={`/reportes/tension${periodo}`}><Activity /> Control de tensión</Link></Button>
-          <Button asChild variant="outline"><Link href={hojaTa} target="_blank"><FileText /> Hoja de tensión en blanco</Link></Button>
+          {descarga && <Button asChild variant="outline"><Link href={`/imprimir/reporte/enfermeria?p=rango&desde=${fecha}&hasta=${fecha}${empresa ? `&empresa=${empresa.id}` : ""}`}><Printer /> Imprimir el día</Link></Button>}
+          {historia && <Button asChild variant="outline"><Link href={`/reportes/tension${periodo}`}><Activity /> Control de tensión</Link></Button>}
+          {descarga && <Button asChild variant="outline"><Link href={hojaTa} target="_blank"><FileText /> Hoja de tensión en blanco</Link></Button>}
         </div>
       </div>
 
@@ -110,12 +114,12 @@ export default async function Enfermeria({ searchParams }: { searchParams: Promi
       {/* En el celular, si hay órdenes pendientes, van antes del formulario (es lo primero que hay que hacer) */}
       {ordenes.length > 0 && <div className="lg:hidden">{tarjetaOrdenes}</div>}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-        <div id="nueva" className="scroll-mt-20">
+      <div className={historia && signos ? "grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]" : "mx-auto max-w-3xl"}>
+        {signos && <div id="nueva" className="scroll-mt-20">
           <NuevaAtencion key={inicial ? `${inicial.paciente.id}-${inicial.consultaId ?? ""}` : "nueva"} fecha={fecha} hoy={hoy} motivos={motivos} empresas={empresas.map((e) => ({ id: e.id, nombre: e.razonSocial }))} empresa={empresa?.id ?? null} inicial={inicial} />
-        </div>
+        </div>}
 
-        <div className="space-y-6">
+        {historia && <div className="space-y-6">
           <div className={ordenes.length > 0 ? "hidden lg:block" : ""}>{tarjetaOrdenes}</div>
 
           <Card>
@@ -123,12 +127,12 @@ export default async function Enfermeria({ searchParams }: { searchParams: Promi
               <CardTitle className="text-base">Atenciones del {fecha.split("-").reverse().join("/")}{fecha === hoy ? " (hoy)" : ""}</CardTitle>
               <CardDescription>{atenciones.length} {atenciones.length === 1 ? "atención" : "atenciones"}{empresa ? ` en ${empresa.razonSocial.replace(/\.$/, "")}` : ""}. La tensión de 140/90 o más dice «alta».</CardDescription>
             </CardHeader>
-            <CardContent><ListaAtenciones atenciones={atenciones} puedeBorrarTodo={sesion.titularAdministrativo} /></CardContent>
+            <CardContent><ListaAtenciones puedeRegistrar={admiteActividad(sesion, "signos")} atenciones={atenciones} puedeBorrarTodo={sesion.titularAdministrativo} /></CardContent>
           </Card>
-        </div>
+        </div>}
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      {historia && <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Reportes de enfermería</CardTitle>
@@ -164,7 +168,7 @@ export default async function Enfermeria({ searchParams }: { searchParams: Promi
             </CardContent>
           </Card>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

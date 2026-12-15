@@ -13,11 +13,11 @@ import { cn } from "@/lib/utils";
 import { alPasar, IconoEnlace } from "./icono-enlace";
 import { CambiarVistaMenu } from "./boton-vista-menu";
 
-type Props = { organizacion: string; titular?: string | null; portal?: boolean; enfermeria?: boolean; rol?: string | null; titularAdministrativo?: boolean; alNavegar?: () => void };
+type Props = { actividades?: readonly string[]; organizacion: string; titular?: string | null; portal?: boolean; enfermeria?: boolean; rol?: string | null; titularAdministrativo?: boolean; alNavegar?: () => void };
 
-export function BarraLateral({ organizacion, titular, portal = false, enfermeria = false, rol, titularAdministrativo = false, alNavegar }: Props) {
+export function BarraLateral({ actividades, organizacion, titular, portal = false, enfermeria = false, rol, titularAdministrativo = false, alNavegar }: Props) {
   const ruta = usePathname();
-  const secciones = portal ? SECCIONES_EMPRESA : enfermeria ? SECCIONES_ENFERMERIA : SECCIONES.filter(s => rutaPermitidaPorRol(rol, s.href, titularAdministrativo));
+  const secciones = (portal ? SECCIONES_EMPRESA : enfermeria ? SECCIONES_ENFERMERIA : SECCIONES).filter(s => rutaPermitidaPorRol(rol, s.href, titularAdministrativo, actividades));
   const [aviso, setAviso] = useState("");
   const casos = useCasosBandeja(titularAdministrativo).length;
   // El servicio ve tres grupos con título; el portal de empresas, una lista corta sin títulos

@@ -183,8 +183,8 @@ function indicadores(def: DefReporte, filas: Fila[], o: { tasas?: boolean; hasta
 export async function cargarListado(clave: string, q: ConsultaReporte) {
   const def = reporte(clave);
   if (!def) return null;
-  const { rol, titularAdministrativo } = await obtenerSesion();
-  if (!rutaPermitidaPorRol(rol, `/reportes/${clave}`, titularAdministrativo)) return null;
+  const { rol, titularAdministrativo, estadoActividades } = await obtenerSesion();
+  if (!rutaPermitidaPorRol(rol, `/reportes/${clave}`, titularAdministrativo, estadoActividades?.habilitadas ?? [])) return null;
   const [sesion, empresas, cookieEmpresa] = await Promise.all([obtenerSesion(), listarEmpresas(true), empresaActivaId()]);
   const empresaId = q.empresa ?? cookieEmpresa;
   const empresa = empresas.find((e) => e.id === empresaId) ?? null;

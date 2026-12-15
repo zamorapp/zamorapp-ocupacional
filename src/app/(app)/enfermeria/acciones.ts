@@ -1,5 +1,6 @@
 "use server";
 
+import { admiteActividad } from "@/lib/candados";
 import { revalidatePath } from "next/cache";
 import { hoyCaracas } from "@/lib/fecha";
 import { CLAVES_DECISION_ENFERMERIA, SIGNOS_ENFERMERIA, TIPOS_ENFERMERIA, tipoEnfermeria, type ClaveDecisionEnfermeria } from "@/lib/enfermeria-tipos";
@@ -14,8 +15,9 @@ const texto = (d: FormData, k: string, max = 2000) => String(d.get(k) ?? "").tri
 
 export async function registrarAtencion(_: Resultado | null, datos: FormData): Promise<Resultado> {
   const sesion = await obtenerSesion();
+  if (!admiteActividad(sesion, "signos")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "En modo demo no se guardan datos." };
-  if (!sesion.clinico) return { ok: false, mensaje: "Solo el personal de salud registra atenciones de enfermería." };
+  if (!sesion.clinico && sesion.rol !== "enfermeria") return { ok: false, mensaje: "Solo el personal de salud registra atenciones de enfermería." };
   const tipo = texto(datos, "tipo");
   if (!tipo || !TIPOS_ENFERMERIA.some((t) => t.k === tipo)) return { ok: false, mensaje: "Elige qué atención hiciste." };
   const trabajadorId = texto(datos, "trabajador_id");
@@ -71,6 +73,7 @@ export async function registrarAtencion(_: Resultado | null, datos: FormData): P
 // trabajador, el tipo y la consulta quedan fijos y la corrección queda en la bitácora con el antes y el después)
 export async function editarAtencion(id: string, _: Resultado | null, datos: FormData): Promise<Resultado> {
   const sesion = await obtenerSesion();
+  if (!admiteActividad(sesion, "signos") || !admiteActividad(sesion, "historia")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "En modo demo no se guardan datos." };
   if (!sesion.clinico) return { ok: false, mensaje: "Solo el personal de salud corrige atenciones de enfermería." };
   if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, mensaje: "Atención desconocida." };
@@ -104,6 +107,7 @@ export async function editarAtencion(id: string, _: Resultado | null, datos: For
 
 export async function borrarAtencion(id: string): Promise<Resultado> {
   const sesion = await obtenerSesion();
+  if (!admiteActividad(sesion, "signos") || !admiteActividad(sesion, "historia")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   if (sesion.demo) return { ok: false, mensaje: "En modo demo no se guardan datos." };
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.from("atenciones_enfermeria").delete().eq("id", id).select("id");
@@ -117,6 +121,7 @@ export async function borrarAtencion(id: string): Promise<Resultado> {
 // Orden del médico cumplida (tabla de «Indicación o récipe»: el disparador anota quién y cuándo)
 export async function cumplirOrden(id: string, nota: string): Promise<Resultado> {
   const sesion = await obtenerSesion();
+  if (!admiteActividad(sesion, "signos") || !admiteActividad(sesion, "historia")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   if (sesion.demo || !sesion.clinico) return { ok: false, mensaje: "Solo el personal de salud marca órdenes cumplidas." };
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase

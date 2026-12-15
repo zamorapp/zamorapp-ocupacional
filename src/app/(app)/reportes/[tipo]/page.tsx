@@ -1,3 +1,4 @@
+import { admiteActividad } from "@/lib/candados";
 import { obtenerSesion } from "@/lib/sesion";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -60,14 +61,14 @@ export default async function ReporteSame({ params, searchParams }: Props) {
           </p>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{def.descripcion}</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        {admiteActividad(l.sesion, "descargas") && <div className="flex flex-wrap gap-2">
           <Button variant="outline" asChild>
             <a href={`/reportes/${def.clave}/excel?${enlace}`} download><FileSpreadsheet /> Excel</a>
           </Button>
           <Button asChild>
             <Link href={`/imprimir/reporte/${def.clave}?${enlace}`} target="_blank"><Printer /> Imprimir o PDF</Link>
           </Button>
-        </div>
+        </div>}
       </div>
 
       {def.periodo !== false ? (

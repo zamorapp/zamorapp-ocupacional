@@ -9,9 +9,9 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ETIQUETA_ROL, ROLES_EMPRESA, type Rol } from "@/lib/sesion-roles";
-import { asignarEmpresas, cambiarPermisosPortal, cambiarRol, guardarUsuarioIngreso, reiniciarDosPasos, type Resultado } from "../acciones";
-import { CasillasPermisos } from "@/components/app/permisos-portal";
-import { PERMISOS_PORTAL } from "@/lib/permisos-portal";
+import { asignarEmpresas, cambiarRol, guardarUsuarioIngreso, reiniciarDosPasos, type Resultado } from "../acciones";
+import { actividadesRol } from "@/lib/candados";
+import { Candados } from "./candados";
 import type { Miembro } from "./page";
 
 const ROLES = Object.entries(ETIQUETA_ROL) as [Rol, string][];
@@ -21,7 +21,7 @@ function iniciales(texto: string) {
   return texto.split(/[\s@.]+/).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? "").join("");
 }
 
-export function GestionUsuarios({ miembros, yo, esAdmin, empresas }: { miembros: Miembro[]; yo: string; esAdmin: boolean; empresas: { id: string; nombre: string }[] }) {
+export function GestionUsuarios({ miembros, yo, esAdmin, empresas, puedeGestionarCandados }: { puedeGestionarCandados: boolean; miembros: Miembro[]; yo: string; esAdmin: boolean; empresas: { id: string; nombre: string }[] }) {
   const nombreEmpresa = new Map(empresas.map((e) => [e.id, e.nombre]));
   const [aviso, setAviso] = useState<Resultado | null>(null);
   const [ocupado, iniciar] = useTransition();
@@ -67,13 +67,7 @@ export function GestionUsuarios({ miembros, yo, esAdmin, empresas }: { miembros:
                     </form>
                   </details>
                 )}
-                {esAdmin && m.rol==="gerente_empresa" && m.permisos_portal==null && <p className="mt-2 text-xs text-muted-foreground">Este perfil tiene todos los permisos laborales del portal. Revisa si necesita descargas y nómina.</p>}
-                {ROLES_EMPRESA.includes(m.rol) && m.rol !== "trabajador" && (
-                  esAdmin
-                    ? <div className="mt-2"><CasillasPermisos compacto valor={m.permisos_portal ?? null} deshabilitado={ocupado}
-                        onChange={(v) => iniciar(async () => setAviso(await cambiarPermisosPortal(m.id, v)))} /></div>
-                    : m.permisos_portal && <div className="mt-1 text-xs text-muted-foreground">Puede: {PERMISOS_PORTAL.filter((p) => m.permisos_portal!.includes(p.clave)).map((p) => p.titulo.toLowerCase()).join(", ") || "solo ver y pedir informes"}</div>
-                )}
+
               </div>
               {esAdmin ? (
                 <>
@@ -84,7 +78,7 @@ export function GestionUsuarios({ miembros, yo, esAdmin, empresas }: { miembros:
                   >
                     {ROLES.map(([k, v]) => <option key={k} value={k} disabled={k === "administrador" && m.usuario_id !== yo}>{v}</option>)}
                   </select>
-{ROLES_EMPRESA.includes(m.rol) ? <span className="text-xs text-muted-foreground" title="Las personas de la empresa nunca ven diagnósticos">Sin acceso clínico</span> : (                  <label className="flex items-center gap-1.5 text-sm" title="Puede abrir historias clínicas">
+                  {ROLES_EMPRESA.includes(m.rol) ? <span className="text-xs text-muted-foreground" title="Las personas de la empresa nunca ven diagnósticos">Sin acceso clínico</span> : m.rol === "enfermeria" ? <span className="text-xs text-muted-foreground">Acceso por actividad</span> : (<label className="flex items-center gap-1.5 text-sm" title="Puede abrir historias clínicas">
                     <input type="checkbox" checked={m.acceso_clinico || ["medico", "enfermeria", "gerente_medico"].includes(m.rol)} disabled={["medico", "enfermeria", "gerente_medico"].includes(m.rol)} onChange={(e) => actualizar(m, { acceso_clinico: e.target.checked })} className="size-4 accent-[var(--primary)]" />
                     Clínico
                   </label>)}
@@ -102,6 +96,9 @@ export function GestionUsuarios({ miembros, yo, esAdmin, empresas }: { miembros:
                 </>
               ) : (
                 <span className="text-sm text-muted-foreground">{ETIQUETA_ROL[m.rol]}</span>
+              )}
+              {puedeGestionarCandados && m.usuario_id !== yo && m.activo && actividadesRol(m.rol).length > 0 && (
+                <Candados key={m.rol} miembro={m} ocupado={ocupado} />
               )}
             </li>
           ))}

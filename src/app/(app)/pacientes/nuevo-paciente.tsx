@@ -12,6 +12,7 @@ import { crearPaciente } from "./acciones";
 import { CamposAmbito, SIN_AMBITO, useOpcionesAmbito, type EmpresaConAmbitos } from "./ambito-laboral";
 
 type Props = {
+  sinHistoria?: boolean;
   habilitado: boolean;
   empresas: EmpresaConAmbitos[];
   empresaInicial: string;
@@ -32,7 +33,7 @@ function Campo({ id, etiqueta, className, ...props }: React.ComponentProps<"inpu
   );
 }
 
-export function NuevoPaciente({ habilitado, empresas, empresaInicial, tipos, cargos, inicial }: Props) {
+export function NuevoPaciente({ sinHistoria, habilitado, empresas, empresaInicial, tipos, cargos, inicial }: Props) {
   const router = useRouter();
   const [abierto, setAbierto] = useState(Boolean(inicial && habilitado));
   const [empresa, setEmpresa] = useState(empresaInicial);
@@ -44,9 +45,9 @@ export function NuevoPaciente({ habilitado, empresas, empresaInicial, tipos, car
   useEffect(() => {
     if (estado?.ok && estado.id) {
       setAbierto(false);
-      router.push(`/pacientes/${estado.id}`);
+      router.push(sinHistoria ? "/pacientes" : `/pacientes/${estado.id}`);
     }
-  }, [estado, router]);
+  }, [estado, router, sinHistoria]);
 
   return (
     <Dialog open={abierto} onOpenChange={setAbierto}>
@@ -107,7 +108,7 @@ export function NuevoPaciente({ habilitado, empresas, empresaInicial, tipos, car
             <div className="space-y-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive sm:col-span-2">
               <p>{estado.mensaje}</p>
               {estado.existente && (
-                <Button type="button" size="sm" variant="outline" onClick={() => { setAbierto(false); router.push(`/pacientes/${estado.existente}`); }}>
+                <Button type="button" size="sm" variant="outline" onClick={() => { setAbierto(false); router.push(sinHistoria ? `/pacientes/${estado.existente}/editar` : `/pacientes/${estado.existente}`); }}>
                   <RotateCcw /> Abrir su ficha para reingresarlo
                 </Button>
               )}

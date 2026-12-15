@@ -10,6 +10,7 @@ import { claveCorrecta, huellaClave } from "./estado.mjs";
 import { firmar, tokenDeCabecera, verificar } from "./jwt.mjs";
 import { PAGINA_INICIO } from "./inicio.mjs";
 import { crearAdjuntos } from "./adjuntos.mjs";
+import { AVISO_ACTIVIDADES, conActividades, miembrosActivos, sesionVigente } from "./candados.mjs";
 import { crearHello } from "./hello.mjs";
 import { MENSAJE_ACTUALIZAR } from "./nube.mjs";
 
@@ -73,10 +74,14 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
   const GESTIONES_NUBE = new Set(["/rest/v1/agentes_gestiones", "/rest/v1/rpc/decidir_gestion_agente"]);
   const FACTURAS_FISCALES_NUBE = new Set(["/rest/v1/facturas_fiscales", "/rest/v1/rpc/registrar_factura_fiscal",
     "/rest/v1/rpc/destinatarios_factura_fiscal", "/rest/v1/rpc/compartir_factura_fiscal"]);
+  const CAMBIAR_CANDADO = "/rest/v1/rpc/cambiar_candado_actividad";
+  const ESTADO_ACTIVIDADES = "/rest/v1/rpc/estado_actividades";
+  const CANDADOS_NUBE = new Set([CAMBIAR_CANDADO, ESTADO_ACTIVIDADES, "/rest/v1/rpc/historial_candados", "/rest/v1/rpc/miembros_con_correo",
+    "/rest/v1/rpc/puede_actividad", "/rest/v1/rpc/orgs_actividad"]);
   const RPC_VIGILANCIA = "/rest/v1/rpc/vigilancia_preventiva";
   const VIGILANCIA_NUBE = new Set(["/rest/v1/entrega_resultados", "/rest/v1/restricciones_laborales",
     "/rest/v1/protocolos_puesto", RPC_VIGILANCIA]);
-  const SIEMPRE_NUBE = ["/rest/v1/rpc/requiere_dos_pasos", "/rest/v1/rpc/falta_segundo_paso", "/rest/v1/rpc/miembros_con_correo",
+  const SIEMPRE_NUBE = ["/rest/v1/rpc/requiere_dos_pasos", "/rest/v1/rpc/falta_segundo_paso",
     "/rest/v1/rpc/es_titular_administrativo", "/rest/v1/rpc/estado_respaldo", "/rest/v1/rpc/limpieza_estado",
     // El firmante de otro equipo puede no tener perfil en esta PC.
     "/rest/v1/firmantes_consultas", "/rest/v1/rpc/profesional_de_documento", "/rest/v1/rpc/firma_de_documento",
@@ -190,7 +195,7 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
   const usuarioDe = (req) => {
     const datos = verificar(tokenDeCabecera(req.headers.authorization), d().jwtSecreto, nube.reloj.ahora());
     const u = datos && d().usuarios[datos.sub];
-    return u && !u.bloqueado && !u.requiereNube ? { uid: datos.sub, u, aal: datos.aal } : null;
+    return u && !u.bloqueado && !u.requiereNube ? { uid: datos.sub, u, aal: datos.aal, sid: datos.session_id } : null;
   };
 
   // El rol guardado por Windows no acredita la titularidad. Comprobar la identidad contra
@@ -245,7 +250,7 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
   // undefined: no se pudo consultar; null: no es miembro activo.
   async function rolEnNube(uid) {
     try {
-      const filas = await nube.leer(uid, `miembros?usuario_id=eq.${uid}&activo=is.true&select=rol,org_id`);
+      const filas = await miembrosActivos(estado, nube, uid);
       return filas.find((f) => CON_DOS_PASOS.includes(f.rol))?.rol || filas[0]?.rol || null;
     } catch { return undefined; }
   }
@@ -366,6 +371,7 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
     intentos.delete(escrito);
     if (u.bloqueado) return errorAuth(res, 400, "Tu acceso en esta PC fue desactivado. Habla con el administrador.", "user_banned");
     if (u.requiereNube) return errorAuth(res, 400, "Tu sesión fue cerrada desde la nube (por ejemplo, cambiaste la clave). Conecta la PC a internet para entrar.", "session_expired");
+    if (conActividades(u)) return errorAuth(res, 503, AVISO_ACTIVIDADES, "offline");
     if (sinConexionVencida(u)) {
       return errorAuth(res, 400, `Pasaron más de ${CONFIG.diasSinConexion} días sin conexión. Conecta la PC a internet para entrar.`, "session_expired");
     }
@@ -410,7 +416,7 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
   }
 
   // Reenvía la petición a la nube con el token de la nube de ese usuario. Devuelve false si la nube no responde.
-  async function aLaNube(req, res, cuerpo, uid) {
+  async function aLaNube(req, res, cuerpo, uid, controlado = null) {
     let token = null;
     try {
       token = uid ? await nube.token(uid) : null;
@@ -433,6 +439,13 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
       const salida = {};
       for (const h of DEVOLVER) if (r.headers.get(h)) salida[h] = r.headers.get(h);
       let cuerpoRespuesta = Buffer.from(await r.arrayBuffer());
+      if (controlado) {
+        salida["cache-control"] = "private, no-store";
+        const ruta = req.url.split("?")[0];
+        if (r.ok && req.method === "POST" && ruta.startsWith("/storage/v1/object/sign/")) {
+          cuerpoRespuesta = adjuntos.protegerFirmas(ruta, cuerpoRespuesta, controlado);
+        }
+      }
       if (r.status >= 400 && r.status < 500) {
         // La nube ya cambió y esta versión pide algo que ya no existe: se avisa claro (y /zamorapp/estado lo
         // marca para que la ventana ofrezca actualizar) en vez de dejar caer la pantalla con un error mudo.
@@ -972,7 +985,10 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
       }
 
       // URL firmada por esta PC (la piden <img> e <iframe>, sin sesión): la firma dice qué archivo y de quién
-      if (req.method === "GET" && ruta.startsWith("/storage/v1/object/sign/") && await adjuntos.servirFirmado(req, res, ruta)) return;
+      if (req.method === "GET" && ruta.startsWith("/storage/v1/object/sign/") && await adjuntos.servirFirmado(req, res, ruta,
+        async (uid, bucket, archivo) => await nube.confirmar() && aLaNube({
+          method: "GET", headers: {}, url: `/storage/v1/object/authenticated/${bucket}/${archivo.split("/").map(encodeURIComponent).join("/")}`,
+        }, res, null, uid, { uid }))) return;
 
       if (ruta.startsWith("/rest/v1/") || ruta.startsWith("/storage/v1/")) {
         const quien = usuarioDe(req);
@@ -985,12 +1001,23 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
             if (req.headers[perfil] === "clinico") req.headers[perfil] = "public";
           }
         }
+        // La nube comprueba el titular de la gestión, y cada operación con la sesión de su autor.
+        // Ni el reloj, ni una copia al día, ni una escritura pendiente pueden alargar un permiso.
+        const consultaCandados = CANDADOS_NUBE.has(ruta) || (ruta === "/rest/v1/miembros" &&
+          /candados_actividad|revision_candados/.test(new URL(req.url, "http://x").searchParams.get("select") || ""));
+        const soloNube = consultaCandados || conActividades(quien.u);
+        if (soloNube && !sesionVigente(estado, nube, quien.uid, quien.sid)) {
+          return responder(res, 401, { code: "PGRST301", message: "La sesión venció. Vuelve a entrar." });
+        }
+        if (soloNube && faltaSegundoPaso(quien) && ruta !== "/rest/v1/rpc/requiere_dos_pasos" && ruta !== "/rest/v1/rpc/falta_segundo_paso") {
+          return responder(res, 403, { code: "dos_pasos", message: "Falta la verificación en dos pasos." });
+        }
         // Las rutas de vigilancia se comparan completas y sin parámetros. No pasan por la bandeja ni el catálogo local.
         const vigilancia = VIGILANCIA_NUBE.has(ruta);
-        const lectura = ruta.startsWith("/rest/v1/") && (ruta === RPC_VIGILANCIA || await soloLectura(req));
-        if (ruta.startsWith("/storage/v1/") && !faltaSegundoPaso(quien) && await adjuntos.atender(req, res, ruta, crudo, quien, responder)) return;
+        const lectura = consultaCandados ? ruta !== CAMBIAR_CANDADO : ruta.startsWith("/rest/v1/") && (ruta === RPC_VIGILANCIA || await soloLectura(req));
+        if (!soloNube && ruta.startsWith("/storage/v1/") && !faltaSegundoPaso(quien) && await adjuntos.atender(req, res, ruta, crudo, quien, responder)) return;
         // Guardar en la PC: la base local responde al instante (con o sin internet) y la bandeja sube el cambio
-        if (!lectura && !vigilancia && await escrituraLocal(req)) {
+        if (!soloNube && !lectura && !vigilancia && await escrituraLocal(req)) {
           // Guardar en la PC exige el segundo paso igual que la nube (aplicar_cambios lo vuelve a exigir al subir)
           if (faltaSegundoPaso(quien)) return responder(res, 403, { code: "dos_pasos", message: "Falta la verificación en dos pasos: entra con Windows Hello o escribe el código de 6 dígitos.", details: null, hint: null });
           await aLaCopia(req, res, crudo);
@@ -1000,7 +1027,7 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
         // Una lectura sin internet no espera a volver a preguntarle a la nube (hasta 10 s con la red caída cada 15 s):
         // sale de la copia ya y la pregunta corre aparte. Lo que necesita la nube (guardar) sí espera la respuesta.
         const enLinea = lectura && !nube.enLinea ? (nube.confirmar().catch(() => {}), false) : await nube.confirmar();
-        const enLaCopia = enLinea && lectura && !faltaSegundoPaso(quien) && !SIEMPRE_NUBE.includes(ruta) && await lecturaEnCopia(req);
+        const enLaCopia = !soloNube && enLinea && lectura && !faltaSegundoPaso(quien) && !SIEMPRE_NUBE.includes(ruta) && await lecturaEnCopia(req);
         if (enLaCopia && copiaAlDia()) {
           anotarModo("local", replica.ultimaMs === null ? "al abrir, mientras corre la primera sincronía" : `copia sincronizada hace ${Math.round((performance.now() - replica.ultimaMs) / 1000)} s`);
           return await aLaCopia(req, res, crudo);
@@ -1009,9 +1036,9 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
         const rpcNube = /^\/rest\/v1\/rpc\/([a-z_0-9]+)/.exec(ruta)?.[1];
         // Una escritura en la nube solo obliga a leer de la nube si toca algo que la copia trae (una función se
         // supone que sí, salvo los avisos y limpiezas de RPC_SIN_ESPERA)
-        const tocaLaCopia = !lectura && !vigilancia && ruta.startsWith("/rest/v1/") && (rpcNube ? !RPC_SIN_ESPERA.has(rpcNube) : await lecturaEnCopia(req));
-        if (enLinea && await aLaNube(req, res, crudo, quien.uid)) {
-          if (tocaLaCopia) {
+        const tocaLaCopia = !lectura && !vigilancia && ruta.startsWith("/rest/v1/") && (rpcNube ? !RPC_SIN_ESPERA.has(rpcNube) : soloNube || await lecturaEnCopia(req));
+        if (enLinea && await aLaNube(req, res, crudo, quien.uid, soloNube ? quien : null)) {
+          if (tocaLaCopia && res.statusCode < 400) {
             ultimaEscritura = performance.now();
             replica.revisarCatalogos?.(); // si tocó un catálogo (ajustes, firma y sello, listas), que la copia lo traiga ya
             replica.cicloTrasEscritura(); // que lo guardado baje a la copia cuanto antes (otra vuelta si ya había una en curso)
@@ -1019,6 +1046,7 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
           await adjuntos.alBorrar(req, crudo, res.statusCode);
           return;
         }
+        if (soloNube || conActividades(quien.u)) return responder(res, 503, { code: "offline", message: AVISO_ACTIVIDADES });
         if (vigilancia) return responder(res, 503, { code: "offline", message: "La vigilancia preventiva requiere internet. Vuelve a conectarte para consultar o registrar cambios." });
         if (ruta === "/rest/v1/seguimiento_riesgos") return responder(res, 503, { code: "offline", message: "El seguimiento preventivo requiere internet" });
         if (ACTIVIDAD_NUBE.has(ruta)) return responder(res, 503, { code: "offline", message: "La actividad de RR. HH. y sus documentos requieren internet" });

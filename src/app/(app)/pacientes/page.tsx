@@ -1,3 +1,4 @@
+import { admiteActividad } from "@/lib/candados";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { empresaActivaId } from "@/lib/empresa-activa";
@@ -34,11 +35,13 @@ export default async function Pacientes({ searchParams }: { searchParams: Promis
     <ListaPacientes
       trabajadores={trabajadores}
       busquedaInicial={q ?? ""}
-      clinico={sesion.clinico}
+      clinico={sesion.clinico && sesion.rol !== "enfermeria"}
+      enfermeria={sesion.rol === "enfermeria" ? sesion.estadoActividades?.habilitadas ?? [] : undefined}
       depurar={!sinGestion && !sesion.demo && (sesion.clinico || sesion.rol === "administrador") ? <DepurarTrabajadores empresas={empresas.map((e) => ({ id: e.id, nombre: e.razonSocial }))} empresaInicial={empresas.find((e) => e.id === activa)?.id ?? ""} /> : null}
       importar={!sinGestion && !empresaSoloLectura(sesion.rol)}
-      nuevo={empresaSoloLectura(sesion.rol) ? null : (
+      nuevo={empresaSoloLectura(sesion.rol) || (sesion.rol === "gerente_empresa" && !admiteActividad(sesion, "citas")) || (sesion.rol === "enfermeria" && !admiteActividad(sesion, "registro")) ? null : (
         <NuevoPaciente
+          sinHistoria={sesion.rol === "enfermeria" && !sesion.clinico}
           habilitado={!sesion.demo && empresas.length > 0}
           empresas={empresas.filter(e => e.activa).map(e => ({ id: e.id, nombre: e.razonSocial, proyectos: sesion.rol === "administrador" && e.gestionaProyectos, sucursales: sesion.rol === "administrador" && e.gestionaSucursales }))}
           empresaInicial={empresas.find((e) => e.activa && e.id === (nomina ?? empresaPedida))?.id ?? empresas.find((e) => e.activa && e.id === activa)?.id ?? empresas.find(e => e.activa)?.id ?? ""}

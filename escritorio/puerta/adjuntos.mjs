@@ -9,8 +9,10 @@ import fs from "node:fs";
 import path from "node:path";
 import pg from "./pg-local.mjs";
 import { CONFIG } from "./config.mjs";
+import { conActividades, sesionVigente } from "./candados.mjs";
 
 const BUCKETS = new Set(["adjuntos"]); // las firmas y sellos son data: en perfiles: no pasan por aquí
+const FIRMAS_NUBE = new Set([...BUCKETS, "solicitudes", "ergonomia", "mapas-riesgo", "vigilancia-proyectos"]);
 const TIPOS = { ".pdf": "application/pdf", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png" };
 const MAX_BYTES = 10 * 1024 * 1024; // el mismo tope del bucket y de validar_adjunto
 const MAX_INTENTOS = 5;
@@ -101,12 +103,26 @@ export function crearAdjuntos({ estado, nube, motor, registro = () => {}, carpet
   const enCola = (bucket, ruta) => conBase(async (c) =>
     (await c.query("select autor, tipo, estado from local.adjuntos_cola where bucket = $1 and ruta = $2", [bucket, ruta])).rows[0] || null);
 
-  const firmarUrl = (bucket, ruta, uid) => {
-    const datos = Buffer.from(JSON.stringify({ b: bucket, r: ruta, u: uid, a: ARRANQUE, e: Math.round(performance.now()) + SEGUNDOS_FIRMA * 1000 })).toString("base64url");
+  const firmarUrl = (bucket, ruta, uid, sid) => {
+    const datos = Buffer.from(JSON.stringify({ b: bucket, r: ruta, u: uid, sid, a: ARRANQUE, e: Math.round(performance.now()) + SEGUNDOS_FIRMA * 1000 })).toString("base64url");
     const firma = crypto.createHmac("sha256", clave()).update(datos).digest("base64url");
     // Misma forma que la nube: supabase-js arma encodeURI(<url>/storage/v1 + signedURL), así que va sin codificar
     return `/object/sign/${bucket}/${ruta}?token=${datos}.${firma}`;
   };
+  // Una URL firmada en la nube podría continuar válida tras revocarse la actividad.
+  // Cambiarla por una referencia de esta sesión. Al abrirla se pide el archivo de
+  // nuevo con el token del interesado, sujeto a la política y la hora de la nube.
+  function protegerFirmas(ruta, cuerpo, quien) {
+    const m = /^\/storage\/v1\/object\/sign\/([a-z0-9_-]+)(?:\/(.+))?$/.exec(ruta);
+    if (!m || !FIRMAS_NUBE.has(m[1])) return cuerpo;
+    const respuesta = JSON.parse(cuerpo.toString("utf8"));
+    for (const fila of Array.isArray(respuesta) ? respuesta : [respuesta]) {
+      if (!fila?.signedURL) continue;
+      const r = rutaSegura(m[2] || fila.path || "");
+      fila.signedURL = r && quien.sid ? firmarUrl(m[1], r, quien.uid, quien.sid) : null;
+    }
+    return Buffer.from(JSON.stringify(respuesta));
+  }
   const leerFirma = (token) => {
     const [datos, firma] = String(token || "").split(".");
     if (!datos || !firma) return null;
@@ -263,13 +279,21 @@ export function crearAdjuntos({ estado, nube, motor, registro = () => {}, carpet
   }
 
   // GET de una URL firmada por esta PC: no lleva sesión (la usan <img> e <iframe>), la firma dice quién y qué
-  async function servirFirmado(req, res, ruta) {
+  async function servirFirmado(req, res, ruta, desdeNube) {
     const m = /^\/storage\/v1\/object\/sign\/([a-z0-9_-]+)\/(.+)$/.exec(ruta);
     const token = new URL(req.url, "http://x").searchParams.get("token");
-    if (!m || !BUCKETS.has(m[1]) || !token || token.split(".").length !== 2) return false; // firma de la nube: no es nuestra
+    if (!m || !FIRMAS_NUBE.has(m[1]) || !token || token.split(".").length !== 2) return false; // firma de la nube: no es nuestra
     const v = leerFirma(token);
     const r = rutaSegura(m[2]);
     if (!v || !r || v.b !== m[1] || v.r !== r) { res.writeHead(400, { "Content-Type": "application/json" }); res.end(JSON.stringify({ statusCode: "400", error: "InvalidSignature", message: "La firma no es válida o venció" })); return true; }
+    const u = d().usuarios[v.u];
+    if (v.sid || conActividades(u) || !BUCKETS.has(m[1])) {
+      const vigente = sesionVigente(estado, nube, v.u, v.sid);
+      if (vigente && await desdeNube(v.u, m[1], r)) return true;
+      res.writeHead(vigente ? 503 : 403, { "Cache-Control": "no-store" });
+      res.end();
+      return true;
+    }
     const destino = archivo(m[1], r);
     if (!fs.existsSync(destino) && !await bajarDeLaNube(m[1], r, v.u)) {
       res.writeHead(404, { "Content-Type": "application/json" }); res.end(JSON.stringify(noEncontrado)); return true;
@@ -364,5 +388,5 @@ export function crearAdjuntos({ estado, nube, motor, registro = () => {}, carpet
     }
   }
 
-  return { atender, servirFirmado, subir, bajarPendientes, contar, alBorrar, carpeta };
+  return { atender, servirFirmado, protegerFirmas, subir, bajarPendientes, contar, alBorrar, carpeta };
 }

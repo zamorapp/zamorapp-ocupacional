@@ -1,3 +1,4 @@
+import { actividadesRol, leerEstado, type EstadoActividades } from "@/lib/candados";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { supabaseConfigurado } from "@/lib/config";
@@ -22,6 +23,7 @@ export type Sesion = {
   titularAdministrativo: boolean;
   rol: Rol | null;
   clinico: boolean; // mismo criterio que es_clinico() en la base: rol de salud o acceso clínico activado
+  estadoActividades?: EstadoActividades | null;
   permisos: PermisoPortal[] | null; // portal de empresa: qué puede hacer (null = todo); ver lib/permisos-portal
   // Vista del menú guardada en la cuenta (user_metadata.vista_menu, lib/vista-menu.ts); null = nunca se eligió
   vistaMenu: VistaMenu | null;
@@ -84,15 +86,24 @@ export const obtenerSesion = cache(async (): Promise<Sesion> => {
   ]);
 
   const org = miembro?.organizaciones as unknown as { nombre: string; ajustes: { membrete_titular?: string | null } | null } | null;
+  const restringido = actividadesRol(miembro?.rol).length > 0;
+  const estadoActividades = restringido
+    ? leerEstado(miembro!.rol, (await supabase.rpc("estado_actividades", { p_org: miembro!.org_id })).data)
+    : null;
   const datos: Datos = {
+    estadoActividades,
     nombre: perfil?.nombre_completo || correo,
     orgId: miembro?.org_id ?? null,
     organizacion: org?.nombre ?? "Sin organización",
     titular: org?.ajustes?.membrete_titular?.trim() || null,
     titularAdministrativo: esTitularDeOrganizacion(usuarioId, miembro),
     rol: (miembro?.rol as Rol) ?? null,
-    clinico: Boolean(miembro && !esRolEmpresa(miembro.rol) && (["gerente_medico", "medico", "enfermeria"].includes(miembro.rol) || miembro.acceso_clinico)),
-    permisos: (miembro?.permisos_portal as PermisoPortal[] | null) ?? null,
+    clinico: Boolean(miembro && !esRolEmpresa(miembro.rol) && (miembro.rol === "enfermeria"
+      ? estadoActividades?.habilitadas.includes("historia")
+      : ["gerente_medico", "medico"].includes(miembro.rol) || miembro.acceso_clinico)),
+    permisos: restringido && esRolEmpresa(miembro?.rol)
+      ? (estadoActividades?.habilitadas ?? []) as PermisoPortal[]
+      : (miembro?.permisos_portal as PermisoPortal[] | null) ?? null,
   };
   if (!nombreVigente && desde === generacion) MEMORIA.set(usuarioId, { nombre: datos.nombre, vence: performance.now() + DURACION });
   return { demo: false, usuarioId, correo, vistaMenu, ...datos };

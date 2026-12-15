@@ -46,7 +46,7 @@ export async function misNotificaciones(): Promise<Notificacion[]> {
   ]);
   const pausadas = new Set((inactivas ?? []).map((e) => e.id as string));
   // Filtrar antes de devolver el texto y el contador, también para la tarjeta de Windows.
-  const admite = (href: string) => rutaPermitidaPorRol(sesion.rol, href, sesion.titularAdministrativo);
+  const admite = (href: string) => rutaPermitidaPorRol(sesion.rol, href, sesion.titularAdministrativo, sesion.estadoActividades?.habilitadas ?? []);
   const visibles = (data ?? []).filter((n) => {
     if (n.enlace ? !admite(n.enlace) : !sesion.titularAdministrativo) return false;
     return !n.empresa_id || !pausadas.has(n.empresa_id) || (n.enlace ?? "").startsWith("/accidentes/");

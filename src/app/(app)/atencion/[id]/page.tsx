@@ -1,3 +1,4 @@
+import { admiteActividad } from "@/lib/candados";
 import type { Metadata } from "next";
 import { EnviarTrabajador } from "@/app/imprimir/enviar-trabajador";
 import Link from "next/link";
@@ -80,18 +81,19 @@ export default async function Consulta({ params, searchParams }: { params: Promi
         <CardDescription>Lo que anotó enfermería después de leerla. Queda en la historia del trabajador.</CardDescription>
       </CardHeader>
       <CardContent>
-        <ListaAtenciones atenciones={notas} puedeBorrarTodo={sesion.titularAdministrativo} conConsulta={false} vacio="Enfermería no ha anotado nada en esta consulta." />
+        <ListaAtenciones puedeRegistrar={admiteActividad(sesion, "signos")} atenciones={notas} puedeBorrarTodo={sesion.titularAdministrativo} conConsulta={false} vacio="Enfermería no ha anotado nada en esta consulta." />
       </CardContent>
     </Card>
   );
   // Enfermería lee la consulta del médico, no la cambia (la base tampoco se lo permite)
   if (sesion.rol === "enfermeria") {
+    if (!admiteActividad(sesion, "historia")) notFound();
     return (
       <div className="mx-auto max-w-5xl space-y-4">
         <Link href={`/pacientes/${consulta.trabajador.id}`} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="size-4" /> Historia de {consulta.trabajador.nombre}
         </Link>
-        <LecturaEnfermeria consulta={consulta} />
+        <LecturaEnfermeria consulta={consulta} puedeRegistrar={admiteActividad(sesion, "signos")} />
         {tarjetaNotas}
       </div>
     );

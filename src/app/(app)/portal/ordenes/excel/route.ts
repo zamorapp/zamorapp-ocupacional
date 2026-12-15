@@ -17,7 +17,7 @@ const nombreArchivo = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").
 // Excel de la relación: mismas filas y período que la pantalla.
 export async function GET(req: Request) {
   const sesion = await obtenerSesion();
-  if ((sinAdministracion(sesion.rol, sesion.titularAdministrativo) && !["gerente_empresa", "auditor"].includes(sesion.rol ?? "")) || !puedePortal(sesion, "relacion")) {
+  if ((sinAdministracion(sesion.rol, sesion.titularAdministrativo) && !["gerente_empresa", "auditor"].includes(sesion.rol ?? "")) || !puedePortal(sesion, "relacion") || !puedePortal(sesion, "descargas")) {
     return new Response("Sin permiso para ver la relación de atendidos", { status: 403 });
   }
   const q = Object.fromEntries(new URL(req.url).searchParams);

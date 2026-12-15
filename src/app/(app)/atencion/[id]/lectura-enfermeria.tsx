@@ -19,7 +19,7 @@ function Parte({ titulo, children }: { titulo: string; children: React.ReactNode
 
 // Lo que enfermería ve de la consulta del médico: solo lectura, para conocer el caso antes de su evolución.
 // La observación privada del médico no se muestra.
-export function LecturaEnfermeria({ consulta }: { consulta: ConsultaCompleta }) {
+export function LecturaEnfermeria({ consulta, puedeRegistrar }: { consulta: ConsultaCompleta; puedeRegistrar: boolean }) {
   const d = consulta.datos;
   const t = consulta.trabajador;
   const signos = ([["ta", "Tensión", "mmHg"], ["fc", "Pulso", "lpm"], ["fr", "Respiración", "rpm"], ["temp", "Temperatura", "°C"], ["sat", "Saturación", "%"], ["peso", "Peso", "kg"], ["talla", "Talla", ""]] as const)
@@ -37,11 +37,11 @@ export function LecturaEnfermeria({ consulta }: { consulta: ConsultaCompleta }) 
               <br />{d.motivoTexto || "Consulta"} · {ETIQUETA_ESTADO_CONSULTA[d.estado]}{consulta.medico ? ` · ${consulta.medico}` : ""}
             </CardDescription>
           </div>
-          <Button asChild>
+          {puedeRegistrar && <Button asChild>
             <Link href={`/enfermeria?trabajador=${t.id}&consulta=${d.id}#nueva`}><PenLine /> Escribir evolución de enfermería</Link>
-          </Button>
+          </Button>}
         </div>
-        <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">Solo lectura: enfermería conoce el caso aquí; la consulta la escribe y la cambia el médico.</p>
+        <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">Esta consulta es de solo lectura. Solo el médico puede modificarla.</p>
       </CardHeader>
       <CardContent className="grid grid-cols-1 gap-5 md:grid-cols-2">
         {d.enfermedadActual.trim() && <Parte titulo="Enfermedad actual"><p className="whitespace-pre-line">{d.enfermedadActual}</p></Parte>}

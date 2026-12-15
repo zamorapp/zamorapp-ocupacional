@@ -47,7 +47,7 @@ export const ENLACES: Enlace[] = [
   { href: "/configuracion/usuarios#invitar", titulo: "Invitar por enlace", icono: UserPlus, roles: ["administrador"], descripcion: "Enlace por WhatsApp con su rol: RR. HH., enfermería, médico…" },
 ];
 
-type Opciones = { titularAdministrativo?: boolean; portal?: boolean; clinico?: boolean; rol?: string | null };
+type Opciones = { actividades?: readonly string[]; titularAdministrativo?: boolean; portal?: boolean; clinico?: boolean; rol?: string | null };
 
 const ruta = (href: string) => href.split(/[?#]/)[0];
 const MAX_ATAJOS = 4;

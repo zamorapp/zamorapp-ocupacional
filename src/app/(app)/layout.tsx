@@ -1,3 +1,5 @@
+import { vigencia } from "@/lib/candados";
+import { VigilarCandados } from "@/components/app/vigilar-candados";
 import { headers } from "next/headers";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
@@ -33,7 +35,8 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
   // Al terminar de responder, una línea «[tiempo]» por pantalla en los registros del servidor (D1 de la auditoría)
   after(() => console.log(resumenTiempos(ruta || "/")));
   const { titularAdministrativo } = sesion;
-  if (ruta && !rutaPermitidaPorRol(sesion.rol, ruta, titularAdministrativo))
+  const actividades = sesion.estadoActividades?.habilitadas ?? [];
+  if (ruta && !rutaPermitidaPorRol(sesion.rol, ruta, titularAdministrativo, actividades))
     redirect(portal ? "/portal" : sesion.rol ? "/panel" : "/login");
   if (!sesion.demo && sesion.rol === "gerente_empresa" && !cabeceras.has("next-router-prefetch")
       && cabeceras.get("purpose") !== "prefetch" && !cabeceras.get("sec-purpose")?.includes("prefetch")) {
@@ -63,12 +66,13 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
   return (
     <div className="flex min-h-dvh">
       {/* Barra lateral o vista de botones (/menu): se decide antes de pintar, sin parpadeo */}
+      <VigilarCandados inicial={vigencia(sesion)} />
       <script dangerouslySetInnerHTML={{ __html: scriptVistaMenu(sesion.vistaMenu) }} />
       <aside data-barra-lateral className="sticky top-0 hidden h-dvh w-64 shrink-0 border-r bg-sidebar lg:block">
-        <BarraLateral enfermeria={enfermeria} rol={sesion.rol} titularAdministrativo={titularAdministrativo} organizacion={sesion.organizacion} titular={sesion.titular} portal={portal} />
+        <BarraLateral actividades={actividades} enfermeria={enfermeria} rol={sesion.rol} titularAdministrativo={titularAdministrativo} organizacion={sesion.organizacion} titular={sesion.titular} portal={portal} />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <Encabezado enfermeria={enfermeria} rol={sesion.rol} titularAdministrativo={titularAdministrativo} usuario={usuario} empresas={opciones} empresaActiva={activa} organizacion={sesion.organizacion} titular={sesion.titular} portal={portal} />
+        <Encabezado actividades={actividades} enfermeria={enfermeria} rol={sesion.rol} titularAdministrativo={titularAdministrativo} usuario={usuario} empresas={opciones} empresaActiva={activa} organizacion={sesion.organizacion} titular={sesion.titular} portal={portal} />
         <AvisoActualizar />
         {!portal && <AvisoHello />}
         {titularAdministrativo && <AvisoConflictos />}
@@ -78,8 +82,8 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
           {children}
         </main>
       </div>
-      <BarraInferior portal={portal} />
-      <BuscadorGlobal titularAdministrativo={titularAdministrativo} portal={portal} empresas={paraRegistrar} empresaActiva={paraRegistrar.some((o) => o.id === activa) ? activa : null} clinico={!portal && sesion.clinico} rol={sesion.rol} />
+      <BarraInferior rol={sesion.rol} actividades={actividades} portal={portal} />
+      <BuscadorGlobal actividades={actividades} titularAdministrativo={titularAdministrativo} portal={portal} empresas={paraRegistrar} empresaActiva={paraRegistrar.some((o) => o.id === activa) ? activa : null} clinico={!portal && sesion.clinico} rol={sesion.rol} />
     </div>
   );
 }

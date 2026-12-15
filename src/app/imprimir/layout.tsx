@@ -1,3 +1,5 @@
+import { vigencia } from "@/lib/candados";
+import { VigilarCandados } from "@/components/app/vigilar-candados";
 import { rutaPermitidaPorRol } from "@/lib/acceso-enfermeria";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
@@ -17,9 +19,10 @@ const plexMono = localFont({
 
 export default async function LayoutImprimir({ children }: { children: React.ReactNode }) {
   const ruta = (await headers()).get("x-ruta") ?? "";
-  const { demo, rol, titularAdministrativo } = await obtenerSesion();
+  const sesion = await obtenerSesion();
+  const { demo, rol, titularAdministrativo } = sesion;
   const ensayo = demo && process.env.ZAMORAPP_PRUEBA_IMPRESION === "1" && /^\/imprimir\/prueba\/[a-z-]+$/.test(ruta);
-  if (!ensayo && !rutaPermitidaPorRol(rol, ruta, titularAdministrativo)) notFound();
+  if (!ensayo && !rutaPermitidaPorRol(rol, ruta, titularAdministrativo, sesion.estadoActividades?.habilitadas ?? [])) notFound();
   // tema-claro: las hojas son papel blanco; sus controles (Nº, fechas, casillas) se leen igual en tema oscuro
-  return <div className={`tema-claro bg-background text-foreground ${publicSans.variable} ${plexMono.variable}`}>{children}<AjusteHojas /></div>;
+  return <div className={`tema-claro bg-background text-foreground ${publicSans.variable} ${plexMono.variable}`}><VigilarCandados inicial={vigencia(sesion)} />{children}<AjusteHojas /></div>;
 }

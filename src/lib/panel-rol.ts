@@ -9,11 +9,11 @@ export type Tareas = { citados: number; en_espera: number; solicitadas: number; 
 
 import { rutaPermitidaPorRol } from "@/lib/acceso-enfermeria";
 
-const ACCIONES_DE = (sesion: Pick<Sesion, "rol" | "clinico" | "titularAdministrativo">) =>
-  (sesion.rol === "enfermeria" ? ACCIONES.enfermeria : sesion.clinico ? ACCIONES.clinico : sesion.rol === "recepcion" ? ACCIONES.recepcion : sesion.rol === "coordinador_sst" ? ACCIONES.sst : ACCIONES.admin).filter(a => rutaPermitidaPorRol(sesion.rol, a.href, sesion.titularAdministrativo));
+const ACCIONES_DE = (sesion: Pick<Sesion, "rol" | "clinico" | "titularAdministrativo" | "estadoActividades">) =>
+  (sesion.rol === "enfermeria" ? ACCIONES.enfermeria : sesion.clinico ? ACCIONES.clinico : sesion.rol === "recepcion" ? ACCIONES.recepcion : sesion.rol === "coordinador_sst" ? ACCIONES.sst : ACCIONES.admin).filter(a => rutaPermitidaPorRol(sesion.rol, a.href, sesion.titularAdministrativo, sesion.estadoActividades?.habilitadas ?? []));
 
 // Accesos rápidos: solo dependen del rol, salen al instante sin esperar a la base
-export const accionesDelRol = (sesion: Pick<Sesion, "rol" | "clinico" | "titularAdministrativo">) => ACCIONES_DE(sesion);
+export const accionesDelRol = (sesion: Pick<Sesion, "rol" | "clinico" | "titularAdministrativo" | "estadoActividades">) => ACCIONES_DE(sesion);
 
 // El médico ve solo sus consultas por firmar y abiertas; el gerente médico y el administrador, todas
 export const soloMias = (sesion: Pick<Sesion, "rol">) => sesion.rol !== "gerente_medico" && sesion.rol !== "administrador";
