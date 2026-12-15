@@ -1,13 +1,14 @@
 "use client";
 
-import { useActionState, useEffect, useState, useTransition } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, HardHat, Loader2, Search, X } from "lucide-react";
 import { Aviso, Campo, CampoSelect, CampoTexto } from "@/components/app/campo";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { buscarPacientes, type PacienteEncontrado } from "../atencion/acciones";
+import type { PacienteEncontrado } from "../atencion/acciones";
+import { MasPacientes, useBusquedaPacientes } from "@/components/app/use-busqueda-pacientes";
 import { reportarEvento } from "./acciones";
 import { horaLocalCaracas } from "@/lib/fecha";
 
@@ -20,16 +21,9 @@ export function ReportarEvento({ habilitado, empresas, deEmpresa = false }: { ha
   const [abierto, setAbierto] = useState(false);
   const [tipo, setTipo] = useState("accidente");
   const [texto, setTexto] = useState("");
-  const [resultados, setResultados] = useState<PacienteEncontrado[]>([]);
   const [paciente, setPaciente] = useState<PacienteEncontrado | null>(null);
-  const [buscando, iniciar] = useTransition();
+  const { resultados, buscando, hayMas, cargarMas, error } = useBusquedaPacientes(texto, undefined, abierto && !paciente);
   const [estado, accion, enviando] = useActionState(reportarEvento, null);
-
-  useEffect(() => {
-    if (paciente) return;
-    const t = setTimeout(() => iniciar(async () => setResultados(await buscarPacientes(texto))), 250);
-    return () => clearTimeout(t);
-  }, [texto, paciente]);
 
   useEffect(() => {
     if (estado?.ok && estado.id) {
@@ -74,11 +68,14 @@ export function ReportarEvento({ habilitado, empresas, deEmpresa = false }: { ha
               <>
                 <label className="relative block">
                   <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Cédula o nombre" className="h-10 w-full rounded-md border bg-transparent pl-9 pr-9 text-sm" />
+                  <input value={texto} onChange={(e) => setTexto(e.target.value)} aria-label="Buscar trabajador" placeholder="Cédula o nombre" className="h-10 w-full rounded-md border bg-transparent pl-9 pr-9 text-sm" />
                   {buscando && <Loader2 className="absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
                 </label>
-                {resultados.length > 0 && (
-                  <ul className="mt-1 max-h-40 divide-y overflow-y-auto rounded-md border">
+                {texto.trim().length >= 2 && !buscando && !error && resultados.length === 0 && (
+                  <p role="status" className="mt-1 text-xs text-muted-foreground">Sin coincidencias. Prueba con la cédula o parte del apellido.</p>
+                )}
+                {(resultados.length > 0 || hayMas || error || buscando) && (
+                  <ul className="mt-1 max-h-40 divide-y overflow-y-auto rounded-md border empty:hidden">
                     {resultados.map((p) => (
                       <li key={p.id}>
                         <button type="button" onClick={() => setPaciente(p)} className="w-full px-3 py-2 text-left text-sm hover:bg-muted">
@@ -86,6 +83,7 @@ export function ReportarEvento({ habilitado, empresas, deEmpresa = false }: { ha
                         </button>
                       </li>
                     ))}
+                    <MasPacientes hayMas={hayMas} buscando={buscando} cargarMas={cargarMas} error={error} />
                   </ul>
                 )}
               </>

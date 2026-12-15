@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState, useTransition } from "react";
+import { useActionState, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { CalendarCheck2, CalendarDays, CalendarPlus, Loader2, Search, X } from "lucide-react";
 import { Aviso, Campo, CampoSelect } from "@/components/app/campo";
@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { RegistroRapido } from "@/components/app/registro-rapido";
-import { buscarPacientes, type PacienteEncontrado } from "./acciones";
+import { MasPacientes, useBusquedaPacientes } from "@/components/app/use-busqueda-pacientes";
+import type { PacienteEncontrado } from "./acciones";
 import { crearCita, crearCitaEnEmpresa, type ResultadoAlta } from "./citas-acciones";
 import { ConfirmacionAgente } from "./confirmacion-agente";
 
@@ -51,26 +52,19 @@ export function NuevaCita(props: Props) {
 function ContenidoCita({ empresaFija, fecha, motivos, empresas, empresaActiva, puedeRegistrar = true, otra }: Props & { otra: () => void }) {
   const [intento] = useState(() => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join(""));
   const [texto, setTexto] = useState("");
-  const [resultados, setResultados] = useState<PacienteEncontrado[]>([]);
-  // Texto cuya búsqueda ya terminó: el registro sale solo después de una búsqueda sin resultados y sigue
-  // montado mientras se corrige el texto (no se pierde lo que el médico ya escribió en él)
-  const [buscado, setBuscado] = useState<string | null>(null);
   const [paciente, setPaciente] = useState<PacienteEncontrado | null>(null);
-  const [buscando, iniciar] = useTransition();
   const guardar = useMemo(() => empresaFija ? crearCitaEnEmpresa.bind(null, empresaFija) : crearCita, [empresaFija]);
   const [estado, accion, enviando] = useActionState<ResultadoAlta | null, FormData>(guardar, null);
   const [porConfirmar, setPorConfirmar] = useState(false);
   const [llego, setLlego] = useState(false);
 
+  const { resultados, buscando, hayMas, cargarMas, error } = useBusquedaPacientes(texto, empresaFija, !paciente && !estado?.ok);
+  const [mostrarRegistro, setMostrarRegistro] = useState(false);
+
+  // El contenido del diálogo se desmonta al cerrarlo. No confundir una búsqueda fallida con un registro nuevo.
   useEffect(() => {
-    if (estado?.ok || paciente) return;
-    const t = setTimeout(() => iniciar(async () => {
-      const r = await buscarPacientes(texto, empresaFija);
-      setResultados(r);
-      setBuscado(texto);
-    }), 250);
-    return () => clearTimeout(t);
-  }, [estado?.ok, texto, paciente, empresaFija]);
+    if (!buscando && !error) setMostrarRegistro(!estado?.ok && !paciente && texto.trim().length >= 2 && resultados.length === 0);
+  }, [estado?.ok, paciente, texto, buscando, error, resultados.length]);
 
   if (estado?.ok) {
     const agenda = `/atencion?dia=${estado.fecha}${estado.citaId ? "#cita-" + estado.citaId : ""}`;
@@ -78,7 +72,7 @@ function ContenidoCita({ empresaFija, fecha, motivos, empresas, empresaActiva, p
       <>
         <DialogHeader className="gap-2 pr-5 text-left">
           <CalendarCheck2 className="size-7 text-primary" aria-hidden />
-          <DialogTitle className="text-lg leading-snug sm:text-xl"><span role="status">{estado.mensaje}</span></DialogTitle>
+          <DialogTitle className="text-lg leading-snug text-balance sm:text-xl"><span role="status">{estado.mensaje}</span></DialogTitle>
           <DialogDescription>
             {estado.estado === "provisional" ? "Queda pendiente la confirmación de la empresa."
               : estado.estado === "en_espera" ? "La llegada quedó registrada."
@@ -123,11 +117,11 @@ function ContenidoCita({ empresaFija, fecha, motivos, empresas, empresaActiva, p
           <>
             <label className="relative block">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <input autoFocus value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Cédula o nombre" className="h-10 w-full rounded-md border bg-transparent pl-9 pr-9 text-sm" />
+              <input autoFocus value={texto} onChange={(e) => setTexto(e.target.value)} aria-label="Buscar paciente" placeholder="Cédula o nombre" className="h-10 w-full rounded-md border bg-transparent pl-9 pr-9 text-sm" />
               {buscando && <Loader2 className="absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
             </label>
-            {resultados.length > 0 && (
-              <ul className="mt-1 max-h-40 divide-y overflow-y-auto rounded-md border">
+            {(resultados.length > 0 || hayMas || error || buscando) && (
+              <ul className="mt-1 max-h-40 divide-y overflow-y-auto rounded-md border empty:hidden">
                 {resultados.map((p) => (
                   <li key={p.id}>
                     <button type="button" onClick={() => setPaciente(p)} className="w-full px-3 py-2 text-left text-sm hover:bg-muted">
@@ -135,14 +129,15 @@ function ContenidoCita({ empresaFija, fecha, motivos, empresas, empresaActiva, p
                     </button>
                   </li>
                 ))}
+                <MasPacientes hayMas={hayMas} buscando={buscando} cargarMas={cargarMas} error={error} />
               </ul>
             )}
           </>
         )}
       </div>
-      {puedeRegistrar && !paciente && texto.trim().length >= 2 && (buscado?.trim().length ?? 0) >= 2 && resultados.length === 0 && (
-        <div className="space-y-2">
-          <p className="text-center text-sm text-muted-foreground">Ningún paciente coincide con «{buscado?.trim()}».</p>
+      {puedeRegistrar && !paciente && mostrarRegistro && resultados.length === 0 && (
+        <div className="space-y-2" hidden={!!error} inert={buscando}>
+          {!buscando && <p className="text-center text-sm text-muted-foreground">Ningún paciente coincide con «{texto.trim()}».</p>}
           <RegistroRapido texto={texto} empresas={empresas} empresaActiva={empresaActiva} clinico={false} alRegistrar={setPaciente} />
         </div>
       )}

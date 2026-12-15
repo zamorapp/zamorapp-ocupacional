@@ -1,4 +1,5 @@
 // Lecturas de la copia del teléfono para las pantallas de /movil (todo en memoria tras abrir con el PIN).
+import { coincidePersona, indicePersona, prepararBusquedaPersona } from "../busqueda-persona";
 import type { Fila, Motor } from "./motor";
 
 export type Paciente = { id: string; cedula: string; nombres: string; apellidos: string; numero: number | null; empresa: string; estado: string };
@@ -25,23 +26,27 @@ export function paciente(m: Motor, id: string): (Paciente & { fila: Fila }) | nu
            empresa: nombreEmpresa(m, t.empresa_id), estado: s(t.estado), fila: t };
 }
 
-// Cédula (con o sin V-, puntos) o palabras del nombre en cualquier orden, sin acentos
-export function buscarPacientes(m: Motor, texto: string, limite = 30): Paciente[] {
-  const q = sinAcentos(texto.trim());
-  if (!q) return [];
-  const digitos = q.replace(/\D/g, "");
-  const palabras = q.split(/\s+/).filter(Boolean);
+// El motor sustituye la fila al sincronizar. La clave débil evita retener las filas que salen de la copia.
+const indicesPacientes = new WeakMap<Fila, string>();
+
+export function buscarPacientes(m: Motor, texto: string, limite?: number): Paciente[] {
+  const consulta = prepararBusquedaPersona(texto);
+  if (consulta.vacia) return [];
   const salida: Paciente[] = [];
   for (const t of m.tabla("public.trabajadores").values()) {
-    const ced = s(t.cedula).replace(/\D/g, "");
-    const nombre = sinAcentos(`${s(t.nombres)} ${s(t.apellidos)}`);
-    const ok = (digitos.length >= 3 && ced.includes(digitos)) || palabras.every((p) => nombre.includes(p));
-    if (ok) salida.push(paciente(m, s(t.id))!);
-    if (salida.length >= limite * 3) break;
+    let indice = indicesPacientes.get(t);
+    if (indice === undefined) {
+      indice = indicePersona(s(t.nombres), s(t.apellidos), s(t.cedula));
+      indicesPacientes.set(t, indice);
+    }
+    if (!coincidePersona(indice, consulta)) continue;
+    const p = paciente(m, s(t.id));
+    if (p) salida.push(p);
   }
-  // Primero la cédula exacta, luego por apellido
-  return salida.sort((a, b) => Number(b.cedula.replace(/\D/g, "") === digitos) - Number(a.cedula.replace(/\D/g, "") === digitos)
-    || a.apellidos.localeCompare(b.apellidos)).slice(0, limite);
+  // Ordenar la copia completa antes de limitar, aunque la cédula exacta esté al final.
+  const exacta = (p: Paciente) => Number(consulta.digitos !== "" && p.cedula.replace(/\D/g, "") === consulta.digitos);
+  salida.sort((a, b) => exacta(b) - exacta(a) || a.apellidos.localeCompare(b.apellidos) || a.nombres.localeCompare(b.nombres));
+  return limite == null ? salida : salida.slice(0, limite);
 }
 
 export function consultasDe(m: Motor, trabajadorId: string) {

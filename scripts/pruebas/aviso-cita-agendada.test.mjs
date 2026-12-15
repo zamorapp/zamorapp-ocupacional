@@ -79,6 +79,10 @@ function vista(resultado, empresaFija) {
       useMemo: f => f(), useActionState: () => [resultado, () => {}, false],
     },
     "./citas-acciones": { crearCita() {}, crearCitaEnEmpresa() {} },
+    "@/components/app/use-busqueda-pacientes": { useBusquedaPacientes: (_texto, _empresa, activa) => {
+      assert.equal(activa, false, "la búsqueda se detiene al guardar");
+      return { resultados: [], buscando: false, hayMas: false, error: false };
+    } },
     "./confirmacion-agente": { ConfirmacionAgente: "agente" },
     "next/link": { default: "enlace" },
   });

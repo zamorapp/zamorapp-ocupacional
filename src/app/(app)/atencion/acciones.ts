@@ -1,6 +1,11 @@
 "use server";
 
 import { sinAdministracion } from "@/lib/sesion-roles";
+import { rutaPermitidaPorRol } from "@/lib/acceso-enfermeria";
+import { consultarTrabajadores, type PaginaPacientes } from "@/lib/busqueda-trabajadores";
+import { coincidePersona, indicePersona, inicioPaginaPersonas, prepararBusquedaPersona, TAMANO_PAGINA_PERSONAS } from "@/lib/busqueda-persona";
+import { TRABAJADORES_DEMO } from "@/lib/pacientes";
+import { supabaseConfigurado } from "@/lib/config";
 import { revalidatePath } from "next/cache";
 import { prepararConstanciasLuego } from "@/lib/constancias-listas";
 // Los reportes recuerdan sus cálculos unos minutos: cada cambio clínico los borra
@@ -144,25 +149,26 @@ export async function agregarAlCatalogo(lista: "diagnostico" | "medicina", nombr
 
 // inactiva: el trabajador es de una empresa que ya no se atiende. Se sigue encontrando (puede volver como candidato
 // a otra empresa) pero sale al final y marcado; para atenderlo hay que pasarlo antes a una empresa activa.
-export type PacienteEncontrado = { id: string; nombre: string; cedula: string; empresa: string; inactiva?: boolean; inactivo?: boolean };
+// Turbopack trata una reexportación desde "use server" como una acción. El alias se borra al compilar.
+export type PacienteEncontrado = PaginaPacientes["resultados"][number];
 
-export async function buscarPacientes(texto: string, empresaId?: string): Promise<PacienteEncontrado[]> {
-  const q = texto.trim().replace(/[%,()]/g, "");
-  if (q.length < 2 || (await obtenerSesion()).demo) return [];
-  const supabase = await crearClienteServidor();
-  const soloNumeros = q.replace(/\D/g, "");
-  let consulta = supabase.from("trabajadores").select("id, nombres, apellidos, cedula, estado, empresas(razon_social, activa)").limit(12);
-  if (empresaId) consulta = consulta.eq("empresa_id", empresaId);
-  consulta = soloNumeros.length >= 4
-    ? consulta.ilike("cedula", `%${soloNumeros}%`)
-    : consulta.or(`nombres.ilike.%${q}%,apellidos.ilike.%${q}%`);
-  const { data } = await consulta.order("apellidos");
-  const filas = (data ?? []).map((t) => {
-    const e = t.empresas as unknown as { razon_social: string; activa: boolean } | null;
-    return { id: t.id, nombre: `${t.nombres} ${t.apellidos}`, cedula: t.cedula, empresa: e?.razon_social ?? "", inactiva: e?.activa === false, inactivo: t.estado === "inactivo" };
-  });
-  // Primero los activos de empresas activas; trabajadores inactivos y empresas inactivas al final (sort estable)
-  return filas.sort((a, b) => Number(a.inactiva || a.inactivo) - Number(b.inactiva || b.inactivo));
+export async function buscarPacientes(texto: string, empresaId?: string, pagina = 0): Promise<PaginaPacientes> {
+  if (texto.trim().length < 2) return { resultados: [], hayMas: false };
+  if (!supabaseConfigurado) {
+    const inicio = inicioPaginaPersonas(pagina);
+    const q = prepararBusquedaPersona(texto);
+    const filas = TRABAJADORES_DEMO.filter((t) => (!empresaId || t.empresaId === empresaId) &&
+      coincidePersona(indicePersona(t.nombres, t.apellidos, t.cedula), q));
+    const resultados = filas.slice(inicio, inicio + TAMANO_PAGINA_PERSONAS)
+      .map((t) => ({ id: t.id, nombre: `${t.nombres} ${t.apellidos}`, cedula: t.cedula, empresa: t.empresa }));
+    return { resultados, hayMas: filas.length > inicio + TAMANO_PAGINA_PERSONAS };
+  }
+  const sesion = await obtenerSesion();
+  if (sesion.demo || (sesion.rol === "enfermeria" &&
+    !rutaPermitidaPorRol(sesion.rol, "/pacientes", false, sesion.estadoActividades?.habilitadas ?? []))) {
+    return { resultados: [], hayMas: false };
+  }
+  return consultarTrabajadores(await crearClienteServidor(), texto, empresaId, pagina);
 }
 
 // Candidato que viene de una empresa inactiva: pasa a la empresa activa a la que aspira, como aspirante y sin cargo
