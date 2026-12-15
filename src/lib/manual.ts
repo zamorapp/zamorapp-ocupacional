@@ -32,7 +32,7 @@ export const MANUAL: TemaManual[] = [
     para: "todos",
     resumen: "Llega a cualquier trabajador, pantalla o ajuste en dos teclas, desde cualquier pantalla.",
     pasos: [
-      "Pulsa Ctrl+K (o la tecla /) y escribe la cédula o el nombre. En el celular, toca «Buscar» en la barra de abajo.",
+      "Pulsa Ctrl+K (o la tecla /). En el celular, toca «Buscar» en la barra de abajo. Escribe la cédula o partes de los nombres y apellidos en cualquier orden. Puedes omitir tildes y segundos nombres. Pulsa «Ver más coincidencias» para seguir buscando y verifica la cédula y la empresa antes de elegir.",
       "Con las flechas eliges; Enter abre la ficha del trabajador.",
       "Servicio médico: para atenderlo de una vez, toca «Atender» en el resultado o pulsa Ctrl+Enter: se abre la consulta nueva sin pasar por la ficha.",
       "También encuentra pantallas, pestañas y ajustes por su nombre o por palabras comunes: «precios» o «tarifas» (Facturación › Servicios y precios), «membrete» (Organización), «vademécum» (lista de medicinas), «respaldo», «huella», «morbilidad», «importar excel». Sirve una frase como «dónde coloco los precios». Con palabras salen primero las pantallas; con una cédula, los trabajadores. Cada quien ve solo lo que su rol puede abrir.",
@@ -216,7 +216,8 @@ export const MANUAL: TemaManual[] = [
       "El paciente llena todo lo de su ficha (cédula, nacimiento, estado civil, instrucción, mano dominante, profesión, fecha de ingreso), sus antecedentes y hábitos de tu catálogo y, con sus palabras, qué lo motiva a consultar. Sin el motivo no puede enviar. Al enviar, descarga sus hojas en PDF.",
       "Te llega a «Pacientes por revisar» con aviso en la campana y el celular. Revisa los datos (los de salud solo los ve el personal clínico), elige el día y toca «Aceptar y agendar»: crea o completa su ficha y la cita. En su primera consulta, el motivo, los antecedentes y los hábitos ya salen escritos; tú escribes la enfermedad actual y el examen físico.",
       "Resultados: apenas el paciente envía sus datos puede volver al mismo enlace (30 días) y tocar «Elegir fotos o PDF» o «Tomar foto» (hasta 10 MB cada uno, máximo 15). Si ya tiene ficha aceptada, cada archivo entra directo a su historia, en adjuntos. Si todavía está en «Por revisar», el archivo espera guardado (no entra a ninguna historia porque su cédula no está verificada) y pasa solo a su ficha cuando lo aceptas, con cita o sin ella; si lo descartas, nunca entra. Te avisa en la campana y el celular. Necesita internet: sin conexión no se envía.",
-      "Hojas para el paciente (Atención médica): todas las dietas y los temas de bienestar ordenados por área (dolor y articulaciones, vértigo y equilibrio, heridas y piel, salud mental, estilo de vida, gerentes). «Leer y editar» abre la hoja: toca un renglón para cambiarlo, la ✕ para quitarlo o «Agregar» para sumar uno.",
+      "En Atención médica, abre «Hojas para el paciente». Busca las recomendaciones de bienestar por tema, tarea o puesto. En «Higiene postural por trabajo» encontrarás las guías ilustradas de oficina, taller, almacén y trabajo en general. Abre «Fuentes» para saber qué respalda cada referencia del texto base.",
+      "En «Leer y editar» toca un renglón para cambiarlo, la ✕ para quitarlo o «Agregar» para sumar uno. Al preparar una entrega, las fichas marcadas siguen seleccionadas aunque cambies la búsqueda.",
       "«Guardar como mi versión» (administrador o gerente médico) la deja así en todas las consultas y enlaces; sale con la etiqueta «Tu versión». «Volver al original» regresa al texto de zamorApp. En cada consulta aún puedes ajustarla solo para ese paciente.",
     ],
     consejos: [

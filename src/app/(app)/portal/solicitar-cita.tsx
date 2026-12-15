@@ -1,13 +1,14 @@
 "use client";
 
 import { CompartirOrden } from "@/components/app/compartir-orden";
-import { useActionState, useEffect, useState, useTransition } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { CalendarPlus, CheckCircle2, FileText, Loader2, Search, UserPlus, X } from "lucide-react";
 import { Aviso, Campo, CampoSelect } from "@/components/app/campo";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { buscarPacientes, type PacienteEncontrado } from "../atencion/acciones";
+import type { PacienteEncontrado } from "../atencion/acciones";
+import { MasPacientes, useBusquedaPacientes } from "@/components/app/use-busqueda-pacientes";
 import { solicitarCita } from "./acciones";
 import { normalizarCedula } from "@/lib/importar";
 import { celularOrden } from "@/lib/orden-individual";
@@ -23,7 +24,6 @@ function Paso({ n }: { n: number }) {
 export function SolicitarCita({ motivos, manana, empresas, empresaActiva }: { motivos: { id: string; nombre: string }[]; manana: string; empresas: { id: string; nombre: string }[]; empresaActiva: string | null }) {
   const [abierto, setAbierto] = useState(false);
   const [texto, setTexto] = useState("");
-  const [resultados, setResultados] = useState<PacienteEncontrado[]>([]);
   // Varios trabajadores con la misma fecha y motivo en una sola solicitud
   const [elegidos, setElegidos] = useState<PacienteEncontrado[]>([]);
   // Trabajadores que aún no están en la nómina: se registran al enviar la solicitud
@@ -38,13 +38,8 @@ export function SolicitarCita({ motivos, manana, empresas, empresaActiva }: { mo
     ...nuevos.map((n) => ({ clave: normalizarCedula(n.cedula) || n.cedula, nombre: n.nombres + " " + n.apellidos })),
   ];
   const total = elegidos.length + nuevos.length;
-  const [buscando, iniciar] = useTransition();
+  const { resultados, buscando, hayMas, cargarMas, error } = useBusquedaPacientes(texto, undefined, abierto);
   const [estado, accion, enviando] = useActionState(solicitarCita, null);
-
-  useEffect(() => {
-    const t = setTimeout(() => iniciar(async () => setResultados(await buscarPacientes(texto))), 300);
-    return () => clearTimeout(t);
-  }, [texto]);
 
   useEffect(() => {
     if (estado?.ok) { setAbierto(false); setNumeros({}); setElegidos([]); setNuevos([]); setFicha(null); setTexto(""); }
@@ -62,7 +57,7 @@ export function SolicitarCita({ motivos, manana, empresas, empresaActiva }: { mo
       <DialogTrigger asChild>
         <Button size="lg"><CalendarPlus /> Solicitar cita</Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Solicitar cita</DialogTitle>
           <DialogDescription>Para uno o varios trabajadores a la vez. El servicio médico confirma o propone otra hora, y te llega un aviso en cada paso.</DialogDescription>
@@ -94,8 +89,8 @@ export function SolicitarCita({ motivos, manana, empresas, empresaActiva }: { mo
               <input autoFocus value={texto} onChange={(e) => setTexto(e.target.value)} aria-label="Buscar trabajador" placeholder={elegidos.length ? "Agregar otro: cédula o nombre" : "Cédula o nombre"} className="h-10 w-full rounded-md border bg-transparent pl-9 pr-9 text-sm" />
               {buscando && <Loader2 className="absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
             </label>
-            {texto.trim().length >= 2 && !buscando && pendientes.length === 0 && !ficha && (
-              <p className="mt-1 text-xs text-muted-foreground">No está en la nómina. <button type="button" className="font-medium text-primary hover:underline" onClick={() => { const d = texto.replace(/\D/g, ""); setFicha({ cedula: d.length >= 5 ? d : "", nombres: d.length >= 5 ? "" : texto.trim(), apellidos: "" }); setTexto(""); }}>Agregarlo como trabajador nuevo</button></p>
+            {texto.trim().length >= 2 && !buscando && !error && !hayMas && resultados.length === 0 && !ficha && (
+              <p className="mt-1 text-xs text-muted-foreground">Sin coincidencias. Prueba con la cédula o parte del apellido. <button type="button" className="font-medium text-primary hover:underline" onClick={() => { const d = texto.replace(/\D/g, ""); setFicha({ cedula: d.length >= 5 ? d : "", nombres: d.length >= 5 ? "" : texto.trim(), apellidos: "" }); setTexto(""); }}>Agregarlo como trabajador nuevo</button></p>
             )}
             {!ficha && (
               <button type="button" onClick={() => setFicha({ cedula: "", nombres: "", apellidos: "" })} className="mt-2 flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"><UserPlus className="size-4" /> Trabajador nuevo (no está en la nómina)</button>
@@ -121,14 +116,18 @@ export function SolicitarCita({ motivos, manana, empresas, empresaActiva }: { mo
               </div>
             )}
             {nuevos.length > 0 && <input type="hidden" name="empresa_nuevos" value={empresaNuevos} />}
-            {texto.trim().length >= 2 && pendientes.length > 0 && (
-              <ul className="mt-1 max-h-40 divide-y overflow-y-auto rounded-md border">
-                {pendientes.length > 1 && (
-                  <li><button type="button" onClick={() => { setElegidos((l) => [...l, ...pendientes].slice(0, 200)); setTexto(""); }} className="w-full px-3 py-2 text-left text-sm font-medium text-primary hover:bg-muted">Agregar los {pendientes.length}</button></li>
+            {!buscando && !error && !hayMas && resultados.length > 0 && pendientes.length === 0 && (
+              <p className="mt-1 text-xs text-muted-foreground">Ya agregaste a todas las personas que coinciden.</p>
+            )}
+            {(pendientes.length > 0 || hayMas || error || buscando) && (
+              <ul className="mt-1 max-h-40 divide-y overflow-y-auto rounded-md border empty:hidden">
+                {pendientes.length > 1 && total + pendientes.length <= 200 && (
+                  <li><button type="button" onClick={() => { setElegidos((l) => [...l, ...pendientes]); setTexto(""); }} className="w-full px-3 py-2 text-left text-sm font-medium text-primary hover:bg-muted">Agregar los {pendientes.length} de esta lista</button></li>
                 )}
                 {pendientes.map((p) => (
                   <li key={p.id}><button type="button" onClick={() => agregar(p)} className="w-full px-3 py-2 text-left text-sm hover:bg-muted">{p.nombre} <span className="text-muted-foreground">· {p.cedula}</span></button></li>
                 ))}
+                <MasPacientes hayMas={hayMas} buscando={buscando} cargarMas={cargarMas} error={error} />
               </ul>
             )}
           </div>

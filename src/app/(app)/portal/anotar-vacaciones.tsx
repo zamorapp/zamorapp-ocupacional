@@ -5,7 +5,8 @@ import { CheckCircle2, Loader2, Palmtree, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { buscarPacientes, type PacienteEncontrado } from "../atencion/acciones";
+import type { PacienteEncontrado } from "../atencion/acciones";
+import { MasPacientes, useBusquedaPacientes } from "@/components/app/use-busqueda-pacientes";
 import { editarVacaciones, guardarVacaciones, listarVacaciones, type Vacacion } from "../pacientes/[id]/vacaciones-acciones";
 
 // Días entre dos fechas AAAA-MM-DD (solo aritmética del calendario; nunca la hora de la PC)
@@ -23,7 +24,6 @@ function Paso({ n }: { n: number }) {
 export function AnotarVacaciones() {
   const [abierto, setAbierto] = useState(false);
   const [texto, setTexto] = useState("");
-  const [resultados, setResultados] = useState<PacienteEncontrado[]>([]);
   const [elegido, setElegido] = useState<PacienteEncontrado | null>(null);
   const [desde, setDesde] = useState("");
   const [regreso, setRegreso] = useState("");
@@ -31,13 +31,8 @@ export function AnotarVacaciones() {
   const [anotadas, setAnotadas] = useState<Vacacion[]>([]);
   const [editando, setEditando] = useState<string | null>(null);
   const [listo, setListo] = useState<string | null>(null);
-  const [buscando, iniciarBusqueda] = useTransition();
+  const { resultados, buscando, hayMas, cargarMas, error: errorBusqueda } = useBusquedaPacientes(texto, undefined, abierto && !elegido);
   const [guardando, iniciar] = useTransition();
-
-  useEffect(() => {
-    const t = setTimeout(() => iniciarBusqueda(async () => setResultados(texto.trim().length >= 2 ? await buscarPacientes(texto) : [])), 300);
-    return () => clearTimeout(t);
-  }, [texto]);
 
   // Al elegir al trabajador: sus vacaciones ya anotadas, para corregirlas si hace falta
   useEffect(() => {
@@ -65,7 +60,7 @@ export function AnotarVacaciones() {
       <DialogTrigger asChild>
         <Button variant="outline" size="lg"><Palmtree /> Anotar vacaciones</Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Anotar vacaciones</DialogTitle>
           <DialogDescription>Así el servicio médico sabe cuándo regresa y le programa la evaluación post vacacional.</DialogDescription>
@@ -94,12 +89,13 @@ export function AnotarVacaciones() {
                   <input autoFocus value={texto} onChange={(e) => setTexto(e.target.value)} aria-label="Buscar trabajador" placeholder="Cédula o nombre" className="h-10 w-full rounded-md border bg-transparent pl-9 pr-9 text-sm" />
                   {buscando && <Loader2 className="absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
                 </label>
-                {texto.trim().length >= 2 && !buscando && resultados.length === 0 && <p className="mt-1 text-xs text-muted-foreground">No está en tu nómina. Prueba con la cédula sin puntos o con el apellido.</p>}
-                {resultados.length > 0 && (
-                  <ul className="mt-1 max-h-40 divide-y overflow-y-auto rounded-md border">
+                {texto.trim().length >= 2 && !buscando && !errorBusqueda && resultados.length === 0 && <p className="mt-1 text-xs text-muted-foreground">No se encontraron coincidencias. Prueba con la cédula o parte del apellido.</p>}
+                {(resultados.length > 0 || hayMas || errorBusqueda || buscando) && (
+                  <ul className="mt-1 max-h-40 divide-y overflow-y-auto rounded-md border empty:hidden">
                     {resultados.map((p) => (
                       <li key={p.id}><button type="button" onClick={() => { setElegido(p); setTexto(""); }} className="w-full px-3 py-2 text-left text-sm hover:bg-muted">{p.nombre} <span className="text-muted-foreground">· {p.cedula}</span></button></li>
                     ))}
+                    <MasPacientes hayMas={hayMas} buscando={buscando} cargarMas={cargarMas} error={errorBusqueda} />
                   </ul>
                 )}
               </>

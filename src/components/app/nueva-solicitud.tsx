@@ -1,27 +1,23 @@
 "use client";
 
-import { useActionState, useEffect, useState, useTransition } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { FilePlus2, Loader2, Search, X } from "lucide-react";
 import { Aviso, CampoSelect, CampoTexto } from "@/components/app/campo";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { buscarPacientes, type PacienteEncontrado } from "@/app/(app)/atencion/acciones";
+import type { PacienteEncontrado } from "@/app/(app)/atencion/acciones";
+import { MasPacientes, useBusquedaPacientes } from "@/components/app/use-busqueda-pacientes";
 import { crearSolicitud } from "@/app/(app)/solicitudes/acciones";
 
 // Solicitud extra al servicio médico: desde el portal (la empresa) o registrada por el servicio
 export function NuevaSolicitud({ tipos, empresas, servicio }: { tipos: { id: string; nombre: string }[]; empresas: { id: string; nombre: string }[]; servicio?: boolean }) {
   const [abierto, setAbierto] = useState(false);
   const [texto, setTexto] = useState("");
-  const [resultados, setResultados] = useState<PacienteEncontrado[]>([]);
   const [trabajador, setTrabajador] = useState<PacienteEncontrado | null>(null);
-  const [buscando, iniciar] = useTransition();
+  const { resultados, buscando, hayMas, cargarMas, error } = useBusquedaPacientes(texto, undefined, abierto && !trabajador);
   const [estado, accion, enviando] = useActionState(crearSolicitud, null);
 
-  useEffect(() => {
-    const t = setTimeout(() => iniciar(async () => setResultados(await buscarPacientes(texto))), 300);
-    return () => clearTimeout(t);
-  }, [texto]);
   useEffect(() => {
     if (estado?.ok) { setAbierto(false); setTrabajador(null); setTexto(""); }
   }, [estado]);
@@ -32,7 +28,7 @@ export function NuevaSolicitud({ tipos, empresas, servicio }: { tipos: { id: str
         <DialogTrigger asChild>
           <Button variant={servicio ? "outline" : "default"}><FilePlus2 /> {servicio ? "Registrar solicitud" : "Nueva solicitud"}</Button>
         </DialogTrigger>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{servicio ? "Registrar solicitud de la empresa" : "Solicitud al servicio médico"}</DialogTitle>
             <DialogDescription>Informes, copias de constancias, evaluaciones de puesto y lo que la empresa necesite. Llega un aviso en cada cambio de estado.</DialogDescription>
@@ -57,11 +53,15 @@ export function NuevaSolicitud({ tipos, empresas, servicio }: { tipos: { id: str
                     <input value={texto} onChange={(e) => setTexto(e.target.value)} aria-label="Buscar trabajador" placeholder="Cédula o nombre" className="h-10 w-full rounded-md border bg-transparent pl-9 pr-9 text-sm" />
                     {buscando && <Loader2 className="absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
                   </label>
-                  {texto.trim().length >= 2 && resultados.length > 0 && (
-                    <ul className="mt-1 max-h-40 divide-y overflow-y-auto rounded-md border">
+                  {texto.trim().length >= 2 && !buscando && !error && resultados.length === 0 && (
+                    <p role="status" className="mt-1 text-xs text-muted-foreground">Sin coincidencias. Prueba con la cédula o parte del apellido.</p>
+                  )}
+                  {(resultados.length > 0 || hayMas || error || buscando) && (
+                    <ul className="mt-1 max-h-40 divide-y overflow-y-auto rounded-md border empty:hidden">
                       {resultados.map((p) => (
                         <li key={p.id}><button type="button" onClick={() => { setTrabajador(p); setTexto(""); }} className="w-full px-3 py-2 text-left text-sm hover:bg-muted">{p.nombre} <span className="text-muted-foreground">· {p.cedula} · {p.empresa}</span></button></li>
                       ))}
+                      <MasPacientes hayMas={hayMas} buscando={buscando} cargarMas={cargarMas} error={error} />
                     </ul>
                   )}
                 </>

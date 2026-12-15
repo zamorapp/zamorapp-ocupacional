@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { BookOpen, Check, HeartPulse, Loader2, Printer, Search, X } from "lucide-react";
 import { Aviso, CampoSelect } from "@/components/app/campo";
@@ -11,7 +11,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { PROCEDIMIENTOS_ENFERMERIA, SIGNOS_ENFERMERIA, TIPOS_ENFERMERIA, tipoEnfermeria, type TipoEnfermeria } from "@/lib/enfermeria-tipos";
 import { cn } from "@/lib/utils";
-import { buscarPacientes, type PacienteEncontrado } from "../atencion/acciones";
+import type { PacienteEncontrado } from "../atencion/acciones";
+import { MasPacientes, useBusquedaPacientes } from "@/components/app/use-busqueda-pacientes";
 import { consultasDelTrabajador, registrarAtencion, type ConsultaParaLeer } from "./acciones";
 
 type Motivo = { nombre: string; codigo: string | null };
@@ -26,24 +27,17 @@ export function NuevaAtencion({ fecha, hoy, motivos, empresas, empresa, inicial 
   const [estado, accion, enviando] = useActionState(registrarAtencion, null);
   const [tipo, setTipo] = useState<TipoEnfermeria>(inicial ? "evolucion" : "signos");
   const [texto, setTexto] = useState("");
-  const [resultados, setResultados] = useState<PacienteEncontrado[]>([]);
   const [paciente, setPaciente] = useState<PacienteEncontrado | null>(inicial?.paciente ?? null);
   const [consultas, setConsultas] = useState<ConsultaParaLeer[]>([]);
   const [consultaId, setConsultaId] = useState<string>(inicial?.consultaId ?? "");
   const [motivo, setMotivo] = useState("");
   const [cie10, setCie10] = useState("");
-  const [buscando, iniciar] = useTransition();
   const formulario = useRef<HTMLFormElement>(null);
   const buscador = useRef<HTMLInputElement>(null);
   const tratamiento = useRef<HTMLTextAreaElement>(null);
   const def = tipoEnfermeria(tipo);
   const inspeccion = tipo === "inspeccion";
-
-  useEffect(() => {
-    if (paciente) return;
-    const t = setTimeout(() => iniciar(async () => setResultados(await buscarPacientes(texto))), 250);
-    return () => clearTimeout(t);
-  }, [texto, paciente]);
+  const { resultados, buscando, hayMas, cargarMas, error } = useBusquedaPacientes(texto, undefined, !paciente && !inspeccion);
 
   // Elegido el trabajador: sus últimas consultas del médico, para leerlas y anotar la evolución en una
   useEffect(() => {
@@ -111,8 +105,11 @@ export function NuevaAtencion({ fecha, hoy, motivos, empresas, empresa, inicial 
                       className="h-11 w-full rounded-md border bg-transparent pl-9 pr-9 text-sm" />
                     {buscando && <Loader2 className="absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
                   </label>
-                  {resultados.length > 0 && (
-                    <ul className="mt-1 max-h-48 divide-y overflow-y-auto rounded-md border">
+                  {texto.trim().length >= 2 && !buscando && !error && resultados.length === 0 && (
+                    <p role="status" className="mt-1 text-xs text-muted-foreground">Sin coincidencias. Prueba con la cédula o parte del apellido.</p>
+                  )}
+                  {(resultados.length > 0 || hayMas || error || buscando) && (
+                    <ul className="mt-1 max-h-48 divide-y overflow-y-auto rounded-md border empty:hidden">
                       {resultados.map((p) => (
                         <li key={p.id}>
                           <button type="button" onClick={() => setPaciente(p)} className="w-full px-3 py-2.5 text-left text-sm hover:bg-muted">
@@ -120,6 +117,7 @@ export function NuevaAtencion({ fecha, hoy, motivos, empresas, empresa, inicial 
                           </button>
                         </li>
                       ))}
+                      <MasPacientes hayMas={hayMas} buscando={buscando} cargarMas={cargarMas} error={error} />
                     </ul>
                   )}
                 </>

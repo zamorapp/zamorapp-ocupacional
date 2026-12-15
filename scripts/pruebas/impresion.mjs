@@ -127,6 +127,26 @@ for (const temas of [["insomnio"], ["sueno"], ["sueno", "insomnio"]]) {
   if (temas.includes("insomnio") && !texto.includes("TCC-I")) fallas.push("Insomnio: falta la recomendación de TCC-I");
   await pagina.emulateMedia({ media: "screen" });
 }
+// El catálogo de prueba no carga la sesión del titular ni versiones de la organización.
+await pagina.goto(`${base}/imprimir/prueba/bienestar?controles=catalogo`, { waitUntil: "networkidle", timeout: 120_000 });
+const buscadorBienestar = pagina.getByRole("searchbox", { name: "Buscar temas de bienestar" });
+for (const [texto, puesto] of [["computadora", "oficina"], ["banco de trabajo", "taller"], ["cajas", "almacen"], ["trabajos en general", "general"]]) {
+  await buscadorBienestar.fill(texto);
+  const enlace = pagina.locator(`a[href$="bienestar-postura-${puesto}"]`);
+  await enlace.waitFor({ state: "visible" });
+  if (await pagina.locator("article").count() !== 1) fallas.push(`Bienestar: resultado inesperado al filtrar por ${texto}`);
+}
+for (const puesto of ["oficina", "taller", "almacen", "general"]) {
+  const tema = "postura-" + puesto;
+  await pagina.goto(`${base}/imprimir/prueba/bienestar?tema=${tema}`, { waitUntil: "networkidle", timeout: 120_000 });
+  await pagina.emulateMedia({ media: "print" });
+  const ficha = pagina.locator(`[data-prueba="tema-${tema}"]`);
+  if ((await ficha.locator("svg[role=img]").count()) !== 1 || (await ficha.locator("a[href^='https:']").count()) < 2)
+    fallas.push(`Bienestar: faltan la ilustración o las fuentes de ${puesto}`);
+  const muestra = await pagina.pdf({ preferCSSPageSize: true, printBackground: true });
+  if (contarPaginas(muestra) !== 1) fallas.push(`Bienestar: la ficha de ${puesto} debe caber en una carta`);
+  await pagina.emulateMedia({ media: "screen" });
+}
 await pagina.goto(`${base}/imprimir/prueba/bienestar?controles=1&tema=sueno`, { waitUntil: "networkidle", timeout: 120_000 });
 await pagina.getByRole("searchbox", { name: "Buscar temas de bienestar" }).fill("sueno");
 const casillaInsomnio = pagina.getByRole("checkbox", { name: "Qué hacer ante el insomnio" });

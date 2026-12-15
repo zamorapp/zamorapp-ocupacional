@@ -4,10 +4,11 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowRight, Building2, CornerDownLeft, History, Loader2, Search, Stethoscope, UserRound } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { iniciarConsulta } from "@/app/(app)/atencion/acciones";
+import { iniciarConsulta, type PacienteEncontrado as Encontrado } from "@/app/(app)/atencion/acciones";
 import { buscarSecciones, normalizar, type Destino } from "@/lib/atajos";
 import { cn } from "@/lib/utils";
-import { buscarGlobal, ultimosParaBuscador, type Encontrado } from "./acciones";
+import { ultimosParaBuscador } from "./acciones";
+import { MasPacientes, useBusquedaPacientes } from "./use-busqueda-pacientes";
 import type { Atendido } from "@/lib/ultimos-atendidos";
 import { RegistroRapido } from "./registro-rapido";
 import { PasarAEmpresa } from "./pasar-a-empresa";
@@ -40,7 +41,7 @@ export function BuscadorGlobal({ actividades, titularAdministrativo = false, por
   const puedeAtender = enfermeria ? actividades?.includes("signos") === true : clinico;
   const [abierto, setAbierto] = useState(false);
   const [texto, setTexto] = useState("");
-  const [pacientes, setPacientes] = useState<Encontrado[]>([]);
+  const { resultados: pacientes, buscando, hayMas, cargarMas, error: errorBusqueda } = useBusquedaPacientes(texto, undefined, abierto);
   const [recientes, setRecientes] = useState<Atendido[]>([]);
   // Celular (< sm): texto de ayuda corto para que quepa
   const [ancho, setAncho] = useState(true);
@@ -55,7 +56,6 @@ export function BuscadorGlobal({ actividades, titularAdministrativo = false, por
   const [error, setError] = useState<string | null>(null);
   // Trabajador de una empresa inactiva al que se quiso atender: se ofrece pasarlo a una empresa activa
   const [pasando, setPasando] = useState<Encontrado | null>(null);
-  const [buscando, iniciarBusqueda] = useTransition();
   const [abriendo, iniciarApertura] = useTransition();
   const lista = useRef<HTMLUListElement>(null);
 
@@ -84,22 +84,6 @@ export function BuscadorGlobal({ actividades, titularAdministrativo = false, por
     return () => { vigente = false; };
   }, [abierto, clinico, portal]);
 
-  useEffect(() => {
-    if (!abierto) return;
-    const t = setTimeout(
-      () =>
-        iniciarBusqueda(async () => {
-          try {
-            setPacientes(await buscarGlobal(texto));
-          } catch {
-            setPacientes([]);
-          }
-        }),
-      300,
-    );
-    return () => clearTimeout(t);
-  }, [texto, abierto]);
-
   const grupos = useMemo<Grupo[]>(() => {
     const q = texto.trim();
     const secciones: Opcion[] = buscarSecciones(texto, { portal, clinico, rol, titularAdministrativo, actividades }).map((d) => ({ tipo: "ir" as const, ...d }));
@@ -125,7 +109,10 @@ export function BuscadorGlobal({ actividades, titularAdministrativo = false, por
   const inicios = new Map<number, string>();
   visibles.reduce((i, g) => (inicios.set(i, g.titulo), i + g.opciones.length), 0);
 
-  useEffect(() => setActivo(0), [opciones.length]);
+  useEffect(() => {
+    setActivo(0);
+    lista.current?.scrollTo(0, 0);
+  }, [texto, abierto]);
   useEffect(() => {
     lista.current?.querySelector(`[data-indice="${activo}"]`)?.scrollIntoView({ block: "nearest" });
   }, [activo]);
@@ -189,7 +176,11 @@ export function BuscadorGlobal({ actividades, titularAdministrativo = false, por
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "ArrowDown") { e.preventDefault(); setActivo((i) => Math.min(i + 1, opciones.length - 1)); }
+              if (e.key === "ArrowDown" && opciones.length) {
+                e.preventDefault();
+                if (activo === opciones.length - 1 && hayMas && !buscando) cargarMas();
+                else setActivo((i) => Math.min(i + 1, opciones.length - 1));
+              }
               if (e.key === "ArrowUp") { e.preventDefault(); setActivo((i) => Math.max(i - 1, 0)); }
               if (e.key === "Enter" && opciones[activo]) { e.preventDefault(); elegir(opciones[activo], e.ctrlKey || e.metaKey); }
             }}
@@ -252,7 +243,7 @@ export function BuscadorGlobal({ actividades, titularAdministrativo = false, por
               </div>
             </li>
           ))}
-          {texto.trim().length >= 2 && !buscando && nPacientes === 0 && nSecciones === 0 && (
+          {texto.trim().length >= 2 && !buscando && !errorBusqueda && nPacientes === 0 && nSecciones === 0 && (
             <li className="space-y-3 px-1 py-3">
               <p className="text-center text-sm text-muted-foreground">
                 Ningún trabajador, empresa ni pantalla coincide con «{texto.trim()}».{" "}
@@ -266,6 +257,9 @@ export function BuscadorGlobal({ actividades, titularAdministrativo = false, por
             </li>
           )}
         </ul>
+        {(hayMas || errorBusqueda) && <ul className="list-none">
+          <MasPacientes hayMas={hayMas} buscando={buscando} cargarMas={cargarMas} error={errorBusqueda} />
+        </ul>}
         <div className="hidden items-center gap-4 border-t bg-muted/50 px-4 py-2 text-[11px] text-muted-foreground sm:flex">
           <span className="flex items-center gap-1"><kbd className="rounded border bg-card px-1">↑</kbd><kbd className="rounded border bg-card px-1">↓</kbd> moverse</span>
           <span className="flex items-center gap-1"><CornerDownLeft className="size-3" /> abrir</span>
