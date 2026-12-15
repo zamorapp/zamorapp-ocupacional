@@ -1,6 +1,8 @@
 import type { DatosDocumento } from "@/lib/documentos";
 import { EQUILIBRIO, PAUSAS, REGISTRO_PAUSAS, TEMAS, temasBienestar } from "@/lib/bienestar";
 import { IdentHojas } from "./documentos";
+import { FichaPostura } from "./ficha-postura";
+import { ReferenciasBienestar } from "./referencias-bienestar";
 import { DefsFiguras, FiguraDolor, FiguraEquilibrio, FiguraPausa, FiguraTema } from "./figuras";
 import { ListaEditable, TextoEditable } from "./lista-editable";
 import { type Cambios, lista, texto } from "@/lib/cambios-hoja";
@@ -73,7 +75,7 @@ function PausasActivas({ cambios }: { cambios?: Cambios }) {
         </div>
       </div>
       <ListaEditable id="reglas" items={lista(cambios, "reglas", p.reglas)} className="break-inside-avoid text-[12px] leading-[1.3]" />
-      <p className="mt-1 text-[7pt] leading-tight text-doc-tenue">Fuente: {p.fuente}</p>
+      <ReferenciasBienestar clave="pausas" fuente={p.fuente} />
     </div>
   );
 }
@@ -167,7 +169,7 @@ function Equilibrio({ cambios }: { cambios?: Cambios }) {
           {!alarma.length && <p role="alert" className="mt-1 rounded bg-amber-100 px-2 py-1 text-[12px] font-medium text-amber-900 print:hidden">Esta hoja quedó sin señales de alarma</p>}
         </div>
       </div>
-      <p className="mt-1 text-[7pt] leading-tight text-doc-tenue">Fuente: {q.fuente}</p>
+      <ReferenciasBienestar clave="equilibrio" fuente={q.fuente} />
     </div>
   );
 }
@@ -185,7 +187,7 @@ export function Bienestar({ d, temas, cambios }: { d: DatosDocumento; temas?: st
   const conEquilibrio = elegidos.includes("equilibrio");
   const nombres = [conPausas && "pausas activas", conEquilibrio && "ejercicios de equilibrio", ...otros.map((t) => t.boton.toLowerCase())].filter(Boolean).join(", ");
   // Pausas ilustradas y equilibrio ocupan dos hojas; con más temas la hoja fluye a las que hagan falta
-  const fluye = conPausas || conEquilibrio || otros.length > 2 || otros.some((t) => t.ejercicios?.length || t.comparar?.length);
+  const fluye = conPausas || conEquilibrio || otros.length > 1 || otros.some((t) => t.ejercicios?.length || t.comparar?.length || t.clave.startsWith("postura-"));
   const nombre = primerNombre(d.trabajador.nombre);
   const saludo = `${nombre ? `${nombre}, p` : "P"}reparamos estas recomendaciones para usted, para cuidar su salud en el trabajo y en casa. Léalas con calma y tráigalas a su próximo control.`;
   return (
@@ -210,6 +212,9 @@ export function Bienestar({ d, temas, cambios }: { d: DatosDocumento; temas?: st
       {conEquilibrio && <Equilibrio cambios={cambios} />}
 
       {otros.map((t) => {
+        if (t.clave.startsWith("postura-")) return <FichaPostura key={t.clave} t={t} cambios={cambios} />;
+        const consejos = t.grupos.filter(g => !g.alarma);
+        const ancho = (g: typeof t.grupos[number]) => g.alarma || (consejos.length % 2 !== 0 && g === consejos[consejos.length - 1]);
         const listas = t.grupos.map((g, i) => lista(cambios, `${t.clave}-${i}`, g.items));
         // Si al editar todas las señales de alarma quedaron vacías, se avisa (solo en pantalla)
         const sinAlarma = t.grupos.some((g) => g.alarma) && t.grupos.every((g, i) => !g.alarma || !listas[i].length);
@@ -217,26 +222,26 @@ export function Bienestar({ d, temas, cambios }: { d: DatosDocumento; temas?: st
         const ilustrado = !!(t.ejercicios?.length || t.comparar?.length);
         return (
         // Un tema con ejercicios ocupa más de media hoja: puede partirse entre tarjetas, nunca dentro de una
-        <div key={t.clave} data-prueba={`tema-${t.clave}`} className={`${t.clave === "posoperatorio" ? "max-sm:[&>.grid]:grid-cols-1 print:[&>.grid.grid-cols-2]:grid-cols-2 print:[&>.grid.grid-cols-3]:grid-cols-3 print:[&>.grid.grid-cols-4]:grid-cols-4" : ""} mb-2 rounded-lg border-l-[3px] border-doc-acento bg-doc-suave/60 px-3 py-1.5 ${!ilustrado || t.clave === "crioterapia-trauma" ? "break-inside-avoid" : ""}`}>
+        <div key={t.clave} data-prueba={`tema-${t.clave}`} className={`mb-3 rounded-xl border border-doc-linea bg-white px-3 py-2 max-sm:[&>.grid]:grid-cols-1 print:[&>.grid.grid-cols-2]:grid-cols-2 print:[&>.grid.grid-cols-3]:grid-cols-3 print:[&>.grid.grid-cols-4]:grid-cols-4 ${!ilustrado || t.clave === "crioterapia-trauma" ? "break-inside-avoid" : ""}`}>
           {/* Encabezado y «por qué» van juntos: nunca queda el título solo al pie de una hoja */}
           <div className="break-inside-avoid">
-          <div className="mb-1 flex items-center gap-3">
+          <div className="mb-1.5 flex items-center gap-3 rounded-lg border-l-4 border-doc-acento bg-doc-suave/75 px-2 py-1">
             <FiguraTema clave={t.clave} />
-            <div className="text-[10px] font-extrabold uppercase tracking-[.12em] text-doc-acento">{t.titulo}</div>
+            <h2 className="text-[15px] font-extrabold leading-tight text-[#123656]">{t.titulo}</h2>
           </div>
           {t.porque && (
             <div className="mb-1.5 break-inside-avoid rounded-md bg-white/80 px-2.5 py-1">
-              <div className="mb-0.5 text-[10px] font-bold uppercase tracking-[.1em] text-doc-tenue">Qué le pasa y por qué</div>
-              <ListaEditable id={k("porque")} items={lista(cambios, k("porque"), t.porque)} columnas className="text-[12px] leading-[1.3]" />
+              <div className="mb-0.5 text-[11px] font-extrabold tracking-wide text-doc-acento">Lo que conviene saber</div>
+              <ListaEditable id={k("porque")} items={lista(cambios, k("porque"), t.porque)} columnas={lista(cambios, k("porque"), t.porque).length > 1} className="text-[12px] leading-[1.3] max-sm:columns-1" />
             </div>
           )}
           </div>
-          <div className={t.grupos.length > 1 ? "grid grid-cols-2 gap-4" : ""}>
+          <div className={t.grupos.length > 1 ? "grid grid-cols-2 gap-2" : ""}>
             {t.grupos.map((g, i) => (
               // Señales de alarma: recuadro con borde y en negrita, para que se vean de un vistazo
-              <div key={g.titulo ?? i} className={g.alarma ? "break-inside-avoid rounded-md border border-[#b42318]/50 bg-white/70 px-2 py-1 font-semibold" : ""}>
-                {g.titulo && <div className={`mb-0.5 font-bold uppercase tracking-[.1em] ${g.alarma ? "text-[10.5px] text-[#b42318]" : "text-[10px] text-doc-tenue"}`}>{g.titulo}</div>}
-                <ListaEditable id={`${t.clave}-${i}`} items={listas[i]} columnas={t.grupos.length === 1} fija={g.alarma} className="text-[12px] leading-[1.3]" />
+              <div key={g.titulo ?? i} className={`rounded-lg px-2.5 py-1.5 ${ancho(g) ? "col-span-full" : ""} ${g.alarma ? "break-inside-avoid border-l-4 border-[#b42318] bg-[#fff3ee] font-semibold" : "bg-doc-suave/45"}`}>
+                <h3 className={`mb-1 break-after-avoid text-[12px] font-extrabold ${g.alarma ? "text-[#a3291b]" : "text-doc-acento"}`}>{g.alarma && <span aria-hidden>⚠ </span>}{g.titulo ?? (g.alarma ? "Cuándo buscar ayuda" : "Qué puede hacer")}</h3>
+                <ListaEditable id={`${t.clave}-${i}`} items={listas[i]} columnas={ancho(g) && listas[i].length > 2} fija={g.alarma} className="text-[12px] leading-[1.35] max-sm:columns-1" />
               </div>
             ))}
           </div>
@@ -259,7 +264,7 @@ export function Bienestar({ d, temas, cambios }: { d: DatosDocumento; temas?: st
           )}
           {t.ejercicios && (
             <>
-              <div className="mt-1.5 mb-1 break-after-avoid text-[10px] font-extrabold uppercase tracking-[.12em] text-doc-acento">{t.practica ?? "Ejercicios · hágalos a diario"}</div>
+              <div className="mt-1.5 mb-1 break-after-avoid text-[11.5px] font-extrabold text-doc-acento">{t.practica ?? "Ejercicios según su indicación profesional"}</div>
               <div className="grid grid-cols-3 gap-2">
                 {t.ejercicios.map((e, i) => (
                   <div key={e.figura} className="flex break-inside-avoid flex-col overflow-hidden rounded-xl border border-doc-linea bg-white">
@@ -284,7 +289,7 @@ export function Bienestar({ d, temas, cambios }: { d: DatosDocumento; temas?: st
             </>
           )}
           {t.nota && <TextoEditable id={k("nota")} bloque valor={texto(cambios, k("nota"), t.nota)} className="mt-1.5 break-inside-avoid rounded-md border-l-[3px] border-[#e8833a] bg-[#fdf6ef] px-2.5 py-1 text-[12px] font-semibold leading-snug" />}
-          <p className="mt-0.5 text-[7pt] leading-tight text-doc-tenue">Fuente: {t.fuente}</p>
+          <ReferenciasBienestar clave={t.clave} fuente={t.fuente} />
         </div>
         );
       })}
