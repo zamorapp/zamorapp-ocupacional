@@ -149,7 +149,8 @@ export async function agregarAlCatalogo(lista: "diagnostico" | "medicina", nombr
 
 // inactiva: el trabajador es de una empresa que ya no se atiende. Se sigue encontrando (puede volver como candidato
 // a otra empresa) pero sale al final y marcado; para atenderlo hay que pasarlo antes a una empresa activa.
-export type { PacienteEncontrado } from "@/lib/busqueda-trabajadores";
+// Turbopack trata una reexportación desde "use server" como una acción. El alias se borra al compilar.
+export type PacienteEncontrado = PaginaPacientes["resultados"][number];
 
 export async function buscarPacientes(texto: string, empresaId?: string, pagina = 0): Promise<PaginaPacientes> {
   if (texto.trim().length < 2) return { resultados: [], hayMas: false };
