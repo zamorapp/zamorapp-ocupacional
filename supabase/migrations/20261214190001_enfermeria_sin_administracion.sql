@@ -212,8 +212,10 @@ end $limites$;
 
 -- Un usuario del portal puede seguir cursando solicitudes de su empresa.
 create policy solicitudes_titular_o_empresa on public.solicitudes as restrictive for all to authenticated
-  using (public.es_titular_administrativo(org_id) or public.es_empresa(org_id))
-  with check (public.es_titular_administrativo(org_id) or public.es_empresa(org_id));
+  using (org_id = any ((select public.orgs_con('{gerente_empresa}'))::uuid[])
+         or public.es_titular_administrativo(org_id))
+  with check (org_id = any ((select public.orgs_con('{gerente_empresa}'))::uuid[])
+              or public.es_titular_administrativo(org_id));
 
 -- Esta vista tiene columnas protegidas y usa los permisos de su dueño.
 -- Se repite el ámbito aquí y en el acceso al archivo de Storage.
