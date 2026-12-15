@@ -3,6 +3,31 @@ import { supabaseConfigurado } from "@/lib/config";
 import type { AlertaClinica, ParaclinicoPedido } from "@/lib/alertas-tipos";
 import { crearClienteServidor } from "@/lib/supabase/server";
 import { hoyCaracas } from "@/lib/fecha";
+import { PREFIJO_EVALUACION, leerEvaluacion, proximaEvaluacion } from "./proxima-evaluacion";
+
+// No cargar notas, respuestas ni paraclínicos en el documento. La fila programada
+// pertenece simultáneamente a esta organización, trabajador y consulta (además de RLS).
+export async function ultimaProgramacion(orgId: string, trabajadorId: string, consultaId: string) {
+  const supabase = await crearClienteServidor();
+  return supabase.from("alertas_clinicas")
+    .select("id, texto, revisar_antes, estado, creada_en, actualizado_en")
+    .eq("org_id", orgId).eq("trabajador_id", trabajadorId).eq("consulta_id", consultaId)
+    .like("texto", PREFIJO_EVALUACION + "%")
+    .order("creada_en", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle();
+}
+
+export async function proximaEvaluacionDeConsulta(orgId: string, trabajadorId: string, consultaId: string) {
+  const { data: a, error } = await ultimaProgramacion(orgId, trabajadorId, consultaId);
+  if (error) throw new Error("No se pudo consultar la próxima evaluación. Intenta de nuevo.");
+  if (!a || !["pendiente", "revisada"].includes(a.estado)) return null;
+  const referencia = leerEvaluacion(a.texto, a.revisar_antes);
+  if (!referencia) return null;
+  const supabase = await crearClienteServidor();
+  const tipo = await supabase.from("lista_items").select("id, nombre, codigo")
+    .eq("org_id", orgId).eq("lista", "motivo_consulta").eq("id", referencia.motivoId).maybeSingle();
+  if (tipo.error) throw new Error("No se pudo comprobar el tipo de la próxima evaluación.");
+  return proximaEvaluacion(a.texto, a.revisar_antes, tipo.data ? [tipo.data] : []);
+}
 
 type Fila = {
   id: string; texto: string; paraclinicos: ParaclinicoPedido[] | null; revisar_antes: string | null; estado: AlertaClinica["estado"];

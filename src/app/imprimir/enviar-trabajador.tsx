@@ -23,13 +23,12 @@ import {
   telefonoTrabajador,
   textoFrase,
   type DocTrabajador,
-  type EnvioTrabajador,
   type TipoSeleccion,
 } from "@/lib/whatsapp-trabajador";
 import { anularEnvioTrabajador, consultasWhatsAppTrabajador, datosWhatsAppTrabajador, enviarAlTrabajador, type ConsultaParaEnvio, type DatosWhatsAppTrabajador, type ResultadoWhatsAppTrabajador } from "./trabajador-acciones";
 
 const fechaCorta = (iso: string) =>
-  new Intl.DateTimeFormat("es-VE", { day: "2-digit", month: "2-digit", hour: "numeric", minute: "2-digit", timeZone: "America/Caracas" }).format(new Date(iso));
+  new Intl.DateTimeFormat("es-VE", { day: "2-digit", month: "2-digit", hour: "numeric", minute: "2-digit", second: "2-digit", timeZone: "America/Caracas" }).format(new Date(iso));
 const TODOS = Object.keys(DOCS_TRABAJADOR) as DocTrabajador[];
 const fechaConsulta = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
 const leer = (k: string) => { try { return localStorage.getItem(k) ?? ""; } catch { return ""; } };
@@ -52,6 +51,7 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
   const [dieta, setDieta] = useState("");
   const lectura = useRef(0);
   const [telefono, setTelefono] = useState("");
+  const [confirmado, setConfirmado] = useState<string | null>(null);
   const [guardar, setGuardar] = useState(false);
   const [revisar, setRevisar] = useState(false); // el aviso del celular sale al salir del campo o al enviar, no mientras escribe
   const [mensaje, setMensaje] = useState("");
@@ -73,7 +73,7 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
     return () => { window.removeEventListener("popstate", guardarAhora); clearInterval(t); };
   }, [consultaId, tipo, version]);
 
-  const listo = datos && !("error" in datos) ? datos : null;
+  const listo = datos && !("error" in datos) && datos.consultaId === consultaId ? datos : null;
   const lista = [...marcados].filter((d) => listo && !listo.noDisponibles[d] && (listo.firmada || !DOCS_TRABAJADOR[d].clinico) &&
     (d !== "bienestar" || temas.length > 0) &&
     ((d !== "referencia" && d !== "orden") || (selecciones[d]?.length ?? listo.opciones[d].length) > 0));
@@ -92,9 +92,12 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
       if ("error" in d) return;
       setVistas(new Set(TODOS.filter((t) => (t === tipo && (version === undefined ? !d.anterior : version === d.revision)) ||
         leer(claveOpciones(id, t, d.anterior ? d.revision : undefined)))));
-      setTelefono((t) => t || (d.telefono ? mostrarTelefono(d.telefono) : ""));
-      setGuardar((g) => g || !d.telefono);
-      setFrase((f) => (f === null ? (d.frases[0] ? textoFrase(d.frases[0]) : "") : f));
+      setTelefono(d.telefono ? mostrarTelefono(d.telefono) : "");
+      setGuardar(false);
+      setConfirmado(null);
+      setRevisar(false);
+      setIFrase(0);
+      setFrase(d.frases[0] ? textoFrase(d.frases[0]) : "");
     });
   };
   const otraFrase = () => {
@@ -105,8 +108,16 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
   };
   const abrir = (v: boolean) => {
     setAbierto(v);
+    setDatos(null);
+    setResultado(null);
+    setConfirmado(null);
+    setTelefono("");
+    setGuardar(false);
+    setMensaje("");
+    setEditado(false);
+    setIFrase(0);
+    setFrase(null);
     if (v) {
-      setResultado(null);
       if (tipo === "bienestar") setTemas(temasBienestar(new URLSearchParams(window.location.search).get("tema") ?? undefined));
       if (tipo === "dieta") setDieta(dietaDe(new URLSearchParams(window.location.search).get("dieta") ?? undefined).clave);
       recargar(consultaId, listo ? listo.revision : version);
@@ -125,6 +136,11 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
     setTemas([]);
     setDieta("");
     setResultado(null);
+    setEditado(false);
+    setMensaje("");
+    setIFrase(0);
+    setFrase(null);
+    setConfirmado(null);
     recargar(id, revision);
   };
   const alternar = (d: DocTrabajador) => setMarcados((s) => { const n = new Set(s); if (n.has(d)) n.delete(d); else n.add(d); return n; });
@@ -136,7 +152,8 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
 
   const mandar = () => {
     setRevisar(true);
-    if (!valido || !lista.length || !listo || faltaRecomendacion) return;
+    if (!valido || confirmado !== valido || !lista.length || !listo || faltaRecomendacion || enviando || resultado?.ok) return;
+    const solicitud = lectura.current;
     iniciar(async () => {
       const documentos = lista.map((d) => ({
         tipo: d,
@@ -146,22 +163,34 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
         temas: d === "bienestar" ? temas : undefined,
         dieta: d === "dieta" ? dieta : undefined,
       }));
-      const r = await enviarAlTrabajador({ consultaId, revision: listo.revision, documentos, telefono, guardarTelefono: guardar && distinto, mensaje, frase: frase ?? "" });
+      const r = await enviarAlTrabajador({ consultaId, trabajadorId: listo.trabajadorId, revision: listo.revision, documentos,
+        telefono, telefonoConfirmado: confirmado, guardarTelefono: guardar && distinto, mensaje, frase: frase ?? "" })
+        .catch(() => ({ok: false as const, mensaje: "Se interrumpió la preparación. Revisa los enlaces de la consulta antes de volver a intentarlo."}));
+      if (solicitud !== lectura.current) return;
       setResultado(r);
       if (r.ok) {
-        // El próximo envío trae la frase siguiente
+        // WhatsApp se abre con el siguiente toque directo. No iniciar ventanas
+        // tras la espera del PDF, ni generar otro enlace si se necesita reabrir.
         setFrase(null);
         setIFrase(0);
-        window.open(r.whatsapp, "_blank", "noopener,noreferrer");
-        recargar(consultaId, listo.revision);
       }
     });
   };
 
-  const anular = async (e: EnvioTrabajador) => {
-    if (!(await confirmar({ titulo: "¿Anular el enlace?", texto: "El trabajador ya no podrá abrir ninguno de los documentos de este envío.", accion: "Anular enlace", peligro: true }))) return;
+  const anular = async (paquete: string) => {
+    const solicitud = lectura.current;
+    const previo = listo?.envios.find(e => e.paquete === paquete);
+    const actual = resultado?.ok && resultado.paquete === paquete ? resultado : null;
+    if (!listo || (!previo && !actual)) return;
+    const detalle = previo ? `del ${fechaCorta(previo.creado)} para ${mostrarTelefono(previo.telefono)}`
+      : `que acabas de preparar para +${actual!.telefono}`;
+    if (!(await confirmar({ titulo: "¿Anular el enlace?", texto: `Se anulará solo el enlace ${detalle} de ${listo.nombre}. Si lo enviaste por WhatsApp, dejará de abrir los documentos. Los demás enlaces conservarán su estado.`, accion: "Anular enlace", peligro: true }))) return;
+    if (solicitud !== lectura.current) return;
+    setResultado(null);
+    setConfirmado(null);
     iniciar(async () => {
-      const r = await anularEnvioTrabajador(e.paquete);
+      const r = await anularEnvioTrabajador(paquete).catch(() => ({ ok: false, mensaje: "No se confirmó la anulación. Revisa el historial." }));
+      if (solicitud !== lectura.current) return;
       if (!r.ok) setResultado({ ok: false, mensaje: r.mensaje ?? "No se pudo anular." });
       recargar(consultaId, listo?.revision);
     });
@@ -178,14 +207,14 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
         <DialogHeader>
           <DialogTitle>Enviar documentos al paciente</DialogTitle>
           <DialogDescription>
-            {listo ? <>A {listo.nombre}. Consulta del {fechaConsulta(listo.fecha)}. Marca los documentos que podrá descargar durante {DIAS_ENLACE_TRABAJADOR} días.</> : "Elige los documentos que quieres compartir por WhatsApp."}
+            {listo ? <>A {listo.nombre}. Consulta del {fechaConsulta(listo.fecha)}. El enlace permite descargar los documentos seleccionados durante {DIAS_ENLACE_TRABAJADOR} días.</> : "Elige los documentos que quieres compartir por WhatsApp."}
           </DialogDescription>
         </DialogHeader>
-        {onPreparar && <Button type="button" variant="outline" className="h-auto min-h-10 justify-start whitespace-normal text-left"
+        {onPreparar && !resultado?.ok && <Button type="button" variant="outline" className="h-auto min-h-10 justify-start whitespace-normal text-left"
           disabled={enviando} onClick={() => { abrir(false); onPreparar(); }}>
           <Link2 /> Preparar una orden o recomendaciones nuevas, o pedir resultados
         </Button>}
-        {Boolean(consultas?.length) && (
+        {!resultado?.ok && Boolean(consultas?.length) && (
           <label className="grid gap-1.5 text-sm font-medium">
             Consulta
             <select value={consultaId} disabled={enviando} className="min-h-11 w-full rounded-md border bg-background px-3"
@@ -201,6 +230,21 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
           <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status"><Loader2 className="size-4 animate-spin" /> Cargando…</p>
         ) : datos && "error" in datos ? (
           <p className="rounded-md bg-alerta/10 px-3 py-2 text-sm text-alerta-texto" role="alert">{datos.error}</p>
+        ) : listo && resultado?.ok ? (
+          <section className="grid gap-3 rounded-xl border bg-ok/5 p-4 text-sm" aria-label="Enlace preparado">
+            <p className="flex items-center gap-2 font-semibold text-ok-texto" role="status"><CheckCircle2 className="size-4" /> Enlace listo para compartir</p>
+            <p className="break-words font-medium">{listo.nombre} · +{resultado.telefono}</p>
+            <p>{lista.map(d => DOCS_TRABAJADOR[d].corto).join(" · ")}</p>
+            <p>Abre el chat, comprueba el número y pulsa <b>Enviar</b> en WhatsApp. Si el chat no se abre, puedes volver a usar este botón. Se conserva el mismo enlace.</p>
+            {resultado.aviso && <p className="text-xs text-aviso-texto">{resultado.aviso}</p>}
+            <Button size="lg" className="bg-[#1a7f45] text-white hover:bg-[#166b3a]" asChild>
+              <a href={resultado.whatsapp} target="_blank" rel="noopener noreferrer"><MessageCircle /> Abrir WhatsApp</a>
+            </Button>
+            <div className="flex flex-wrap justify-between gap-2">
+              <Button type="button" variant="outline" disabled={enviando} onClick={() => cambiarDocumentos(consultaId, listo.revision)}>Preparar otro envío</Button>
+              <Button type="button" variant="ghost" disabled={enviando} onClick={() => anular(resultado.paquete)}>Anular este enlace</Button>
+            </div>
+          </section>
         ) : listo ? (
           <div className="grid gap-4">
             {listo.versiones.length > 0 && (listo.enCorreccion || listo.versiones.length > 1) && (
@@ -214,6 +258,24 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
               </label>
             )}
             {listo.anterior && <p className="rounded-md bg-aviso/10 px-3 py-2 text-sm text-aviso-texto">Se compartirán los documentos de la versión firmada {listo.revision} del historial.</p>}
+            <div className="rounded-xl border bg-muted/30 p-3">
+              <Label htmlFor="tel-trabajador" className="mb-1.5">Celular del trabajador</Label>
+              <div className="relative">
+                <Smartphone className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                <input id="tel-trabajador" type="tel" inputMode="tel" autoComplete="off" value={telefono} disabled={enviando}
+                  onChange={(e) => { setTelefono(e.target.value); setGuardar(false); setConfirmado(null); setRevisar(false); setResultado(null); }}
+                  onBlur={() => setRevisar(true)} placeholder="0414 123 4567" aria-invalid={revisar && !valido} aria-describedby="ayuda-celular"
+                  className={cn("h-11 w-full rounded-md border bg-background pr-3 pl-9 text-base", revisar && !valido && "border-alerta")} />
+              </div>
+              <p id="ayuda-celular" className="mt-1 text-xs text-muted-foreground">Escribe o pega un número con WhatsApp, aunque no esté en tus contactos. Puedes usarlo solo para este envío.</p>
+              {revisar && !valido && <p role="alert" className="mt-1 text-xs text-alerta-texto">Introduce un único celular, por ejemplo 0414 123 4567. Para otro país, incluye su código con +.</p>}
+              {distinto && (
+                <label className="mt-2 flex cursor-pointer items-center gap-2 text-sm">
+                  <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={guardar} disabled={enviando} onChange={(e) => setGuardar(e.target.checked)} />
+                  {listo.telefono ? `Cambiar también el celular en la ficha (actual ${mostrarTelefono(listo.telefono)})` : "Guardar también este celular en la ficha"}
+                </label>
+              )}
+            </div>
             <fieldset>
               <legend className="mb-1.5 text-sm font-medium">Documentos que puede descargar</legend>
               <div className="grid gap-3">
@@ -282,22 +344,6 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
             </fieldset>
             {sinFirma && <p className="rounded-md bg-aviso/10 px-3 py-2 text-sm text-aviso-texto" role="status">Consulta sin firmar: por ahora solo salen tensión, dieta y bienestar. Fírmala para enviar los documentos médicos.</p>}
             <div>
-              <Label htmlFor="tel-trabajador" className="mb-1.5">Celular del trabajador</Label>
-              <div className="relative">
-                <Smartphone className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                <input id="tel-trabajador" inputMode="tel" autoComplete="off" value={telefono} onChange={(e) => setTelefono(e.target.value)} onBlur={() => setRevisar(true)} placeholder="0414-1234567"
-                  className={cn("h-11 w-full rounded-md border bg-transparent pr-3 pl-9 text-base", revisar && telefono && !valido && "border-alerta")} />
-              </div>
-              {revisar && !valido && <p className="mt-1 text-xs text-alerta-texto">Revisa el número. Ejemplos: 0414-1234567 o +57 300 1234567.</p>}
-              {!listo.telefono && !telefono && <p className="mt-1 text-xs text-muted-foreground">La ficha no tiene celular: escríbelo aquí.</p>}
-              {distinto && (
-                <label className="mt-2 flex cursor-pointer items-center gap-2 text-sm">
-                  <input type="checkbox" className="size-4 accent-primary" checked={guardar} onChange={(e) => setGuardar(e.target.checked)} />
-                  {listo.telefono ? `Cambiar en la ficha (hoy ${mostrarTelefono(listo.telefono)})` : "Guardar este celular en la ficha"}
-                </label>
-              )}
-            </div>
-            <div>
               <Label htmlFor="msg-trabajador" className="mb-1.5">Mensaje</Label>
               <Textarea id="msg-trabajador" rows={4} maxLength={600} value={mensaje} onChange={(e) => { setMensaje(e.target.value); setEditado(true); }} />
               <p className="mt-1 text-xs text-muted-foreground">El enlace se agrega al final.{editado && <> <button type="button" className="text-primary hover:underline" onClick={() => setEditado(false)}>Volver al mensaje sugerido</button></>}</p>
@@ -319,27 +365,21 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
                 <p className="mt-1 text-xs text-muted-foreground">Va después del enlace. Cámbiala, edítala o quítala; cada envío trae otra distinta.</p>
               </div>
             )}
-            <Button size="lg" className="bg-[#1a7f45] text-white hover:bg-[#166b3a]" disabled={enviando || !lista.length || faltaRecomendacion} onClick={mandar}>
+            {valido && <label className="flex cursor-pointer items-center gap-2 rounded-lg border bg-muted/30 p-3 text-sm">
+              <input type="checkbox" className="size-5 shrink-0 accent-primary" disabled={enviando} checked={confirmado === valido} onChange={e => setConfirmado(e.target.checked ? valido : null)} />
+              <span>Confirmo que <b>+{valido}</b> corresponde a <b>{listo.nombre}</b>.</span>
+            </label>}
+            <Button size="lg" className="bg-[#1a7f45] text-white hover:bg-[#166b3a]" disabled={enviando || !lista.length || faltaRecomendacion || !valido || confirmado !== valido} onClick={mandar}>
               {enviando ? <Loader2 className="animate-spin" /> : <MessageCircle />}{" "}
-              {enviando ? "Preparando los PDF…" : faltaRecomendacion ? "Completa las recomendaciones" : lista.length ? `Enviar ${lista.length} documento${lista.length === 1 ? "" : "s"} por WhatsApp` : "Marca al menos un documento"}
+              {enviando ? "Preparando los PDF…" : !valido ? "Escribe el celular del trabajador" : faltaRecomendacion ? "Completa las recomendaciones" : !lista.length ? "Marca al menos un documento" : confirmado !== valido ? "Confirma el celular" : `Preparar enlace · ${lista.length} documento${lista.length === 1 ? "" : "s"}`}
             </Button>
             {conCedula && !enviando && <p className="-mt-2 text-center text-xs text-muted-foreground">Al abrirlos le pedirá los 4 últimos dígitos de su cédula.</p>}
-            {resultado && (
-              <div className={cn("space-y-2 rounded-md px-3 py-3 text-sm", resultado.ok ? "bg-ok/10" : "bg-alerta/10")} role="status">
-                {resultado.ok ? (
-                  <>
-                    <p className="flex items-center gap-1.5 font-medium text-ok-texto"><CheckCircle2 className="size-4" /> Enlace listo. Si WhatsApp no se abrió, tócalo aquí:</p>
-                    <Button variant="outline" size="sm" asChild><a href={resultado.whatsapp} target="_blank" rel="noreferrer"><MessageCircle /> Abrir WhatsApp</a></Button>
-                    {resultado.aviso && <p className="text-xs text-aviso-texto">{resultado.aviso}</p>}
-                  </>
-                ) : (
-                  <p className="flex gap-1.5 text-alerta-texto"><XCircle className="mt-0.5 size-4 shrink-0" /> {resultado.mensaje}</p>
-                )}
-              </div>
-            )}
+            {resultado && !resultado.ok && <p className="flex gap-1.5 rounded-md bg-alerta/10 p-3 text-sm text-alerta-texto" role="alert">
+              <XCircle className="mt-0.5 size-4 shrink-0" /> {resultado.mensaje}
+            </p>}
             {listo.envios.length > 0 && (
               <div>
-                <p className="mb-1.5 text-sm font-medium">Enviados de esta consulta</p>
+                <p className="mb-1.5 text-sm font-medium">Enlaces preparados para esta consulta</p>
                 <ul className="divide-y rounded-md border text-sm">
                   {listo.envios.map((e) => {
                     const anulado = e.docs.every((x) => x.anulado);
@@ -355,7 +395,7 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
                           </span>
                           <span className="block text-xs text-muted-foreground">
                             {mostrarTelefono(e.telefono)} · {fechaCorta(e.creado)} ·{" "}
-                            {anulado ? "anulado" : vencido ? "vencido" : abiertos ? <span className="inline-flex items-center gap-1 text-ok-texto"><Eye className="size-3" /> abierto {abiertos} {abiertos === 1 ? "vez" : "veces"}</span> : "sin abrir"}
+                            {anulado ? "anulado" : vencido ? "vencido" : fallos >= 5 ? "bloqueado" : <><strong>Vigente hasta {fechaCorta(e.vence)}</strong> · {abiertos ? <span className="inline-flex items-center gap-1 text-ok-texto"><Eye className="size-3" /> abierto {abiertos} {abiertos === 1 ? "vez" : "veces"}</span> : "sin abrir"}</>}
                             {fallos > 0 && <span className="text-aviso-texto"> · {fallos} cédula{fallos === 1 ? "" : "s"} errada{fallos === 1 ? "" : "s"}{fallos >= 5 ? " (bloqueado: reenvíalo)" : ""}</span>}
                           </span>
                           <ul className="mt-2 space-y-1 text-xs">
@@ -372,7 +412,7 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
                             className="mt-2 inline-block text-primary underline underline-offset-2"
                             href={`/imprimir/acuse/${e.paquete}`} target="_blank" rel="noopener">Ver constancia de entrega</a>}
                         </div>
-                        {!anulado && !vencido && <Button size="sm" variant="ghost" disabled={enviando} onClick={() => anular(e)}>Anular</Button>}
+                        {!anulado && !vencido && <Button size="sm" variant="ghost" disabled={enviando} onClick={() => anular(e.paquete)}>Anular</Button>}
                       </li>
                     );
                   })}

@@ -26,6 +26,8 @@ import { PLANTILLA_CITA } from "@/lib/mensajes";
 import { NuevaCita } from "./nueva-cita";
 import { recordarResultados } from "@/lib/recordatorios";
 import { trabajadoresConAlerta } from "@/lib/alertas";
+import { puedeProgramarEvaluacion } from "@/lib/proxima-evaluacion";
+import { MenuProximaEvaluacion } from "./proxima-evaluacion";
 import { vigilarPlazos } from "@/lib/centinela";
 import { NuevaConsulta } from "./nueva-consulta";
 import { Solicitudes, type Contacto } from "./solicitudes";
@@ -77,6 +79,7 @@ export default async function Atencion({ searchParams }: { searchParams: Promise
   ]);
   // Campanita junto al nombre: trabajadores de la cola con una alerta para esta evaluación (solo personal clínico)
   const conAlerta = sesion.clinico ? [...await trabajadoresConAlerta([...new Set(citas.map((c) => c.trabajadorId))])] : [];
+  const puedeProgramar = puedeProgramarEvaluacion(sesion);
   // Para registrar ahí mismo a un paciente nuevo (la misma lista que ya pidió el menú: va una sola consulta)
   const opcionesEmpresa = empresas.map((e) => ({ id: e.id, nombre: e.razonSocial }));
   const deHoy = consultas.filter((c) => c.fecha === hoy).length;
@@ -142,7 +145,7 @@ export default async function Atencion({ searchParams }: { searchParams: Promise
             {citas.length} {citas.length === 1 ? "cita" : "citas"}
           </span>
         </div>
-        <ColaAtencion sinGestion={!sesion.titularAdministrativo} citas={citas} esHoy={dia === hoy} conAlerta={conAlerta} pendientes={Object.fromEntries(consultas.filter((c) => c.pendientes).map((c) => [c.id, c.pendientes]))} mensaje={{ servicio: org.nombre, plantilla: org.ajustes.mensaje_cita ?? PLANTILLA_CITA }} />
+        <ColaAtencion sinGestion={!sesion.titularAdministrativo} citas={citas} esHoy={dia === hoy} conAlerta={conAlerta} puedeProgramar={puedeProgramar} pendientes={Object.fromEntries(consultas.filter((c) => c.pendientes).map((c) => [c.id, c.pendientes]))} mensaje={{ servicio: org.nombre, plantilla: org.ajustes.mensaje_cita ?? PLANTILLA_CITA }} />
       </section>
 
       {/* Los enlaces de pacientes se cargan aparte para que la cola no espere la nube en Escritorio. */}
@@ -208,6 +211,7 @@ export default async function Atencion({ searchParams }: { searchParams: Promise
                     </TableCell>
                     <TableCell className="pr-5">
                       <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", ESTILO_ESTADO[c.estado])}>{ETIQUETA_ESTADO_CONSULTA[c.estado]}</span>
+                      {puedeProgramar && <MenuProximaEvaluacion consultaId={c.id} paciente={c.paciente} />}
                       {c.pendientes > 0 && <div className="mt-1 text-xs font-medium whitespace-nowrap text-aviso-texto">Faltan {c.pendientes} resultado{c.pendientes === 1 ? "" : "s"}</div>}
                       {c.estado === "borrador" && !sesion.demo && <div className="mt-1"><BotonPosponer consultaId={c.id} paciente={c.paciente} variante="texto" /></div>}
                     </TableCell>

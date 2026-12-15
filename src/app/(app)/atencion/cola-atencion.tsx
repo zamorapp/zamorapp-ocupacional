@@ -13,6 +13,7 @@ import { atenderCitaEnEspera } from "./acciones";
 import { cambiarEstadoCita } from "./citas-acciones";
 import { confirmar } from "@/components/app/confirmar";
 import { BotonPosponer } from "./posponer";
+import { MenuProximaEvaluacion } from "./proxima-evaluacion";
 import { BotonWhatsAppCita } from "./whatsapp-cita";
 import { ahora as horaReal } from "@/lib/fecha";
 
@@ -57,7 +58,7 @@ function Faltan({ n }: { n?: number }) {
   return <span className="ml-1.5 rounded-full bg-aviso/20 px-2 py-px text-[11px] font-semibold whitespace-nowrap text-aviso-texto">Faltan {n} resultado{n === 1 ? "" : "s"}</span>;
 }
 
-export function ColaAtencion({ sinGestion = false, citas, esHoy, mensaje, pendientes = {}, conAlerta = [] }: { sinGestion?: boolean; citas: Cita[]; esHoy: boolean; mensaje: { servicio: string; plantilla: string }; pendientes?: Record<string, number>; conAlerta?: string[] }) {
+export function ColaAtencion({ sinGestion = false, citas, esHoy, mensaje, pendientes = {}, conAlerta = [], puedeProgramar = false }: { sinGestion?: boolean; citas: Cita[]; esHoy: boolean; mensaje: { servicio: string; plantilla: string }; pendientes?: Record<string, number>; conAlerta?: string[]; puedeProgramar?: boolean }) {
   const claveAlertas = conAlerta.join();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const alertas = useMemo(() => new Set(conAlerta), [claveAlertas]);
@@ -160,6 +161,7 @@ export function ColaAtencion({ sinGestion = false, citas, esHoy, mensaje, pendie
           {enConsulta.map((c) => (
             <Fila sinGestion={sinGestion} key={c.id} c={c} detalle={<Faltan n={c.consultaId ? pendientes[c.consultaId] : 0} />}>
               {c.consultaId && <Button size="sm" className="max-sm:min-h-11" asChild><Link href={`/atencion/${c.consultaId}`}>Continuar atención</Link></Button>}
+              {puedeProgramar && c.consultaId && <MenuProximaEvaluacion consultaId={c.consultaId} paciente={c.paciente} />}
               <BotonPosponer citaId={c.id} paciente={c.paciente} hora={c.hora} variante="texto" />
             </Fila>
           ))}
@@ -173,6 +175,7 @@ export function ColaAtencion({ sinGestion = false, citas, esHoy, mensaje, pendie
                   {" · "}{grupo.etiqueta}<Faltan n={c.consultaId ? pendientes[c.consultaId] : 0} />
                 </span>}>
                   {c.consultaId && <Button size="sm" variant="ghost" asChild><Link href={`/atencion/${c.consultaId}`}>Abrir</Link></Button>}
+                  {puedeProgramar && c.consultaId && c.estado === "atendido" && <MenuProximaEvaluacion consultaId={c.consultaId} paciente={c.paciente} />}
                 </Fila>
               ))}
             </Columna>

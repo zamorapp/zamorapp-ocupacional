@@ -1,6 +1,9 @@
 import { AccionesTrasFirma } from "../../material-consulta";
+import { EnviarTrabajador } from "../../enviar-trabajador";
 import { Informe } from "../../documentos";
 import { EnsayoEvolucion } from "./ensayo-evolucion";
+import { SelectorFirmas } from "../../selector-firmas";
+import { anexosDisponibles, seleccionFirma } from "@/lib/anexos-firma";
 import { notFound } from "next/navigation";
 import { documentoDePrueba, historiaDePrueba } from "@/lib/documentos-prueba";
 import { armarVigilancia } from "@/lib/vigilancia";
@@ -20,7 +23,7 @@ import { Portada } from "../../vigilancia/portada";
 // Solo para la prueba automática de impresión (scripts/pruebas/impresion.mjs): sin la variable no existe
 export const dynamic = "force-dynamic";
 
-type Props = { params: Promise<{ tipo: string }>; searchParams: Promise<{ caso?: string; c?: string; dieta?: string; tema?: string; controles?: string }> };
+type Props = { params: Promise<{ tipo: string }>; searchParams: Promise<{ caso?: string; c?: string; dieta?: string; tema?: string; controles?: string; firmar?: string }> };
 
 export default async function PruebaImpresion({ params, searchParams }: Props) {
   // ZAMORAPP_PRUEBA_IMPRESION solo se pone en el CI (impresion.yml) o en el banco local: NUNCA en Vercel ni en el
@@ -52,6 +55,11 @@ export default async function PruebaImpresion({ params, searchParams }: Props) {
     return <InformeVigilancia v={v} org={org} logoEmpresa={null} paraEmpresa={paraEmpresa} puedeEnviar={false} />;
   }
   if (tipo === "tras-firma") {
+    // El ensayo intercepta las acciones en memoria. Ningún identificador es válido en la BD.
+    if (caso === "contacto") return <EnviarTrabajador servicio="Servicio de prueba" consultas={[
+      { id: "ensayo-a", fecha: "2026-12-14", hora: "09:00", motivo: "Consulta A", estado: "Firmada" },
+      { id: "ensayo-b", fecha: "2026-12-13", hora: "10:00", motivo: "Consulta B", estado: "Firmada" },
+    ]} />;
     const d = documentoDePrueba("normal");
     d.trabajador.nombre = "Persona ficticia";
     d.trabajador.cedula = "V-00000000";
@@ -68,7 +76,7 @@ export default async function PruebaImpresion({ params, searchParams }: Props) {
     d.datos.indicaciones = "Texto de ensayo sin medicamentos.";
     return <TIPOS.recipe.Componente d={d} />;
   }
-  if (tipo === "evolucion" || tipo === "integrado") {
+  if (tipo === "evolucion" || tipo === "integrado" || tipo === "conjunto") {
     const d = documentoDePrueba(caso === "largo" ? "largo" : "normal");
     d.motivo = { nombre: "Revaloración ocupacional", codigo:"RVO", grupo:"preventivo" };
     d.datos.tipo = "sucesiva";
@@ -91,6 +99,26 @@ export default async function PruebaImpresion({ params, searchParams }: Props) {
         '<text x="140" y="163" font-size="20" text-anchor="middle">Muestra ' + (i + 1) + '</text></svg>'),
       consulta: "ejemplo" + i, actual: i === 4, fecha: "2026-12-" + dia, hora: "09:00", nota: "Imagen de prueba " + (i + 1),
     }));
+    if (tipo === "conjunto") {
+      d.datos.estado = "firmada";
+      d.datos.indicaciones = "Indicación ficticia para la prueba de firma.";
+      const disponibles = anexosDisponibles(d, true);
+      const elegidos = seleccionFirma((await searchParams).firmar, disponibles);
+      if (!elegidos) notFound();
+      const anexos = elegidos.map(tipo => ({ tipo, titulo: TIPOS[tipo].titulo }));
+      return <EnsayoEvolucion d={d} integrado anexos={anexos}>
+        <SelectorFirmas disponibles={disponibles.map(tipo => ({ tipo, titulo: TIPOS[tipo].titulo }))} elegidos={anexos} />
+        <Informe d={d} firmaConjunto={!!anexos.length} identificar={!anexos.length}
+          proxima={{ tipo: "Revaloración ocupacional", fecha: "2026-12-17" }}
+          material={{ fotos, comparar: true, anteriores: false, ejemplares: [], incompleto: false }} />
+        {anexos.map(({ tipo, titulo }) => {
+          const Anexo = TIPOS[tipo].Componente;
+          return <section key={tipo} data-firma-anexo={tipo} data-titulo-firma={titulo} aria-label={titulo}>
+            <Anexo d={{ ...d, copia: false }} firmaConjunto />
+          </section>;
+        })}
+      </EnsayoEvolucion>;
+    }
     return <EnsayoEvolucion d={d} integrado={tipo === "integrado"}>
       <Informe d={d} material={{ fotos, consentimiento: tipo === "integrado" ? undefined : fotos[0].url, comparar: true, anteriores: false, ejemplares: [], incompleto: false }} />
     </EnsayoEvolucion>;

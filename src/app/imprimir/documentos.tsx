@@ -4,6 +4,7 @@ import { ConsentimientoConsulta } from "./material-consulta";
 import { Check } from "lucide-react";
 import { sinRepetidas } from "@/lib/recomendaciones-categorias";
 import { motivoReposoImpreso } from "@/lib/reposo-motivo";
+import { leerProcedimientos } from "@/lib/procedimientos-consulta";
 import { Fragment } from "react";
 import type { AjustesDocumentos, DatosDocumento, OpcionImpresion } from "@/lib/documentos";
 import { textoResultado } from "@/lib/paraclinicos";
@@ -43,20 +44,34 @@ export const COLOR_APTITUD: Record<Aptitud, string> = {
 
 const alteradosDe = (c: DatosConsulta) => [...c.examenFuncional, ...c.examenFisico].filter((x) => x.valor.trim() && x.valor.trim() !== x.normal.trim());
 
+// Solo las copias elegidas para la firma presencial de esta consulta llevan
+// acuse de recibo. Los impresos destinados a terceros se generan por separado.
+type HojaDeConsulta = { d: DatosDocumento; firmaConjunto?: boolean };
+
+// En el reposo y el récipe la identificación ya está en cada mitad de la hoja.
+function RecibidoCompacto({ texto }: { texto: string }) {
+  return (
+    <div className="w-36 shrink-0 break-inside-avoid text-center">
+      <div data-firma-trabajador="" className="doc-area-firma mb-1 h-10 border-b border-[#15201e]" />
+      <div className="text-[10px] font-bold text-doc-acento">{texto}</div>
+    </div>
+  );
+}
+
 // Una sola hoja por defecto. La copia para el servicio médico (como en el Integral) se agrega al imprimir o queda fija en Configuración.
 // soloOriginal: lo que se envía a la empresa por correo (la copia queda en el servicio).
-export function Constancia({ d, soloOriginal }: { d: DatosDocumento; soloOriginal?: boolean }) {
+export function Constancia({ d, soloOriginal, firmaConjunto }: HojaDeConsulta & { soloOriginal?: boolean }) {
   if (soloOriginal) return <CuerpoConstancia d={d} copia="Original · Recursos humanos" />;
-  if (!d.copia) return <CuerpoConstancia d={d} />;
+  if (!d.copia) return <CuerpoConstancia d={d} firmaConjunto={firmaConjunto} />;
   return (
     <>
-      <CuerpoConstancia d={d} copia="Original · Recursos humanos" />
-      <CuerpoConstancia d={d} copia="Copia · Servicio médico" />
+      <CuerpoConstancia d={d} firmaConjunto={firmaConjunto} copia="Original · Recursos humanos" />
+      <CuerpoConstancia d={d} firmaConjunto={firmaConjunto} copia="Copia · Servicio médico" />
     </>
   );
 }
 
-function CuerpoConstancia({ d, copia }: { d: DatosDocumento; copia?: string }) {
+function CuerpoConstancia({ d, copia, firmaConjunto }: HojaDeConsulta & { copia?: string }) {
   const a = d.org.ajustes;
   const etiquetas = etiquetasAptitud(a.palabra_aptitud);
   const apt = d.datos.aptitud;
@@ -92,7 +107,7 @@ function CuerpoConstancia({ d, copia }: { d: DatosDocumento; copia?: string }) {
       {(a.observacion_idoneidad ?? NOTA_IDONEIDAD) && <p className="mt-1 border-l-[3px] border-doc-linea py-1 pl-2.5 text-[10px] text-doc-tenue">{a.observacion_idoneidad ?? NOTA_IDONEIDAD}</p>}
       <div className="doc-cierre mt-auto break-inside-avoid">
         <Firmas compacto>
-          {a.firma_paciente_constancia ? <FirmaTrabajador d={d} /> : <span />}
+          {firmaConjunto || a.firma_paciente_constancia ? <FirmaTrabajador d={d} recibido={firmaConjunto} /> : <span />}
           {a.firma_medico_ocupacional !== false && <FirmaMedico d={d} etiqueta="Médico ocupacional" />}
         </Firmas>
         <Pie d={d} compacto />
@@ -108,7 +123,7 @@ const NOMBRES_REPOSO: Record<string, string> = {
 };
 const nombreReposo = (codigo: string) => NOMBRES_REPOSO[codigo] ?? codigo.replace(/_/g, " ");
 
-function CuerpoReposo({ d, copia, original }: { d: DatosDocumento; copia: string; original?: boolean }) {
+function CuerpoReposo({ d, copia, original, firmaConjunto }: HojaDeConsulta & { copia: string; original?: boolean }) {
   const r = d.datos.reposo;
   const dias = Math.round((Date.parse(r.hasta) - Date.parse(r.desde)) / 864e5) + 1;
   const reintegro = sumarDias(r.hasta, 1);
@@ -146,6 +161,7 @@ function CuerpoReposo({ d, copia, original }: { d: DatosDocumento; copia: string
           <p className="text-[10.5px] text-doc-tenue">
             {[`Emitido por: ${nombreReposo(r.ente)}`, r.medicoExterno && `Médico: ${r.medicoExterno}`, r.centroIvss && `Centro IVSS: ${r.centroIvss}`, r.validadoIvss && "Validado por el IVSS"].filter(Boolean).join(" · ")}
           </p>
+          {firmaConjunto && <RecibidoCompacto texto="Recibí el reposo" />}
         </div>
         <FirmaMedico d={d} compacto />
       </Firmas>
@@ -154,17 +170,17 @@ function CuerpoReposo({ d, copia, original }: { d: DatosDocumento; copia: string
   );
 }
 
-export function Reposo({ d }: { d: DatosDocumento }) {
+export function Reposo({ d, firmaConjunto }: HojaDeConsulta) {
   if (!d.datos.reposo.activo) return <Hoja media><p>Esta consulta no tiene reposo indicado.</p></Hoja>;
   const a = d.org.ajustes;
   // Original y copia en la misma hoja carta, con línea de corte
   return (
     <div className="hoja print:break-after-page">
-      <CuerpoReposo d={d} original copia={a.reposo_pie_original ?? "Original · RR. HH."} />
+      <CuerpoReposo d={d} firmaConjunto={firmaConjunto} original copia={a.reposo_pie_original ?? "Original · RR. HH."} />
       <div className="mx-auto -mt-4 mb-4 flex max-w-[216mm] items-center gap-2 text-[10px] text-neutral-400 before:flex-1 before:border-t before:border-dashed before:border-neutral-400 after:flex-1 after:border-t after:border-dashed after:border-neutral-400 print:my-[2mm]">
         cortar aquí
       </div>
-      <CuerpoReposo d={d} copia={a.reposo_pie_copia ?? "Copia · Servicio médico"} />
+      <CuerpoReposo d={d} firmaConjunto={firmaConjunto} copia={a.reposo_pie_copia ?? "Copia · Servicio médico"} />
     </div>
   );
 }
@@ -178,8 +194,8 @@ const TITULO_INFORME: Record<VarianteInforme, [string, string]> = {
   trabajador: ["IT", "Informe médico para el trabajador"],
   preoperatorio: ["EP", "Evaluación preoperatoria"],
 };
-export const InformeTrabajador = ({ d }: { d: DatosDocumento }) => <Informe d={d} variante="trabajador" />;
-export const Preoperatoria = ({ d }: { d: DatosDocumento }) => <Informe d={d} variante="preoperatorio" />;
+export const InformeTrabajador = ({ d, firmaConjunto }: HojaDeConsulta) => <Informe d={d} variante="trabajador" firmaConjunto={firmaConjunto} />;
+export const Preoperatoria = ({ d, firmaConjunto }: HojaDeConsulta) => <Informe d={d} variante="preoperatorio" firmaConjunto={firmaConjunto} />;
 
 // Goniometría y espirometría: el detalle de los valores, solo si se llenaron (son opcionales)
 function DetalleMedicion({ titulo, medicion }: { titulo: string; medicion: unknown }) {
@@ -315,30 +331,38 @@ export function IdentHojas({ texto }: { texto: string }) {
   return <style dangerouslySetInnerHTML={{ __html: css }} />;
 }
 
-export function Informe({ d, variante = "completo", identificar = true, material }: { d: DatosDocumento; material?: MaterialInforme | null; variante?: VarianteInforme; identificar?: boolean }) {
+export function Informe({ d, variante = "completo", identificar = true, material, firmaConjunto, proxima }: HojaDeConsulta & { material?: MaterialInforme | null; variante?: VarianteInforme; identificar?: boolean; proxima?: { tipo: string; fecha: string } | null }) {
   const laboral = variante === "completo";
-  const certificacion = laboral ? (esParticular(d.empresa) ? CERTIFICACION_PARTICULAR : d.org.ajustes.certificacion_trabajador ?? CERTIFICACION_TRABAJADOR) : null;
+  const recibo = `Confirmo que acudí a la evaluación del ${fechaCorta(d.datos.fecha)} y recibí este informe${firmaConjunto ? " y los documentos indicados" : ""}. La comunicación de resultados requiere mi autorización expresa y separada.`;
+  const certificacion = !laboral ? null : !d.impreso.historica || material || firmaConjunto ? recibo
+    : esParticular(d.empresa) ? CERTIFICACION_PARTICULAR : d.org.ajustes.certificacion_trabajador ?? CERTIFICACION_TRABAJADOR;
   const [prefijo, titulo] = TITULO_INFORME[variante];
   return (
     <Hoja className="doc-hoja-compacta print:block">
-      {identificar && <IdentHojas texto={[d.trabajador.nombre.toUpperCase(), d.trabajador.cedula, titulo, `Folio ${folio(prefijo, d.datos.id)}`].join(" · ")} />}
+      {identificar && !firmaConjunto && <IdentHojas texto={[d.trabajador.nombre.toUpperCase(), d.trabajador.cedula, titulo, `Folio ${folio(prefijo, d.datos.id)}`].join(" · ")} />}
       <Membrete d={d} />
       <Titulo d={d} prefijo={prefijo} sub={[d.motivo?.nombre, d.datos.tipo].filter(Boolean).join(" · ")}>{titulo}</Titulo>
       <DatosPaciente d={d} completo={variante !== "trabajador"} omitirFichaVacia />
       <div className="[&_tr]:break-inside-avoid">
-        <CuerpoConsulta c={d.datos} sin={d.sin} ajustes={d.org.ajustes} variante={variante} particular={esParticular(d.empresa)} compacto />
+        <CuerpoConsulta c={d.datos} sin={d.sin} ajustes={d.org.ajustes} variante={variante} particular={esParticular(d.empresa)} compacto privado={laboral && !!material} />
       </div>
+      {variante !== "preoperatorio" && proxima && <p data-proxima-evaluacion="" className="mt-1 break-inside-avoid border-l-[3px] border-doc-linea py-1 pl-2.5 text-[9pt] leading-tight">
+        <b>Próxima evaluación</b> · {proxima.tipo} · {new Intl.DateTimeFormat("es-VE", { weekday: "long", timeZone: "UTC" }).format(new Date(proxima.fecha + "T12:00:00Z"))} {fechaCorta(proxima.fecha)}
+      </p>}
       {laboral && material && <FotosConsulta key={d.datos.id + ":" + d.datos.revision} fotos={material.fotos} comparar={material.comparar} />}
       {/* Los consentimientos ya firmados se conservan íntegros, sin reutilizar su trazo. */}
       <div className="doc-cierre mt-auto break-inside-avoid">
-        {laboral && material?.consentimiento && <ConsentimientoConsulta url={material.consentimiento} />}
-        {certificacion && <p className="mt-1 border-l-[3px] border-doc-linea py-0.5 pl-2.5 text-[8.5pt] leading-snug text-doc-tenue"><b className="text-[#15201e]">Certificación del {esParticular(d.empresa) ? "paciente" : "trabajador"}.</b> {certificacion}</p>}
-        {laboral && material && !material.consentimiento && !material.anteriores && !material.incompleto &&
-          <div data-espacio-consentimiento="" />}
         <Firmas compacto>
-          {laboral ? <FirmaTrabajador d={d} informe /> : <span />}
+          {laboral || firmaConjunto ? <FirmaTrabajador d={d} informe={laboral} recibido={!laboral} /> : <span />}
           <FirmaMedico d={d} compacto />
         </Firmas>
+        {certificacion && <p className="mt-1 border-l-[3px] border-doc-linea py-0.5 pl-2.5 text-[8.5pt] leading-snug text-doc-tenue"><b className="text-[#15201e]">Certificación del {esParticular(d.empresa) ? "paciente" : "trabajador"}.</b> {certificacion}</p>}
+        {laboral && firmaConjunto && <div data-lista-documentos="" />}
+        {laboral && material?.consentimiento && <ConsentimientoConsulta url={material.consentimiento} />}
+        {laboral && material && !material.consentimiento && !material.anteriores && !material.incompleto &&
+          <div data-espacio-consentimiento="" />}
+        {laboral && material && !material.incompleto && !esParticular(d.empresa) && d.empresa.razon_social?.trim() &&
+          <div data-espacio-resultados={d.empresa.razon_social.trim()} />}
         <Pie d={d} compacto />
       </div>
     </Hoja>
@@ -347,10 +371,13 @@ export function Informe({ d, variante = "completo", identificar = true, material
 
 // Contenido clínico de una consulta, igual en el informe y en cada consulta de la historia clínica.
 // antecedentes=false: la historia los omite cuando no cambiaron desde la consulta anterior.
-export function CuerpoConsulta({ c, sin, ajustes, variante = "completo", antecedentes = true, particular = false, compacto = false }: {
-  c: DatosConsulta; sin: OpcionImpresion[]; ajustes: AjustesDocumentos; variante?: VarianteInforme; antecedentes?: boolean; particular?: boolean; compacto?: boolean;
+export function CuerpoConsulta({ c, sin, ajustes, variante = "completo", antecedentes = true, particular = false, compacto = false, privado = false }: {
+  c: DatosConsulta; sin: OpcionImpresion[]; ajustes: AjustesDocumentos; variante?: VarianteInforme; antecedentes?: boolean; particular?: boolean; compacto?: boolean; privado?: boolean;
 }) {
   const laboral = variante === "completo";
+  // Solo nombres del catálogo. La nota privada libre nunca pasa a la impresión.
+  const procedimientos = privado && laboral ? leerProcedimientos(c.observacionPrivada ?? "").seleccion : [];
+  const medicamentos = c.tratamiento.filter(m => m.medicina?.trim());
   const sv = c.signos;
   const valImc = imc(sv.peso, sv.talla);
   const alterados = alteradosDe(c);
@@ -443,9 +470,10 @@ export function CuerpoConsulta({ c, sin, ajustes, variante = "completo", anteced
       )}
       {/* Medicina general: la condición con la que sale el trabajador (no es elegibilidad para el cargo) */}
       {frasesCondicion(c.condicion).length > 0 && <Bloque titulo="Evaluación de condición">{frasesCondicion(c.condicion).join(" ")}</Bloque>}
-      {c.tratamiento.some((m) => m.medicina) && (
-        <Bloque titulo="Tratamiento">
-          <Lista columnas={1} texto={c.tratamiento.filter((m) => m.medicina).map((m) => [nombreConConcentracion(m), m.presentacion, m.dosis, m.via, m.frecuencia, m.duracion, m.observacion].filter(Boolean).join(" · ")).join("\n")} />
+      {procedimientos.length > 0 && <Bloque titulo="Procedimientos realizados en consulta">{procedimientos.join(" · ")}</Bloque>}
+      {(medicamentos.length > 0 || (privado && c.indicaciones?.trim())) && (
+        <Bloque titulo={medicamentos.length ? "Tratamiento" : "Indicaciones"}>
+          {medicamentos.length > 0 && <Lista columnas={1} texto={medicamentos.map((m) => [nombreConConcentracion(m), m.presentacion, m.dosis, m.via, m.frecuencia, m.duracion, m.observacion].filter(Boolean).join(" · ")).join("\n")} />}
           {c.indicaciones && <p className="mt-1">{c.indicaciones}</p>}
         </Bloque>
       )}
@@ -465,7 +493,7 @@ export type DatosHojaRecipe = Pick<DatosDocumento, "org" | "medicoDatos" | "sin"
   datos: { fecha: string }; trabajador: { nombre: string; cedula: string }; extra: { fecha_nacimiento: string | null };
 };
 
-export function MitadRecipe({ d, titulo, children, vence: conVence = true }: { d: DatosHojaRecipe; titulo: string; children: React.ReactNode; vence?: boolean }) {
+export function MitadRecipe({ d, titulo, children, vence: conVence = true, firmaConjunto }: { d: DatosHojaRecipe; titulo: string; children: React.ReactNode; vence?: boolean; firmaConjunto?: boolean }) {
   const m = d.medicoDatos;
   const vence = sumarDias(d.datos.fecha, 30);
   const img = imagenesMedico(d);
@@ -491,6 +519,7 @@ export function MitadRecipe({ d, titulo, children, vence: conVence = true }: { d
         <div className="font-cifra text-doc-tenue">
           <div>Emisión {fechaCorta(d.datos.fecha)}</div>
           {conVence && <div>Vence {fechaCorta(vence)}</div>}
+          {firmaConjunto && <RecibidoCompacto texto="Recibí récipe e indicaciones" />}
         </div>
         {d.org.ajustes.firma_sello_separados !== false ? (
           <div className="flex items-end gap-2">
@@ -511,7 +540,7 @@ export function MitadRecipe({ d, titulo, children, vence: conVence = true }: { d
   );
 }
 
-export function Recipe({ d }: { d: DatosDocumento }) {
+export function Recipe({ d, firmaConjunto }: HojaDeConsulta) {
   const meds = d.datos.tratamiento.filter((x) => x.medicina?.trim());
   if (faltantesRecipe(d).length) return null;
   if (!meds.length) return (
@@ -520,7 +549,7 @@ export function Recipe({ d }: { d: DatosDocumento }) {
       <Titulo d={d} prefijo="IN">Indicaciones para el paciente</Titulo>
       <DatosPaciente d={d} completo={false} omitirFichaVacia />
       <div className="whitespace-pre-line [overflow-wrap:anywhere]">{d.datos.indicaciones}</div>
-      <Firmas><span /><FirmaMedico d={d} /></Firmas>
+      <Firmas>{firmaConjunto ? <FirmaTrabajador d={d} recibido /> : <span />}<FirmaMedico d={d} /></Firmas>
       <Pie d={d} />
     </Hoja>
   );
@@ -530,7 +559,7 @@ export function Recipe({ d }: { d: DatosDocumento }) {
         <MitadRecipe d={d} titulo="Récipe">
           {meds.map((x, i) => `${i + 1}. ${nombreConConcentracion(x)} · ${x.presentacion}${x.notaFarmacia ? `\n   Farmacia: ${x.notaFarmacia}` : ""}`).join("\n")}
         </MitadRecipe>
-        <MitadRecipe d={d} titulo="Indicaciones">
+        <MitadRecipe d={d} titulo="Indicaciones" firmaConjunto={firmaConjunto}>
           {meds.map((x, i) => `${i + 1}. ${x.medicina}: ${x.dosis} vía ${x.via.toLowerCase()} ${x.frecuencia.toLowerCase()} por ${x.duracion.toLowerCase()}${x.observacion ? `. ${x.observacion}` : ""}`).join("\n")}
           {d.datos.indicaciones && `\n\n${d.datos.indicaciones}`}
         </MitadRecipe>
@@ -551,11 +580,11 @@ function Pedido() {
 }
 
 // parte: orden de una sola clase de estudio («rayos X», «laboratorio»…), como las del enlace de registro
-export function Orden({ d, parte }: { d: DatosDocumento; parte?: string }) {
+export function Orden({ d, parte, firmaConjunto }: HojaDeConsulta & { parte?: string }) {
   const a = d.org.ajustes;
   const pre = esPreempleo(d);
   const notaPre = pre ? a.orden_nota_preempleo ?? NOTA_PREEMPLEO_VIH : null;
-  const certificacion = pre ? (esParticular(d.empresa) ? CERTIFICACION_PARTICULAR : a.certificacion_trabajador ?? CERTIFICACION_TRABAJADOR) : null;
+  const certificacion = pre && !firmaConjunto ? (esParticular(d.empresa) ? CERTIFICACION_PARTICULAR : a.certificacion_trabajador ?? CERTIFICACION_TRABAJADOR) : null;
   const examenes = d.datos.paraclinicos;
   const grupos = new Map<string, string[]>();
   for (const p of examenes) grupos.set(p.grupo ?? "Otros", [...(grupos.get(p.grupo ?? "Otros") ?? []), p.nombre]);
@@ -563,7 +592,7 @@ export function Orden({ d, parte }: { d: DatosDocumento; parte?: string }) {
     <Hoja>
       <Membrete d={d} />
       <Titulo d={d} prefijo="OE" sub={[d.motivo?.nombre, pre && parte && `Orden de ${parte}`].filter(Boolean).join(" · ") || null}>
-        {pre ? "Autorización de exámenes pre-empleo" : parte ? `Orden de ${parte}` : "Orden de exámenes paraclínicos"}
+        {pre && !firmaConjunto ? "Autorización de exámenes pre-empleo" : parte ? `Orden de ${parte}` : "Orden de exámenes paraclínicos"}
       </Titulo>
       <DatosPaciente d={d} completo={false} />
       {examenes.length === 0 ? (
@@ -581,7 +610,7 @@ export function Orden({ d, parte }: { d: DatosDocumento; parte?: string }) {
       {[notaPre, a.orden_nota].filter(Boolean).map((n) => <p key={n} className="mt-4 border-l-[3px] border-doc-linea py-1 pl-2.5 text-[11px] text-doc-tenue">{n}</p>)}
       {certificacion && <p className="mt-3 border-l-[3px] border-doc-linea py-1 pl-2.5 text-[10px] text-doc-tenue"><b className="text-[#15201e]">Autorización del aspirante.</b> {certificacion}</p>}
       <Firmas>
-        {certificacion ? <FirmaTrabajador d={d} /> : <span />}
+        {firmaConjunto || certificacion ? <FirmaTrabajador d={d} recibido={firmaConjunto} /> : <span />}
         <FirmaMedico d={d} etiqueta="Médico solicitante" />
       </Firmas>
       <Pie d={d} />
@@ -589,7 +618,7 @@ export function Orden({ d, parte }: { d: DatosDocumento; parte?: string }) {
   );
 }
 
-export function Certificado({ d }: { d: DatosDocumento }) {
+export function Certificado({ d, firmaConjunto }: HojaDeConsulta) {
   const c = d.datos;
   const a = d.org.ajustes;
   const alterados = alteradosDe(d.datos);
@@ -618,7 +647,7 @@ export function Certificado({ d }: { d: DatosDocumento }) {
       {(a.certificado_nota ?? NOTA_CERTIFICADO_SACS) && <p className="mt-2 text-[11.5px]">{a.certificado_nota ?? NOTA_CERTIFICADO_SACS}</p>}
       <p className="mt-2 text-[11.5px] text-doc-tenue">Certificado que se expide a solicitud de la parte interesada.</p>
       <Firmas>
-        <span />
+        {firmaConjunto ? <FirmaTrabajador d={d} recibido /> : <span />}
         <FirmaMedico d={d} />
       </Firmas>
       <Pie d={d} />
@@ -627,7 +656,7 @@ export function Certificado({ d }: { d: DatosDocumento }) {
 }
 
 // Referencia a especialista: una carta por cada interconsulta indicada en la consulta
-export function Referencia({ d, seleccion }: { d: DatosDocumento; seleccion?: Set<number> }) {
+export function Referencia({ d, seleccion, firmaConjunto }: HojaDeConsulta & { seleccion?: Set<number> }) {
   const c = d.datos;
   const refs = c.interconsultas.flatMap((r, indice) => r.especialidad?.trim() ? [{ r, indice }] : [])
     .map((v, i) => ({ ...v, folio: i + 1 }))
@@ -668,7 +697,7 @@ export function Referencia({ d, seleccion }: { d: DatosDocumento; seleccion?: Se
           )}
           <p className="mt-2 text-[12px]">Agradezco su atención y la contrarreferencia con sus hallazgos y recomendaciones.</p>
           <Firmas>
-            <span />
+            {firmaConjunto ? <FirmaTrabajador d={d} recibido /> : <span />}
             <FirmaMedico d={d} etiqueta="Médico que refiere" />
           </Firmas>
           <Pie d={d} />
@@ -679,7 +708,7 @@ export function Referencia({ d, seleccion }: { d: DatosDocumento; seleccion?: Se
 }
 
 // Reubicación laboral: carta a la empresa con el puesto propuesto, el tiempo y las restricciones
-export function Reubicacion({ d }: { d: DatosDocumento }) {
+export function Reubicacion({ d, firmaConjunto }: HojaDeConsulta) {
   const r = d.datos.reubicacion;
   if (!r.activa) return <Hoja media><p>Esta consulta no tiene reubicación indicada.</p></Hoja>;
   return (
@@ -712,7 +741,7 @@ export function Reubicacion({ d }: { d: DatosDocumento }) {
         Se recomienda a {d.empresa.razon_social} adecuar las tareas del trabajador según lo indicado, conforme a la LOPCYMAT, y notificar al servicio médico cualquier cambio en sus condiciones de trabajo.
       </p>}
       <Firmas>
-        <FirmaTrabajador d={d} />
+        <FirmaTrabajador d={d} recibido={firmaConjunto} />
         <FirmaMedico d={d} etiqueta="Médico ocupacional" />
       </Firmas>
       <Pie d={d} />
@@ -720,7 +749,7 @@ export function Reubicacion({ d }: { d: DatosDocumento }) {
   );
 }
 
-export function RecomendacionesLaborales({ d }: { d: DatosDocumento }) {
+export function RecomendacionesLaborales({ d, firmaConjunto }: HojaDeConsulta) {
   const { recomendaciones, limitaciones, medidas, tieneContenido } = recomendacionesLaborales(d.datos);
   if (!tieneContenido) return <Hoja media><p>Esta consulta no tiene recomendaciones ni limitaciones laborales registradas.</p></Hoja>;
   return (
@@ -731,14 +760,14 @@ export function RecomendacionesLaborales({ d }: { d: DatosDocumento }) {
       {recomendaciones.length > 0 && <Bloque titulo="Recomendaciones para el trabajo"><Lista texto={recomendaciones.join("\n")} /></Bloque>}
       {limitaciones.length > 0 && <Bloque titulo="Limitaciones ocupacionales"><Lista texto={limitaciones.join("\n")} /></Bloque>}
       {medidas && <Bloque titulo="Medidas ocupacionales indicadas"><Lista texto={medidas} /></Bloque>}
-      <Firmas><span /><FirmaMedico d={d} etiqueta="Médico ocupacional" /></Firmas>
+      <Firmas>{firmaConjunto ? <FirmaTrabajador d={d} recibido /> : <span />}<FirmaMedico d={d} etiqueta="Médico ocupacional" /></Firmas>
       <Pie d={d} />
     </Hoja>
   );
 }
 
 // Informe médico de texto libre (cartas e informes que no encajan en otro documento)
-export function InformeLibre({ d }: { d: DatosDocumento }) {
+export function InformeLibre({ d, firmaConjunto }: HojaDeConsulta) {
   const x = d.datos.informeLibre;
   if (!x.cuerpo.trim()) return <Hoja media><p>Esta consulta no tiene informe libre.</p></Hoja>;
   return (
@@ -749,7 +778,7 @@ export function InformeLibre({ d }: { d: DatosDocumento }) {
       {x.dirigidoA && <p className="mb-3 text-[13px]"><b>{x.dirigidoA}</b></p>}
       <div className="whitespace-pre-line text-[13px] leading-relaxed">{x.cuerpo}</div>
       <Firmas>
-        <span />
+        {firmaConjunto ? <FirmaTrabajador d={d} recibido /> : <span />}
         <FirmaMedico d={d} />
       </Firmas>
       <Pie d={d} />
@@ -760,7 +789,7 @@ export function InformeLibre({ d }: { d: DatosDocumento }) {
 // Constancia de atención médica (asistencia): deja constancia de que el trabajador acudió al servicio, a qué hora
 // llegó y salió y, si lo hubo, el reposo. Por confidencialidad no lleva diagnóstico salvo que se pida (?dx=1).
 // Media carta, como la plantilla «Constancia de atención médica» del SAME.
-export function ConstanciaAtencion({ d, diagnostico = false }: { d: DatosDocumento; diagnostico?: boolean }) {
+export function ConstanciaAtencion({ d, diagnostico = false, firmaConjunto, firmaIndividual }: HojaDeConsulta & { diagnostico?: boolean; firmaIndividual?: boolean }) {
   const c = d.datos;
   const t = d.trabajador;
   const llegada = hora12(d.hora);
@@ -774,12 +803,12 @@ export function ConstanciaAtencion({ d, diagnostico = false }: { d: DatosDocumen
   return (
     <Hoja media>
       <Membrete d={d} compacto />
-      <Titulo d={d} prefijo="AT" compacto sub={d.motivo?.nombre ?? null}>Constancia de atención médica</Titulo>
+      <Titulo d={d} prefijo="AT" compacto sub={firmaConjunto ? "Original de asistencia" : d.motivo?.nombre ?? null}>Constancia de atención médica</Titulo>
       <p className="mb-2 text-[12.5px] font-bold">A quien pueda interesar:</p>
       <p className="mb-3 text-[12.5px] leading-relaxed">
         Quien suscribe, médico del servicio de salud ocupacional, hace constar que <b>{t.nombre}</b>, C.I. <b>{t.cedula}</b>
         {t.cargo && !esParticular(d.empresa) ? <>, {t.cargo.toLowerCase()}</> : null}{esParticular(d.empresa) ? null : <> de <b>{d.empresa.razon_social}</b></>}, acudió a este servicio médico el día {fechaLarga(c.fecha)}, de {llegada ?? linea} a {salida ?? linea}
-        {d.motivo?.nombre ? `, con motivo de ${d.motivo.nombre.toLowerCase()}.` : salida ? "" : "."}
+        {!firmaConjunto && d.motivo?.nombre ? `, con motivo de ${d.motivo.nombre.toLowerCase()}.` : salida ? "" : "."}
       </p>
       <div className="mb-3 grid grid-cols-4 gap-2.5">
         {[["Fecha", fechaCorta(c.fecha)], ["Llegada", llegada ?? ""], ["Salida", salida ?? ""], ["Tiempo", duracion ?? ""]].map(([k, v]) => (
@@ -789,15 +818,15 @@ export function ConstanciaAtencion({ d, diagnostico = false }: { d: DatosDocumen
           </div>
         ))}
       </div>
-      {diagnostico && c.diagnosticos.length > 0 && <p className="mb-1.5"><b>Diagnóstico:</b> {c.diagnosticos.map((x) => textoDiagnostico(x.cie10, x.descripcion)).join("; ")}</p>}
-      {dias !== null && (
+      {!firmaConjunto && diagnostico && c.diagnosticos.length > 0 && <p className="mb-1.5"><b>Diagnóstico:</b> {c.diagnosticos.map((x) => textoDiagnostico(x.cie10, x.descripcion)).join("; ")}</p>}
+      {!firmaConjunto && dias !== null && (
         <p className="mb-1.5">
           Se indicó <b>reposo médico por {dias} día{dias === 1 ? "" : "s"}</b>, del {fechaCorta(r.desde)} al {fechaCorta(r.hasta)}, con reintegro el {fechaCorta(reintegro)}.
         </p>
       )}
       <p className="text-[11px] text-doc-tenue">Constancia que se expide a petición de la parte interesada.</p>
       <Firmas>
-        <span />
+        {firmaConjunto || firmaIndividual ? <FirmaTrabajador d={d} recibido /> : <span />}
         <FirmaMedico d={d} compacto />
       </Firmas>
       <Pie d={d} derecha={`Folio ${folio("AT", c.id)}`} />
@@ -829,11 +858,11 @@ function TablaOrden({ titulo, filas }: { titulo: string; filas: [string, React.R
 
 // Orden de atención médica ocupacional (OAM del SAME): datos de la empresa y del trabajador, evaluación solicitada,
 // riesgos del puesto y evaluaciones a practicar, con la certificación y la firma del trabajador.
-export function OrdenAtencion({ d }: { d: DatosDocumento }) {
+export function OrdenAtencion({ d, firmaConjunto }: HojaDeConsulta) {
   const c = d.datos;
   const t = d.trabajador;
   const a = d.org.ajustes;
-  const certificacion = esParticular(d.empresa) ? CERTIFICACION_PARTICULAR : a.certificacion_trabajador ?? CERTIFICACION_TRABAJADOR;
+  const certificacion = firmaConjunto ? null : esParticular(d.empresa) ? CERTIFICACION_PARTICULAR : a.certificacion_trabajador ?? CERTIFICACION_TRABAJADOR;
   const evaluaciones = ["Historia clínica ocupacional", "Examen funcional", "Examen físico", ...c.paraclinicos.map((p) => p.nombre)];
   return (
     <Hoja>
@@ -873,8 +902,8 @@ export function OrdenAtencion({ d }: { d: DatosDocumento }) {
       {certificacion && <p className="mt-1 border-l-[3px] border-doc-linea py-1 pl-2.5 text-[10px] text-doc-tenue"><b className="text-[#15201e]">Certificación del {esParticular(d.empresa) ? "paciente" : "trabajador"}.</b> {certificacion}</p>}
       <Firmas>
         <div className="flex items-end gap-3">
-          <FirmaTrabajador d={d} />
-          <div className="grid h-[70px] w-[56px] place-items-end justify-center rounded-lg border border-dashed border-[#9aa7a4] pb-1 text-[9px] text-[#9aa7a4]">Huella</div>
+          <FirmaTrabajador d={d} recibido={firmaConjunto} />
+          {!firmaConjunto && <div className="grid h-[70px] w-[56px] place-items-end justify-center rounded-lg border border-dashed border-[#9aa7a4] pb-1 text-[9px] text-[#9aa7a4]">Huella</div>}
         </div>
         <FirmaMedico d={d} etiqueta="Médico ocupacional" compacto />
       </Firmas>

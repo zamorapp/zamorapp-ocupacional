@@ -4,6 +4,20 @@ import { createJiti } from "jiti";
 
 const { camposCompletos, destinoConsentimiento } =
   await createJiti(import.meta.url).import("../../src/lib/consentimiento-informe.ts");
+const { decisionValida, rotuloDecision, MAX_RESULTADOS } =
+  await createJiti(import.meta.url).import("../../src/lib/resultados-firma.ts");
+
+test("Solo resultados escritos, con decisión explícita y sin presuponer un sí", () => {
+  const texto = "Texto de prueba";
+  for (const autoriza of [false, true]) assert.ok(decisionValida({texto, autoriza}));
+  for (const autoriza of [null, undefined, 1, "sí", "false"]) assert.equal(decisionValida({texto, autoriza}), false);
+  for (const t of ["", "    ", " . ", "\u200b", "texto\u202e", "texto\n", "a".repeat(MAX_RESULTADOS + 1)]) {
+    assert.equal(decisionValida({ texto: t, autoriza: true }), false);
+  }
+  assert.match(rotuloDecision(), /Pendiente/);
+  assert.match(rotuloDecision(false), /No autorizo/);
+  assert.match(rotuloDecision(true), /únicamente/);
+});
 
 test("Para firmar el consentimiento al pie se requieren las cuatro explicaciones del profesional", () => {
   const ejemplo = ["Finalidad", "Beneficios y riesgos", "Alternativas", "Destinatarios"];

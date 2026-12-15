@@ -70,7 +70,7 @@ export function rutaImprimir(ruta: string, base = urlInterna()): string | null {
 }
 
 // Genera un PDF por cada ruta de /imprimir, en un solo navegador, con las cookies de la sesión. Mismo orden.
-export async function pdfConNavegador(rutas: string[], sesion: { name: string; value: string }[], ejemplar?: {imagen:string;resumen:string;consentimiento?:string[];fotos?: import("./material-informe").PieFoto[]}): Promise<Buffer[]> {
+export async function pdfConNavegador(rutas: string[], sesion: { name: string; value: string }[], ejemplar?: {imagen:string;resumen:string;consentimiento?:string[];resultados?: import("./resultados-firma").DecisionResultados;fotos?: import("./material-informe").PieFoto[]}): Promise<Buffer[]> {
   const base = urlInterna();
   const destinos = rutas.map((r) => rutaImprimir(r, base));
   if (destinos.some((d) => !d)) throw new Error("Solo se convierten páginas de /imprimir");
@@ -95,29 +95,51 @@ export async function pdfConNavegador(rutas: string[], sesion: { name: string; v
           }, ejemplar.consentimiento);
           await pagina.waitForSelector("[data-integrado]", { timeout: 5000 });
         }
+        if (ejemplar.resultados) {
+          await pagina.waitForSelector('[data-espacio-resultados][data-receptor="listo"]', {timeout:5000});
+          await pagina.evaluate(decision => {
+            document.querySelector("[data-espacio-resultados]")!.dispatchEvent(new CustomEvent("ejemplar-resultados", {detail:decision}));
+          }, ejemplar.resultados);
+          await pagina.waitForSelector("[data-decision-impresa]", {timeout:5000});
+        }
         if (ejemplar.fotos) {
           await pagina.waitForSelector('[data-selector-fotos="listo"]', {timeout:5000});
           await pagina.evaluate(pies => {
             document.querySelector("[data-selector-fotos]")!.dispatchEvent(new CustomEvent("ejemplar-fotos", { detail: pies }));
           }, ejemplar.fotos);
         }
-        if (ejemplar.fotos || ejemplar.consentimiento) {
-          await pagina.waitForFunction(resumen => document.querySelector<HTMLElement>("[data-ejemplar]")?.dataset.ejemplar === resumen,
-            { timeout: 6000 }, ejemplar.resumen);
-        }
+        await pagina.waitForFunction(resumen => document.querySelector<HTMLElement>("[data-ejemplar]")?.dataset.ejemplar === resumen,
+          { timeout: 6000 }, ejemplar.resumen);
         await pagina.evaluate(async () => {
           await Promise.all(Array.from(document.querySelectorAll<HTMLImageElement>("img[data-archivo-clinico]"), i => i.decode()));
         });
         await pagina.waitForSelector("[data-ejemplar]",{timeout:5000});
         await pagina.evaluate(async({imagen,resumen})=>{
-          const cajas=document.querySelectorAll<HTMLElement>(".hoja [data-firma-trabajador]");
-          if(cajas.length!==1 || document.querySelector<HTMLElement>("[data-ejemplar]")?.dataset.ejemplar!==resumen)
-            throw Error("Cambió el ejemplar. Conserva la copia impresa.");
+          // Primero decodificar, después comprobar que la vista reconstruida y todos
+          // sus destinos coinciden. No aplicar trazos a otra hoja o versión.
           const trazo=document.createElement("img");
           trazo.src=imagen;
+          trazo.alt="Firma manuscrita del trabajador";
           trazo.style.cssText="height:100%;width:100%;object-fit:contain";
           await trazo.decode();
-          cajas[0].appendChild(trazo);
+          const marcas=document.querySelectorAll<HTMLElement>("[data-ejemplar]");
+          const marca=marcas[0];
+          const cajas=Array.from(document.querySelectorAll<HTMLElement>(".hoja [data-firma-trabajador]"));
+          const secciones=Array.from(document.querySelectorAll<HTMLElement>("[data-firma-anexo]"));
+          const seleccion=new URLSearchParams(location.search).get("firmar")?.split(",") ?? [];
+          const tipos=secciones.map(s=>s.dataset.firmaAnexo);
+          if (marcas.length!==1 || !cajas.length || marca.dataset.ejemplar!==resumen ||
+              Number(marca.dataset.destinosFirma)!==cajas.length ||
+              cajas.some(c=>!marca.parentElement?.contains(c) || c.childElementCount) ||
+              cajas.filter(c=>!c.closest("[data-firma-anexo]")).length!==1 ||
+              tipos.length!==seleccion.length || new Set(tipos).size!==tipos.length ||
+              seleccion.some(tipo=>!tipos.includes(tipo)) ||
+              secciones.some(s=>!s.querySelector(".hoja [data-firma-trabajador]")) ||
+              (seleccion.length && !document.querySelector("[data-lista-documentos] p"))) {
+            throw Error("Cambió el ejemplar. Conserva la copia impresa.");
+          }
+          cajas.forEach(caja=>caja.appendChild(trazo.cloneNode()));
+          await Promise.all(cajas.map(c=>c.querySelector("img")!.decode()));
         },ejemplar);
       }
       salida.push(Buffer.from(await pagina.pdf({ preferCSSPageSize: true, printBackground: true })));

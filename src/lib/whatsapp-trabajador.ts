@@ -3,7 +3,6 @@
 // (migraciones 20261030891000_enlaces_trabajador.sql y 20261030896000_enlaces_trabajador_paquete.sql).
 // Un envío = un enlace con los documentos que el médico marca. Los clínicos (clinico: true) exigen la consulta firmada y
 // piden al abrirlos los 4 últimos dígitos de la cédula; las hojas educativas no.
-import { telefonoWhatsApp } from "@/lib/envios-tipos";
 import type { DatosConsulta } from "@/lib/consultas-tipos";
 
 export const DOCS_TRABAJADOR = {
@@ -89,10 +88,29 @@ export function consultaSegura(busqueda: string): string {
 
 // Celular venezolano (0414…, 414…, +58 414…) o internacional con código de país; null si no sirve para WhatsApp
 export function telefonoTrabajador(t: string | null | undefined): string | null {
-  if (!t) return null;
-  const d = telefonoWhatsApp(t);
+  if (typeof t !== "string") return null;
+  // El portapapeles de un teléfono puede incluir espacios estrechos y marcas
+  // de dirección. No juntar números, extensiones ni texto pegado por error.
+  const entrada = t.replace(/[\s\u200e\u200f().\-‐‑–]/gu, "");
+  if (!/^\+?\d+$/.test(entrada)) return null;
+  const internacional = /^(?:\+|00)/.test(entrada);
+  let d = entrada.replace(/^(?:\+|00)/, "");
+  if (!internacional && /^0?[24]\d{9}$/.test(d)) d = "58" + d.replace(/^0/, "");
+  // Aceptar también +58 (0)414 y 0058 0414. WhatsApp necesita solo dígitos.
+  if (/^580[24]\d{9}$/.test(d)) d = "58" + d.slice(3);
   if (d.startsWith("58")) return /^58[24]\d{9}$/.test(d) ? d : null;
   return /^[1-9]\d{9,14}$/.test(d) ? d : null;
+}
+
+export function destinoConfirmado(telefono: string, confirmado: string | null) {
+  const destino = telefonoTrabajador(telefono);
+  return destino && destino === confirmado ? destino : null;
+}
+
+export function chatTrabajador(destino: string, texto: string) {
+  // Nunca recurrir a un selector de contactos con un enlace clínico.
+  if (telefonoTrabajador("+" + destino) !== destino) throw Error("Revisa el celular del trabajador.");
+  return `https://wa.me/${destino}?text=${encodeURIComponent(texto)}`;
 }
 
 export const mostrarTelefono = (d: string) => (d.startsWith("58") && d.length === 12 ? `0${d.slice(2, 5)}-${d.slice(5)}` : `+${d}`);

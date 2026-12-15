@@ -5,20 +5,24 @@ export const motivosFirma = {
   consentimiento: "Consentimiento informado",
   documento: "Firma del documento",
   informeConsentimiento: "Consentimiento e informe médico",
+  informeAnexos: "Informe y documentos de la consulta",
+  informeAnexosConsentimiento: "Consentimiento, informe y documentos",
 } as const;
 export type MotivoFirma = keyof typeof motivosFirma;
 export type Punto = [number, number];
 export type Trazos = Punto[][];
 export const DURACION = 5 * 60 * 1000;
 export const maxPuntos = 190;
-const prefijo = "ZA1.";
+const prefijoRespuesta = (decidirResultados: boolean) => decidirResultados ? "ZA2." : "ZA1.";
 const curva = { name: "ECDH", namedCurve: "P-256" };
 const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 const leer = (s: string) => Uint8Array.from(atob(s.replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0));
 const bytes = (s: string) => new TextEncoder().encode(s);
-// Códigos estables para las pantallas ya instaladas. Las versiones que solo
-// conocen 0, 1 y 2 rechazan el 3 sin convertirlo en otro acto.
-const tipos: readonly MotivoFirma[] = ["asistencia", "consentimiento", "documento", "informeConsentimiento"];
+// Solo añadir al final. Un lector anterior rechazará el acto desconocido.
+const tipos: readonly MotivoFirma[] = [
+  "asistencia", "consentimiento", "documento", "informeConsentimiento",
+  "informeAnexos", "informeAnexosConsentimiento",
+];
 export const huella = async (texto: string) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes(texto))), v => v.toString(16).padStart(2, "0")).join("");
 const par = () => crypto.subtle.generateKey(curva, false, ["deriveKey"]);
 const publica = async (par: CryptoKeyPair) => new Uint8Array(await crypto.subtle.exportKey("raw", par.publicKey));
@@ -30,11 +34,12 @@ async function clave(llave: CryptoKey, remoto: Uint8Array<ArrayBuffer>) {
 export function solicitudDe(codigo: string) {
   // El fragmento no incluye nombres, cédulas, datos de la atención ni el texto.
   const valor = codigo.slice(codigo.lastIndexOf("#") + 1);
-  if (!/^ZP1\.[0123]\.[A-Za-z0-9_-]{87}$/.test(valor)) throw Error("Escanea la solicitud de firma que muestra ZamorApp.");
+  // ZP2 exige una decisión sobre el envío. Una pantalla que solo conoce ZP1 debe rechazarlo.
+  if (!/^(?:ZP1\.[0-5]|ZP2\.[2-5])\.[A-Za-z0-9_-]{87}$/.test(valor)) throw Error("Escanea la solicitud de firma que muestra ZamorApp.");
   const pub = leer(valor.split(".")[2]);
   if (pub[0] !== 4) throw Error("Código no válido.");
   const numero = String(new DataView(pub.buffer).getUint32(1) % 1000000).padStart(6, "0");
-  return { valor, pub, motivo: tipos[Number(valor[4])], numero };
+  return { valor, pub, motivo: tipos[Number(valor[4])], numero, decidirResultados: valor.startsWith("ZP2.") };
 }
 
 function validar(trazos: Trazos) {
@@ -47,35 +52,50 @@ function validar(trazos: Trazos) {
   if (puntos.length < 3 || recorrido < 12) throw Error("Dibuja tu firma antes de confirmar.");
 }
 
-export async function sellarRespuesta(valor: string, trazos: Trazos, aceptaAmbos = false) {
+export async function sellarRespuesta(valor: string, trazos: Trazos, aceptaAmbos = false, autorizaResultados?: boolean) {
   const solicitud = solicitudDe(valor);
+  if ((solicitud.motivo === "informeAnexos" || solicitud.motivo === "informeAnexosConsentimiento") && aceptaAmbos !== true) {
+    throw Error("Revisa cada documento de la lista y confirma si deseas firmarlos juntos.");
+  }
   if (solicitud.motivo === "informeConsentimiento" && aceptaAmbos !== true) {
     throw Error("Confirma que leíste el consentimiento y el informe médico y que deseas firmar esta versión.");
   }
+  if (solicitud.decidirResultados) {
+    if (aceptaAmbos !== true || typeof autorizaResultados !== "boolean") {
+      throw Error("Confirma la lectura y decide si autorizas el envío de resultados.");
+    }
+  } else if (autorizaResultados !== undefined) {
+    throw Error("Esta solicitud no incluye una decisión sobre el envío de resultados.");
+  }
   validar(trazos);
-  const datos = Uint8Array.from(trazos.flatMap(t => [t.length, ...t.flat()]));
+  // El primer byte de ZA2 y el trazo se cifran y autentican juntos. ZA1 conserva su formato.
+  const decision = solicitud.decidirResultados ? [autorizaResultados ? 1 : 0] : [];
+  const datos = Uint8Array.from([...decision, ...trazos.flatMap(t => [t.length, ...t.flat()])]);
   const llaves = await par();
   const key = await clave(llaves.privateKey, solicitud.pub);
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const cifrado = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: bytes(valor) }, key, datos);
-  return prefijo + b64(new Uint8Array([...await publica(llaves), ...iv, ...new Uint8Array(cifrado)]));
+  const cifrado = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: bytes(solicitud.valor) }, key, datos);
+  return prefijoRespuesta(solicitud.decidirResultados) + b64(new Uint8Array([...await publica(llaves), ...iv, ...new Uint8Array(cifrado)]));
 }
 
-export async function pedirFirma(motivo: MotivoFirma, contenido: string, reloj = () => performance.now()) {
+export async function pedirFirma(motivo: MotivoFirma, contenido: string, reloj = () => performance.now(), decidirResultados = false) {
   const llaves = await par();
-  const s = solicitudDe("ZP1." + tipos.indexOf(motivo) + "." + b64(await publica(llaves)));
+  const s = solicitudDe((decidirResultados ? "ZP2." : "ZP1.") + tipos.indexOf(motivo) + "." + b64(await publica(llaves)));
+  const prefijo = prefijoRespuesta(s.decidirResultados);
   const resumen = await huella(contenido);
   const limite = reloj() + DURACION;
   let consumida = false;
+  let autorizaResultados: boolean | undefined;
   function comprobar() {
     if (consumida || reloj() >= limite) throw Error("La solicitud venció o ya fue utilizada. Genera otra.");
   }
   return {
     ...s, resumen, cancelar: () => { consumida = true; },
+    get autorizaResultados() { return autorizaResultados; },
     async recibir(codigo: string, contexto: string) {
       comprobar();
       if (await huella(contexto) !== resumen) throw Error("Cambió el contenido. Hay que volver a leerlo y firmarlo.");
-      if (!/^ZA1\.[A-Za-z0-9_-]{130,690}$/.test(codigo)) throw Error("No es una respuesta de ZamorApp.");
+      if (!codigo.startsWith(prefijo) || !/^[A-Za-z0-9_-]{130,690}$/.test(codigo.slice(prefijo.length))) throw Error("No es una respuesta de ZamorApp para esta solicitud.");
       let datos;
       try {
         const r = leer(codigo.slice(prefijo.length));
@@ -84,8 +104,9 @@ export async function pedirFirma(motivo: MotivoFirma, contenido: string, reloj =
           name: "AES-GCM", iv: r.slice(65,77), additionalData: bytes(s.valor),
         },key,r.slice(77)));
       } catch { throw Error("Este QR no corresponde a la solicitud activa."); }
+      if (s.decidirResultados && datos[0] !== 0 && datos[0] !== 1) throw Error("Falta una decisión válida sobre los resultados.");
       const trazos: Trazos = [];
-      for (let i = 0; i < datos.length;) {
+      for (let i = s.decidirResultados ? 1 : 0; i < datos.length;) {
         const n = datos[i++];
         if (!n || i + n * 2 > datos.length) throw Error("Trazo incompleto.");
         const t: Punto[] = [];
@@ -94,6 +115,7 @@ export async function pedirFirma(motivo: MotivoFirma, contenido: string, reloj =
       }
       validar(trazos);
       comprobar();
+      if (s.decidirResultados) autorizaResultados = datos[0] === 1;
       consumida = true;
       return trazos;
     },

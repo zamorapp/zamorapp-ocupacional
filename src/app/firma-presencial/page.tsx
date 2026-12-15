@@ -7,16 +7,19 @@ import estilos from "./firma.module.css";
 import { DURACION, encajarFirma, marcoFirma, motivosFirma, pintarFirma, sellarRespuesta, simplificar, solicitudDe, type Trazos } from "@/lib/firma-presencial";
 
 const mensajes = {
-  asistencia: "Confirmo que recibí la atención indicada en la pantalla del profesional.",
-  consentimiento: "Leí la explicación en la computadora, pude preguntar y acepto voluntariamente la consulta descrita.",
+  asistencia: "Confirmo únicamente mi asistencia. Esta firma no corresponde al informe ni al consentimiento.",
+  consentimiento: "Leí la explicación, pude preguntar y autorizo voluntariamente al profesional a examinarme con la finalidad descrita.",
   documento: "Leí el documento en la computadora y acepto firmar esta versión.",
   informeConsentimiento: "Leí el consentimiento y el informe médico. Pude preguntar y acepto firmar voluntariamente esta versión.",
+  informeAnexos: "Revisé el informe y cada documento de la lista en la pantalla del profesional. Confirmo mi asistencia y la recepción de esas copias. Acepto que mi firma aparezca en cada una.",
+  informeAnexosConsentimiento: "Leí y acepto el consentimiento explicado. Revisé el informe y cada documento de la lista en la pantalla del profesional. Confirmo mi asistencia y la recepción de esas copias. Acepto que mi firma aparezca en cada una.",
 };
 
 export default function FirmaPresencial() {
   const [sol, cambiar] = useState<ReturnType<typeof solicitudDe> | null>(null);
   const [qr, mostrar] = useState("");
   const [acepta, marcar] = useState(false);
+  const [autorizaResultados, decidir] = useState<boolean>();
   const [error, avisar] = useState("");
   const [listo, listoParaFirmar] = useState(false);
   const [ocupado, procesar] = useState(false);
@@ -24,7 +27,8 @@ export default function FirmaPresencial() {
   const canvas=useRef<HTMLCanvasElement>(null);
   const rutas=useRef<Trazos>([]);
   const marco=useRef({ancho:260,alto:132});
-  const escribiendo=!!sol && !qr;
+  const faltaDecision=sol?.decidirResultados && autorizaResultados===undefined;
+  const escribiendo=!!sol && !qr && !faltaDecision;
   const dedo=useRef<number | null>(null);
   const ciclo=useRef(0);
   const limpiar=useCallback(()=>{
@@ -34,7 +38,7 @@ export default function FirmaPresencial() {
     listoParaFirmar(false);avisar("");
   },[]);
   const cerrar=useCallback(()=>{
-    ciclo.current++;limpiar();marcar(false);mostrar("");cambiar(null);procesar(false);
+    ciclo.current++;limpiar();marcar(false);decidir(undefined);mostrar("");cambiar(null);procesar(false);
   },[limpiar]);
   const abrir=useCallback((texto:string)=>{
     // Incluso una solicitud incompatible invalida el trazo y la aceptación anteriores.
@@ -81,6 +85,13 @@ export default function FirmaPresencial() {
     return ()=>vista.disconnect();
   },[escribiendo,sol]);
 
+  function cambiarDecision() {
+    if (ocupado) return;
+    limpiar();
+    marcar(false);
+    decidir(undefined);
+  }
+
   function punto(e:PointerEvent<HTMLCanvasElement>){
     if (dedo.current!==e.pointerId)return;
     const c=e.currentTarget,b=c.getBoundingClientRect(),linea=rutas.current.at(-1)!;
@@ -93,15 +104,16 @@ export default function FirmaPresencial() {
     linea.push([x,y]);pintarFirma(c,rutas.current,marco.current);
   }
   async function firmar(){
-    if(!sol||!acepta||ocupado||dedo.current!==null)return;
+    if(!sol||!escribiendo||!acepta||ocupado||dedo.current!==null)return;
     const numero=ciclo.current;
     procesar(true);
     try{
-      const datos=await sellarRespuesta(sol.valor,simplificar(encajarFirma(rutas.current)),acepta);
+      const datos=await sellarRespuesta(sol.valor,simplificar(encajarFirma(rutas.current)),acepta,autorizaResultados);
       if(numero===ciclo.current){limpiar();mostrar(datos);}
-    } catch(e){avisar(e instanceof Error?e.message:"No se pudo confirmar.");}
-    finally{procesar(false);}
+    } catch(e){if(numero===ciclo.current)avisar(e instanceof Error?e.message:"No se pudo confirmar.");}
+    finally{if(numero===ciclo.current)procesar(false);}
   }
+  const decision=autorizaResultados ? "Autorizo solo los resultados indicados." : "No autorizo el envío de resultados.";
   return <main data-firma={escribiendo?"trazo":undefined} className={`${estilos.pagina} min-h-dvh bg-[#eef6f8] px-4 py-5 text-[#102e49] [color-scheme:light]`}>
     <div className="mx-auto max-w-lg">
       <header className="mb-5 flex items-center justify-between gap-2">
@@ -112,7 +124,7 @@ export default function FirmaPresencial() {
         {!sol ? <>
           <PenLine className="text-[#006e68]" size={32}/>
           <h1 className="text-2xl font-semibold">Listo para recibir una firma</h1>
-          <p className="text-sm">Abre la solicitud en la computadora y apunta el celular al código. Después entrega esta pantalla a quien va a firmar.</p>
+          <p className="text-sm">Usa tu celular o el del profesional. Elige «Escanear solicitud» y apunta al código de un solo uso que aparece en la computadora.</p>
           <LectorQR posterior recibir={async valor=>abrir(valor)}/>
           <p role="status" className="text-sm">{offline?"Disponible sin internet en este navegador.":"Abre esta página con internet antes del primer uso sin conexión."}</p>
         </> : <>
@@ -122,12 +134,29 @@ export default function FirmaPresencial() {
             <h1 className="mt-3 text-xl font-bold">{motivosFirma[sol.motivo]}</h1>
           </div>
           {qr ? <>
+            {sol.decidirResultados && <p className="text-sm font-semibold">{decision}</p>}
             <p className="text-sm">Muestra este código a la cámara de la computadora. Espera la confirmación del profesional antes de borrar.</p>
             <CodigoFirma valor={qr}/>
             <button type="button" onClick={cerrar} className="w-full rounded-xl bg-[#092442] py-3 font-semibold text-white">Terminar y borrar</button>
+          </> : faltaDecision ? <>
+            <p className="text-sm">Compara los códigos y revisa la empresa y los resultados escritos en la computadora. Si tienes dudas, pregunta antes de decidir.</p>
+            <div className="space-y-3" role="group" aria-labelledby="pregunta-resultados">
+              <h2 id="pregunta-resultados" className="font-semibold">¿Autorizas al médico tratante a enviar solo esos resultados a la coordinación médica de esa empresa?</h2>
+              <p className="text-sm">Puedes firmar con cualquiera de las dos respuestas. Esta decisión no autoriza el envío del informe completo ni de fotos.</p>
+              <button type="button" data-autoriza-resultados="si" onClick={()=>decidir(true)}
+                className="w-full rounded-xl border border-[#006e68] px-3 py-3 text-left font-semibold text-[#005c55]">Sí, autorizo solo los resultados que revisé</button>
+              <button type="button" data-autoriza-resultados="no" onClick={()=>decidir(false)}
+                className="w-full rounded-xl border border-[#006e68] px-3 py-3 text-left font-semibold text-[#005c55]">No autorizo el envío de resultados</button>
+            </div>
+            <button type="button" className={estilos.cancelar} onClick={cerrar}>Cancelar sin firmar</button>
           </> : <>
             <div className={estilos.lectura}>
-              <p className="mb-3 text-sm">Compara los códigos y lee el texto completo en la computadora. Puedes preguntar o no firmar.</p>
+              {sol.decidirResultados ?
+                <div className="mb-2 flex flex-wrap items-center gap-x-2 text-sm">
+                  <span className="font-semibold">{decision}</span>
+                  <button type="button" className="min-h-11 underline" disabled={ocupado} onClick={cambiarDecision}>Cambiar decisión{listo && " y borrar firma"}</button>
+                </div> :
+                <p className="mb-3 text-sm">Compara los códigos y lee el texto completo en la computadora. Puedes preguntar o no firmar.</p>}
               <label className="flex items-start gap-3 text-sm font-medium"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[#006e68]" checked={acepta} disabled={ocupado} onChange={e=>marcar(e.target.checked)}/>{mensajes[sol.motivo]}</label>
             </div>
             <div className={estilos.lienzo}>
