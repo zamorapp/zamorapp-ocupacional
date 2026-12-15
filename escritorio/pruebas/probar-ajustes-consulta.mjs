@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 
+// El ensayo rápido coteja estos mismos títulos con la ficha antes de construir el instalador.
+export const pasosCompresa = ["Envuelva la compresa", "Aplique y revise la piel", "Retire y descanse"];
+
 export async function probarAjustesConsulta(pagina) {
   const consulta = "40000000-0000-0000-0000-00000000000f";
   const base = new URL(pagina.url()).origin;
@@ -38,7 +41,7 @@ export async function probarAjustesConsulta(pagina) {
   await pagina.goto(`${base}/imprimir/bienestar/${consulta}?tema=${temas.join(",")}`, { waitUntil: "domcontentloaded" });
   for (const tema of temas) await pagina.locator(`[data-prueba="tema-${tema}"]`).waitFor();
   const frio = pagina.locator('[data-prueba="tema-crioterapia-trauma"]');
-  for (const paso of ["Envuelva la compresa", "Aplique y revise", "Retire y deje descansar"]) {
+  for (const paso of pasosCompresa) {
     await frio.getByText(paso, { exact: true }).waitFor();
   }
   assert.ok(await frio.locator("svg").count() >= 3);
