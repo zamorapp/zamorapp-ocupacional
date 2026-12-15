@@ -14,6 +14,7 @@ import { cambiarEstadoCita } from "./citas-acciones";
 import { confirmar } from "@/components/app/confirmar";
 import { BotonPosponer } from "./posponer";
 import { MenuProximaEvaluacion } from "./proxima-evaluacion";
+import { ConfirmacionAgente } from "./confirmacion-agente";
 import { BotonWhatsAppCita } from "./whatsapp-cita";
 import { ahora as horaReal } from "@/lib/fecha";
 
@@ -25,7 +26,7 @@ const minutosDesde = (iso: string | null, ahora: number) => (iso ? Math.max(0, M
 // Trabajadores con «Alerta para la próxima evaluación» pendiente (solo llega lleno para el personal clínico)
 const ConAlerta = createContext<Set<string>>(new Set());
 
-function Fila({ c, children, detalle, arrastrable, sinGestion }: { c: Cita; sinGestion?: boolean; children?: React.ReactNode; detalle?: React.ReactNode; arrastrable?: boolean }) {
+function Fila({ c, children, detalle, arrastrable, sinGestion, extra }: { c: Cita; extra?: React.ReactNode; sinGestion?: boolean; children?: React.ReactNode; detalle?: React.ReactNode; arrastrable?: boolean }) {
   const provisional = c.porConfirmar && c.estado === "citado";
   return (
     <li
@@ -48,6 +49,7 @@ function Fila({ c, children, detalle, arrastrable, sinGestion }: { c: Cita; sinG
         <div className="text-xs text-muted-foreground">{c.motivo}{c.telemedicina && " · Telemedicina"}{c.motivo && c.cedula ? " · " : ""}{c.cedula && <span className="whitespace-nowrap">{c.cedula}</span>}{detalle}</div>
       </div>
       <div className="ml-auto flex flex-wrap items-center gap-0.5">{children}</div>
+      {extra}
     </li>
   );
 }
@@ -58,7 +60,7 @@ function Faltan({ n }: { n?: number }) {
   return <span className="ml-1.5 rounded-full bg-aviso/20 px-2 py-px text-[11px] font-semibold whitespace-nowrap text-aviso-texto">Faltan {n} resultado{n === 1 ? "" : "s"}</span>;
 }
 
-export function ColaAtencion({ sinGestion = false, citas, esHoy, mensaje, pendientes = {}, conAlerta = [], puedeProgramar = false }: { sinGestion?: boolean; citas: Cita[]; esHoy: boolean; mensaje: { servicio: string; plantilla: string }; pendientes?: Record<string, number>; conAlerta?: string[]; puedeProgramar?: boolean }) {
+export function ColaAtencion({ vinculos, sinGestion = false, citas, esHoy, mensaje, pendientes = {}, conAlerta = [], puedeProgramar = false }: { vinculos?: Record<string, string>; sinGestion?: boolean; citas: Cita[]; esHoy: boolean; mensaje: { servicio: string; plantilla: string }; pendientes?: Record<string, number>; conAlerta?: string[]; puedeProgramar?: boolean }) {
   const claveAlertas = conAlerta.join();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const alertas = useMemo(() => new Set(conAlerta), [claveAlertas]);
@@ -130,7 +132,11 @@ export function ColaAtencion({ sinGestion = false, citas, esHoy, mensaje, pendie
       <div className={cn("grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-4", ocupado && "pointer-events-none opacity-70")}>
         <Columna titulo={esHoy ? "Citados para hoy" : "Citados"} icono={CalendarCheck2} n={citados.length} tono="text-primary">
           {citados.map((c) => (
-            <Fila sinGestion={sinGestion} key={c.id} c={c} arrastrable={esHoy} detalle={c.consultaId ? <span className="ml-1.5 rounded-full bg-primary/10 px-2 py-px text-[11px] font-semibold whitespace-nowrap text-primary">Borrador guardado</span> : undefined}>
+            <Fila sinGestion={sinGestion} key={c.id} c={c} arrastrable={esHoy}
+              extra={vinculos?.[c.id] && c.estado === "citado" && !c.porConfirmar && !c.propuesta ? (
+                <ConfirmacionAgente key={[c.id, c.fecha, c.hora, vinculos[c.id], c.telefono].join("|")} vinculo={vinculos[c.id]} citaId={c.id} fecha={c.fecha} hora={c.hora} />
+              ) : null}
+              detalle={c.consultaId ? <span className="ml-1.5 rounded-full bg-primary/10 px-2 py-px text-[11px] font-semibold whitespace-nowrap text-primary">Borrador guardado</span> : undefined}>
               {esHoy && <Button size="sm" className="max-sm:min-h-11" onClick={() => estado(c, "en_espera")}><UserCheck /> Registrar llegada</Button>}
               {c.portal && <CompartirOrden cita={c.id} servicio />}
               <BotonWhatsAppCita telefono={c.telefono} trabajadorId={c.trabajadorId} paciente={c.paciente} texto={textoRecordatorio(c)} titulo="Recordar la cita por WhatsApp" />

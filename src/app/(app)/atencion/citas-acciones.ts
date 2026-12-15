@@ -5,56 +5,103 @@ import { revalidatePath } from "next/cache";
 import type { EstadoCita } from "@/lib/citas";
 import { obtenerSesion } from "@/lib/sesion";
 import { crearClienteServidor } from "@/lib/supabase/server";
-import { ahora, hoyCaracas } from "@/lib/fecha";
+import { ahora, hoyCaracas, sumarDias } from "@/lib/fecha";
 import { supabaseConfigurado } from "@/lib/config";
 import type { ModoPropuesta } from "@/lib/propuesta";
 import { URL_PUBLICA } from "@/lib/invitaciones";
-import { idCitaDeArchivo } from "@/lib/cita-lote-id";
+import { idCitaDeArchivo, vinculoCita } from "@/lib/cita-lote-id";
 
 export type Resultado = { ok: boolean; mensaje: string };
+export type ResultadoAlta = { ok: false; mensaje: string } | {
+  ok: true; mensaje: string; fecha: string; hora: string | null;
+  estado: "agendada" | "provisional" | "en_espera";
+  citaId?: string;
+  vinculo?: string;
+};
+
+const calendario = new Intl.DateTimeFormat("es-VE", {
+  weekday: "long", day: "numeric", month: "long", timeZone: "America/Caracas",
+});
+
+function diaYHora(fecha: string, hora: string | null) {
+  const dia = calendario.format(new Date(fecha + "T12:00:00Z")).replace(",", "");
+  const anio = fecha.slice(0, 4) === hoyCaracas().slice(0, 4) ? "" : " de " + fecha.slice(0, 4);
+  if (!hora) return `${dia}${anio}, sin hora asignada.`;
+  const h = Number(hora.slice(0, 2));
+  const reloj = h % 12 || 12;
+  return `${dia}${anio} a ${reloj === 1 ? "la" : "las"} ${reloj}:${hora.slice(3, 5)} ${h < 12 ? "a. m." : "p. m."}`;
+}
 
 const texto = (d: FormData, k: string) => String(d.get(k) ?? "").trim() || null;
 
-export async function crearCita(_: Resultado | null, datos: FormData): Promise<Resultado> {
+export async function crearCita(_: Resultado | null, datos: FormData): Promise<ResultadoAlta> {
   return guardarCita(datos);
 }
 
-export async function crearCitaEnEmpresa(empresaId: string, _: Resultado | null, datos: FormData): Promise<Resultado> {
+export async function crearCitaEnEmpresa(empresaId: string, _: Resultado | null, datos: FormData): Promise<ResultadoAlta> {
   if (!empresaId) return { ok: false, mensaje: "No se indicó la empresa de la cita." };
   return guardarCita(datos, empresaId);
 }
 
-async function guardarCita(datos: FormData, empresaId?: string): Promise<Resultado> {
+async function guardarCita(datos: FormData, empresaId?: string): Promise<ResultadoAlta> {
   const sesion = await obtenerSesion();
   if (!admiteActividad(sesion, "citas")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "Conecta Supabase para registrar citas." };
   const trabajadorId = texto(datos, "trabajador_id");
   const fecha = texto(datos, "fecha");
   if (!trabajadorId) return { ok: false, mensaje: "Elige el paciente." };
-  if (!fecha) return { ok: false, mensaje: "Indica la fecha." };
+  if (!fecha || !/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !Number.isFinite(Date.parse(fecha + "T12:00:00Z")) || sumarDias(fecha, 0) !== fecha) {
+    return { ok: false, mensaje: "Indica una fecha válida." };
+  }
+  const hora = texto(datos, "hora");
+  if (hora && !/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)) return { ok: false, mensaje: "Indica una hora válida." };
 
   const supabase = await crearClienteServidor();
-  const { data: t } = await supabase.from("trabajadores").select("empresa_id").eq("id", trabajadorId).single();
+  const { data: t } = await supabase.from("trabajadores").select("empresa_id").eq("org_id", sesion.orgId).eq("id", trabajadorId).single();
   if (!t) return { ok: false, mensaje: "Paciente no encontrado." };
   if (empresaId && t.empresa_id !== empresaId) return { ok: false, mensaje: "El paciente ya no pertenece a esta empresa. Vuelve a buscarlo." };
   // "Llegó ahora": entra directo a la cola de espera
   const llegoYa = datos.get("en_espera") === "on";
   // Provisional (espera el sí de la empresa): sale en «Citas por confirmar» hasta confirmarla o eliminarla
   const porConfirmar = !llegoYa && datos.get("por_confirmar") === "on";
+  const estado = llegoYa ? "en_espera" : porConfirmar ? "provisional" : "agendada";
+  const motivo = texto(datos, "motivo_id");
+  // Un formulario conserva su clave al reintentar. El identificador se calcula aquí
+  // con la cuenta y el ámbito efectivos, nunca se acepta el de una cita ajena.
+  const intento = texto(datos, "intento");
+  if (intento && !/^[a-f0-9]{32}$/.test(intento)) return { ok: false, mensaje: "Vuelve a abrir el formulario de cita." };
+  const clave = ["individual", sesion.usuarioId, t.empresa_id, estado, intento ?? crypto.randomUUID()].join(":");
+  const id = idCitaDeArchivo(sesion.orgId, clave, 1, trabajadorId, fecha, hora, motivo);
   const { error } = await supabase.from("citas").insert({
+    id,
     org_id: sesion.orgId,
     empresa_id: t.empresa_id,
     trabajador_id: trabajadorId,
-    fecha,
-    hora: texto(datos, "hora"),
-    motivo_id: texto(datos, "motivo_id"),
+    fecha, hora,
+    motivo_id: motivo,
     observacion: texto(datos, "observacion"),
     ...(porConfirmar ? { por_confirmar: true } : {}),
     ...(llegoYa ? { estado: "en_espera", llegada: new Date(ahora()).toISOString() } : {}),
   });
-  if (error) return { ok: false, mensaje: error.code === "42501" ? "Tu rol no permite agendar citas." : error.message };
+  if (error?.code === "23505") {
+    // Repetición tras un corte. Comprobar la fila con la sesión actual, sin
+    // modificarla ni dar por buena otra reserva que haya cambiado de horario.
+    const anterior = supabase.from("citas").select("id")
+      .eq("id", id).eq("org_id", sesion.orgId).eq("empresa_id", t.empresa_id)
+      .eq("creado_por", sesion.usuarioId).eq("trabajador_id", trabajadorId)
+      .eq("fecha", fecha).eq("estado", llegoYa ? "en_espera" : "citado").eq("por_confirmar", porConfirmar);
+    const { data } = await (hora ? anterior.eq("hora", hora) : anterior.is("hora", null)).maybeSingle();
+    if (data?.id !== id) return { ok: false, mensaje: "Revisa la agenda antes de volver a guardar esta cita." };
+  } else if (error) {
+    return { ok: false, mensaje: error.code === "42501" ? "Tu rol no permite agendar citas." : "No se pudo confirmar la cita. Revisa la agenda antes de reintentar." };
+  }
   revalidatePath("/", "layout");
-  return { ok: true, mensaje: llegoYa ? "Paciente en la cola de espera." : porConfirmar ? "Cita por confirmar agendada." : "Cita agendada." };
+  const mensaje = llegoYa ? "Paciente en la cola de espera."
+    : `${porConfirmar ? "Cita provisional" : "Cita agendada"} para el ${diaYHora(fecha, hora)}`;
+  return {
+    ok: true, estado, fecha, hora, mensaje,
+    ...(sesion.titularAdministrativo && sesion.rol === "administrador" ? { citaId: id, vinculo: vinculoCita(id, trabajadorId, t.empresa_id, false) } : {}),
+  };
 }
 
 export async function cambiarEstadoCita(id: string, estado: "en_espera" | "no_asistio" | "cancelada", fecha: string, hora: string | null): Promise<Resultado> {

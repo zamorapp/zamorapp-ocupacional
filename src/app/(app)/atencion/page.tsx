@@ -19,6 +19,7 @@ import { obtenerSesion } from "@/lib/sesion";
 import { empresaActivaId } from "@/lib/empresa-activa";
 import { listarEmpresas } from "@/lib/empresas";
 import { cn } from "@/lib/utils";
+import { vinculoCita } from "@/lib/cita-lote-id";
 import { ColaAtencion } from "./cola-atencion";
 import { AvisoPospuesta, BotonPosponer } from "./posponer";
 import { EnVivo } from "@/components/app/en-vivo";
@@ -81,6 +82,10 @@ export default async function Atencion({ searchParams }: { searchParams: Promise
   ]);
   // Campanita junto al nombre: trabajadores de la cola con una alerta para esta evaluación (solo personal clínico)
   const conAlerta = sesion.clinico ? [...await trabajadoresConAlerta([...new Set(citas.map((c) => c.trabajadorId))])] : [];
+  const vinculos = sesion.titularAdministrativo && sesion.rol === "administrador" && !sesion.demo
+    ? Object.fromEntries(citas.filter(c => c.estado === "citado" && !c.porConfirmar && !c.propuesta && c.fecha > hoy)
+      .map(c => [c.id, vinculoCita(c.id, c.trabajadorId, c.empresaId, !!c.telemedicina)]))
+    : undefined;
   const puedeProgramar = puedeProgramarEvaluacion(sesion);
   // Para registrar ahí mismo a un paciente nuevo (la misma lista que ya pidió el menú: va una sola consulta)
   const opcionesEmpresa = empresas.map((e) => ({ id: e.id, nombre: e.razonSocial }));
@@ -114,7 +119,7 @@ export default async function Atencion({ searchParams }: { searchParams: Promise
           {registro && <EnlacePaciente sinGestion={!sesion.titularAdministrativo} habilitado={!sesion.demo} empresas={opcionesEmpresa} motivos={listas.motivo_consulta.map((m) => ({ id: m.id, nombre: m.nombre }))}
             perfiles={resumenPerfiles(listas.grupo_paraclinicos, listas.paraclinico)} {...extrasEnlace(listas.paraclinico, listas.recomendacion_paciente)}
             puedeFirmar={sesion.clinico && ["administrador", "gerente_medico", "medico"].includes(sesion.rol ?? "")} />}
-          <NuevaCita abrirAlEntrar={nueva === "1" && !sesion.demo} principal={sesion.rol === "recepcion"} habilitado={!sesion.demo} fecha={dia} motivos={listas.motivo_consulta.map((m) => ({ id: m.id, nombre: m.nombre, grupo: m.grupo }))} empresas={opcionesEmpresa} empresaActiva={empresas.some((e) => e.id === activa) ? activa : null} />
+          <NuevaCita puedeRegistrar={registro} abrirAlEntrar={nueva === "1" && !sesion.demo} principal={sesion.rol === "recepcion"} habilitado={!sesion.demo} fecha={dia} motivos={listas.motivo_consulta.map((m) => ({ id: m.id, nombre: m.nombre, grupo: m.grupo }))} empresas={opcionesEmpresa} empresaActiva={empresas.some((e) => e.id === activa) ? activa : null} />
           {sesion.rol !== "enfermeria" && <div className="max-sm:order-first max-sm:basis-full max-sm:[&_button]:w-full"><NuevaConsulta secundaria={sesion.rol === "recepcion"} habilitado={!sesion.demo} empresas={opcionesEmpresa} empresaActiva={empresas.some((e) => e.id === activa) ? activa : null} /></div>}
         </div>
       </header>
@@ -147,7 +152,7 @@ export default async function Atencion({ searchParams }: { searchParams: Promise
             {citas.length} {citas.length === 1 ? "cita" : "citas"}
           </span>
         </div>
-        <ColaAtencion sinGestion={!sesion.titularAdministrativo} citas={citas} esHoy={dia === hoy} conAlerta={conAlerta} puedeProgramar={puedeProgramar} pendientes={Object.fromEntries(consultas.filter((c) => c.pendientes).map((c) => [c.id, c.pendientes]))} mensaje={{ servicio: org.nombre, plantilla: org.ajustes.mensaje_cita ?? PLANTILLA_CITA }} />
+        <ColaAtencion vinculos={vinculos} sinGestion={!sesion.titularAdministrativo} citas={citas} esHoy={dia === hoy} conAlerta={conAlerta} puedeProgramar={puedeProgramar} pendientes={Object.fromEntries(consultas.filter((c) => c.pendientes).map((c) => [c.id, c.pendientes]))} mensaje={{ servicio: org.nombre, plantilla: org.ajustes.mensaje_cita ?? PLANTILLA_CITA }} />
       </section>
 
       {/* Los enlaces de pacientes se cargan aparte para que la cola no espere la nube en Escritorio. */}
