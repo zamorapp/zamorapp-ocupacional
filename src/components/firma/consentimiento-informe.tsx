@@ -13,7 +13,7 @@ export function EditorConsentimiento({ campos, activo, activar, editar }: Editor
       Incluir el consentimiento al pie del informe
     </label>
     {activo && <>
-      <p className="mt-2">Escribe lo que explicaste al trabajador. Revisen el informe completo antes de solicitar una sola firma para ambos. Si no desea firmar, pueden cancelar.</p>
+      <p className="mt-2">Registra lo explicado. Esta confirmación al cierre no sustituye la autorización previa al examen. Si no se dio, desmarca la opción. Revisen todas las hojas antes de firmar.</p>
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
         {camposConsentimiento.map((titulo, i) => <label key={titulo} className="flex flex-col justify-between gap-1 text-xs font-semibold">
           {titulo}
@@ -30,6 +30,6 @@ export function ConsentimientoAlPie({ campos }: { campos: string[] }) {
   return <section data-consentimiento="" data-integrado="" className="mt-1 break-inside-avoid border-t border-doc-linea pt-1 text-[8.5pt] leading-tight [overflow-wrap:anywhere]">
     <h3 className="mb-0.5 text-[10px] font-extrabold uppercase tracking-wide text-doc-acento">Consentimiento informado</h3>
     {camposConsentimiento.map((titulo, i) => <p key={titulo}><b>{titulo}. </b><span data-apartado="">{campos[i]}</span></p>)}
-    <p className="mt-1">Leí el informe y este consentimiento. Pude hacer preguntas y recibí respuestas que comprendo. Con mi firma al pie acepto voluntariamente lo aquí descrito y firmo esta versión del informe. Puedo retirar mi consentimiento. Esto no autoriza otros procedimientos ni la entrega de mi historia clínica a la empresa.</p>
+    <p className="mt-1">Confirmo que autoricé al profesional a examinarme para evaluar mi salud dentro del alcance explicado. Pude preguntar y entendí las respuestas. Leí el informe y este consentimiento. Firmo voluntariamente esta versión y puedo retirar mi consentimiento. Esto no autoriza otros procedimientos ni el envío de mis datos clínicos a la empresa.</p>
   </section>;
 }

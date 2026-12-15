@@ -2,6 +2,10 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+@media print {
+  [data-firma-anexo] { break-before: page; }
+}
+
 @custom-variant dark (&:is(.dark *):not(:is(.tema-claro, .tema-claro *)));
 /* print: también dentro de .modo-impresion, la copia con la que el índice del informe de vigilancia mide sus páginas */
 @custom-variant print {

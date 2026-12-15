@@ -49,6 +49,8 @@ import { cn } from "@/lib/utils";
 import { ahora, hoyCaracas } from "@/lib/fecha";
 import { alertasDeTrabajador } from "@/lib/alertas";
 import { AlertasPaciente } from "./alertas-paciente";
+import { puedeProgramarEvaluacion } from "@/lib/proxima-evaluacion";
+import { MenuProximaEvaluacion } from "../../atencion/proxima-evaluacion";
 import { AvisoDistancia } from "./aviso-distancia";
 import { seguimientosDistancia } from "@/lib/telemedicina";
 import { BotonIndicacion, ListaIndicaciones } from "./indicaciones";
@@ -450,6 +452,7 @@ export default async function FichaPaciente({ params, searchParams }: Props) {
                       <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", ESTILO_APTITUD[c.aptitud])}>{ETIQUETA_APTITUD[c.aptitud]}</span>
                     )}
                     {!c.demo && <MenuImprimir consultaId={c.id} aptitud={Boolean(c.aptitud)} reposo={c.reposo} tratamiento={c.tratamiento} preoperatoria={/preoper/i.test(c.motivo)} compacto />}
+                    {!c.demo && !t.empresaInactiva && puedeProgramarEvaluacion(sesion) && <MenuProximaEvaluacion consultaId={c.id} paciente={`${t.nombres} ${t.apellidos}`} />}
                   </li>
                 ))}
               </ul>

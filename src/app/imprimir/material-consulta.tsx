@@ -28,10 +28,10 @@ export function AccionesTrasFirma({ id, tratamiento }: { id: string; tratamiento
   return <aside className="mx-auto mb-4 max-w-[216mm] space-y-3 rounded-xl border border-teal-200 bg-white p-4 text-sm text-slate-800 print:hidden">
     <div>
       <h2 className="text-base font-semibold text-teal-900">Firma del trabajador en el informe médico</h2>
-      <p>Abre el informe, elige las fotos y completa el consentimiento si corresponde. Revisen juntos el contenido. Si el trabajador acepta, pide la firma al pie desde tu celular.</p>
+      <p>Abre el informe y elige los documentos y fotos de esta consulta. Revisen cada hoja y el consentimiento. El trabajador puede usar tu celular o el suyo para firmar las copias elegidas.</p>
     </div>
     <div className="flex flex-wrap gap-2">
-      <Link href={`/imprimir/informe/${id}?clinica=1`} prefetch={false}
+      <Link href={`/imprimir/informe/${id}?clinica=1&firmar=atencion`} prefetch={false}
         className="inline-flex min-h-11 items-center rounded-lg bg-teal-800 px-4 py-2 font-semibold text-white hover:bg-teal-900">
         Abrir informe para firma
       </Link>
