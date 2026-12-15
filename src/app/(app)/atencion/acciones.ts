@@ -1,6 +1,7 @@
 "use server";
 
 import { sinAdministracion } from "@/lib/sesion-roles";
+import { rutaPermitidaPorRol } from "@/lib/acceso-enfermeria";
 import { consultarTrabajadores, type PaginaPacientes } from "@/lib/busqueda-trabajadores";
 import { coincidePersona, indicePersona, inicioPaginaPersonas, prepararBusquedaPersona, TAMANO_PAGINA_PERSONAS } from "@/lib/busqueda-persona";
 import { TRABAJADORES_DEMO } from "@/lib/pacientes";
@@ -161,7 +162,11 @@ export async function buscarPacientes(texto: string, empresaId?: string, pagina 
       .map((t) => ({ id: t.id, nombre: `${t.nombres} ${t.apellidos}`, cedula: t.cedula, empresa: t.empresa }));
     return { resultados, hayMas: filas.length > inicio + TAMANO_PAGINA_PERSONAS };
   }
-  if ((await obtenerSesion()).demo) return { resultados: [], hayMas: false };
+  const sesion = await obtenerSesion();
+  if (sesion.demo || (sesion.rol === "enfermeria" &&
+    !rutaPermitidaPorRol(sesion.rol, "/pacientes", false, sesion.estadoActividades?.habilitadas ?? []))) {
+    return { resultados: [], hayMas: false };
+  }
   return consultarTrabajadores(await crearClienteServidor(), texto, empresaId, pagina);
 }
 

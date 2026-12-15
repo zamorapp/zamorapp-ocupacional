@@ -6,6 +6,7 @@ import { ArrowRight, Building2, CornerDownLeft, History, Loader2, Search, Stetho
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { iniciarConsulta, type PacienteEncontrado as Encontrado } from "@/app/(app)/atencion/acciones";
 import { buscarSecciones, normalizar, type Destino } from "@/lib/atajos";
+import { rutaPermitidaPorRol } from "@/lib/acceso-enfermeria";
 import { cn } from "@/lib/utils";
 import { ultimosParaBuscador } from "./acciones";
 import { MasPacientes, useBusquedaPacientes } from "./use-busqueda-pacientes";
@@ -37,11 +38,12 @@ export function BuscadorGlobal({ actividades, titularAdministrativo = false, por
   const router = useRouter();
   const ruta = usePathname();
   const enfermeria = rol === "enfermeria";
+  const puedeBuscarPacientes = !enfermeria || rutaPermitidaPorRol(rol, "/pacientes", false, actividades ?? []);
   const puedeRegistrar = !portal && (!enfermeria || actividades?.includes("registro") === true);
   const puedeAtender = enfermeria ? actividades?.includes("signos") === true : clinico;
   const [abierto, setAbierto] = useState(false);
   const [texto, setTexto] = useState("");
-  const { resultados: pacientes, buscando, hayMas, cargarMas, error: errorBusqueda } = useBusquedaPacientes(texto, undefined, abierto);
+  const { resultados: pacientes, buscando, hayMas, cargarMas, error: errorBusqueda } = useBusquedaPacientes(texto, undefined, abierto && puedeBuscarPacientes);
   const [recientes, setRecientes] = useState<Atendido[]>([]);
   // Celular (< sm): texto de ayuda corto para que quepa
   const [ancho, setAncho] = useState(true);
@@ -184,7 +186,7 @@ export function BuscadorGlobal({ actividades, titularAdministrativo = false, por
               if (e.key === "ArrowUp") { e.preventDefault(); setActivo((i) => Math.max(i - 1, 0)); }
               if (e.key === "Enter" && opciones[activo]) { e.preventDefault(); elegir(opciones[activo], e.ctrlKey || e.metaKey); }
             }}
-            placeholder={!portal && !titularAdministrativo ? "Paciente o función…" : portal ? "Buscar trabajador o sección…" : ancho ? "Paciente, empresa o función (ej.: nueva cita)…" : "Paciente, empresa o función"}
+            placeholder={!puedeBuscarPacientes ? "Buscar una función…" : !portal && !titularAdministrativo ? "Paciente o función…" : portal ? "Buscar trabajador o sección…" : ancho ? "Paciente, empresa o función (ej.: nueva cita)…" : "Paciente, empresa o función"}
             aria-label="Buscar"
             role="combobox"
             aria-expanded="true"
@@ -246,10 +248,10 @@ export function BuscadorGlobal({ actividades, titularAdministrativo = false, por
           {texto.trim().length >= 2 && !buscando && !errorBusqueda && nPacientes === 0 && nSecciones === 0 && (
             <li className="space-y-3 px-1 py-3">
               <p className="text-center text-sm text-muted-foreground">
-                Ningún trabajador, empresa ni pantalla coincide con «{texto.trim()}».{" "}
-                <button type="button" className="font-medium text-primary hover:underline" onClick={() => ir(`/pacientes?q=${encodeURIComponent(texto.trim())}`)}>
+                {puedeBuscarPacientes ? "Ningún trabajador, empresa ni pantalla coincide" : "Ninguna función coincide"} con «{texto.trim()}».{" "}
+                {puedeBuscarPacientes && <button type="button" className="font-medium text-primary hover:underline" onClick={() => ir(`/pacientes?q=${encodeURIComponent(texto.trim())}`)}>
                   Ver en Pacientes
-                </button>
+                </button>}
               </p>
               {puedeRegistrar && (
                 <RegistroRapido texto={texto} empresas={empresas} empresaActiva={empresaActiva} clinico={clinico && rol !== "enfermeria"} alListo={(href) => (href ? ir(href) : cerrar())} />
