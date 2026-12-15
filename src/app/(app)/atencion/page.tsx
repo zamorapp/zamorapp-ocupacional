@@ -58,7 +58,7 @@ export default async function Atencion({ searchParams }: { searchParams: Promise
   const desde = sumarDias(hoy, -30);
   // «Ver 30 días» desde Últimos atendidos (Inicio): las consultas de todas las empresas, sin la empresa activa
   const todas = verEmpresas === "todas";
-  const rapidas = verParam === "rapidas" && sesion.clinico && sesion.rol !== "enfermeria";
+  const rapidas = verParam === "rapidas" && sesion.clinico && sesion.titularAdministrativo;
   // «Consultas abiertas» y «Por firmar» del Inicio: la lista exacta que cuenta la tarjeta (misma regla que inicio_conteos)
   const ver = verParam && verParam in FILTROS_INICIO ? FILTROS_INICIO[verParam as keyof typeof FILTROS_INICIO] : null;
   const listaConsultas = () => ver
@@ -68,7 +68,7 @@ export default async function Atencion({ searchParams }: { searchParams: Promise
     sesion.demo ? [] : listaConsultas(),
     sesion.demo ? [] : listarCitas(dia),
     opciones(sesion.orgId, ["motivo_consulta", "grupo_paraclinicos", "paraclinico", "recomendacion_paciente"]),
-    sesion.demo ? [] : listarSolicitudes(),
+    sesion.demo || !sesion.titularAdministrativo ? [] : listarSolicitudes(),
     datosOrganizacion(),
     recordarResultados(sesion),
     vigilarPlazos(sesion),
@@ -100,13 +100,13 @@ export default async function Atencion({ searchParams }: { searchParams: Promise
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           <MasAcciones className="sm:inline-flex">
-            <DropdownMenuItem asChild><Link href="/configuracion/horario"><CalendarCog /> Disponibilidad</Link></DropdownMenuItem>
-            <DropdownMenuItem asChild><Link href="/atencion/citas-lote"><FileSpreadsheet /> Citas por lote</Link></DropdownMenuItem>
+            {sesion.titularAdministrativo && <DropdownMenuItem asChild><Link href="/configuracion/horario"><CalendarCog /> Disponibilidad</Link></DropdownMenuItem>}
+            {sesion.rol !== "enfermeria" && <DropdownMenuItem asChild><Link href="/atencion/citas-lote"><FileSpreadsheet /> Citas por lote</Link></DropdownMenuItem>}
             {sesion.clinico && sesion.rol !== "enfermeria" && !sesion.demo && <DropdownMenuItem asChild><Link href="/atencion/resultados-lote"><ScanText /> Resultados por lote</Link></DropdownMenuItem>}
-            <DropdownMenuItem asChild><Link href="/atencion/hojas"><BookOpen /> Hojas para el paciente</Link></DropdownMenuItem>
+            {sesion.titularAdministrativo && <DropdownMenuItem asChild><Link href="/atencion/hojas"><BookOpen /> Hojas para el paciente</Link></DropdownMenuItem>}
             {!sesion.demo && <DropdownMenuItem asChild><Link href="/atencion/enlaces"><History /> Historial de enlaces</Link></DropdownMenuItem>}
           </MasAcciones>
-          <EnlacePaciente habilitado={!sesion.demo} empresas={opcionesEmpresa} motivos={listas.motivo_consulta.map((m) => ({ id: m.id, nombre: m.nombre }))}
+          <EnlacePaciente sinGestion={!sesion.titularAdministrativo} habilitado={!sesion.demo} empresas={opcionesEmpresa} motivos={listas.motivo_consulta.map((m) => ({ id: m.id, nombre: m.nombre }))}
             perfiles={resumenPerfiles(listas.grupo_paraclinicos, listas.paraclinico)} {...extrasEnlace(listas.paraclinico, listas.recomendacion_paciente)}
             puedeFirmar={sesion.clinico && ["administrador", "gerente_medico", "medico"].includes(sesion.rol ?? "")} />
           <NuevaCita abrirAlEntrar={nueva === "1" && !sesion.demo} principal={sesion.rol === "recepcion"} habilitado={!sesion.demo} fecha={dia} motivos={listas.motivo_consulta.map((m) => ({ id: m.id, nombre: m.nombre, grupo: m.grupo }))} empresas={opcionesEmpresa} empresaActiva={empresas.some((e) => e.id === activa) ? activa : null} />
@@ -142,7 +142,7 @@ export default async function Atencion({ searchParams }: { searchParams: Promise
             {citas.length} {citas.length === 1 ? "cita" : "citas"}
           </span>
         </div>
-        <ColaAtencion citas={citas} esHoy={dia === hoy} conAlerta={conAlerta} pendientes={Object.fromEntries(consultas.filter((c) => c.pendientes).map((c) => [c.id, c.pendientes]))} mensaje={{ servicio: org.nombre, plantilla: org.ajustes.mensaje_cita ?? PLANTILLA_CITA }} />
+        <ColaAtencion sinGestion={!sesion.titularAdministrativo} citas={citas} esHoy={dia === hoy} conAlerta={conAlerta} pendientes={Object.fromEntries(consultas.filter((c) => c.pendientes).map((c) => [c.id, c.pendientes]))} mensaje={{ servicio: org.nombre, plantilla: org.ajustes.mensaje_cita ?? PLANTILLA_CITA }} />
       </section>
 
       {/* Los enlaces de pacientes se cargan aparte para que la cola no espere la nube en Escritorio. */}
@@ -150,13 +150,13 @@ export default async function Atencion({ searchParams }: { searchParams: Promise
         <BandejaEnlace empresas={opcionesEmpresa} motivos={listas.motivo_consulta.map((m) => ({ id: m.id, nombre: m.nombre }))} hoy={hoy} />
       </Suspense>
 
-      <Solicitudes solicitudes={solicitudes} contactos={contactos} servicio={org.nombre} url={URL_PUBLICA} />
+      {sesion.titularAdministrativo && <Solicitudes solicitudes={solicitudes} contactos={contactos} servicio={org.nombre} url={URL_PUBLICA} />}
 
       {/* Consultas recientes */}
       <section id="consultas" className="scroll-mt-20 space-y-3">
         <div className="flex flex-wrap items-baseline gap-x-3">
           <h2 className="text-lg font-semibold">{ver ? `${ver.titulo} (${consultas.length})` : rapidas ? "Consultas rápidas · últimos 30 días" : "Consultas de los últimos 30 días"}</h2>
-          {!ver && sesion.clinico && sesion.rol !== "enfermeria" && (
+          {!ver && sesion.clinico && sesion.titularAdministrativo && (
             <Link href={rapidas ? "/atencion#consultas" : "/atencion?ver=rapidas#consultas"} className="text-sm text-primary hover:underline">
               {rapidas ? "Ver todas las consultas" : "Ver consultas rápidas"}
             </Link>
@@ -199,7 +199,7 @@ export default async function Atencion({ searchParams }: { searchParams: Promise
                     <TableCell className="hidden md:table-cell">
                       {c.motivo ?? <span className="text-muted-foreground">Sin motivo</span>}
                       <div className="text-xs capitalize text-muted-foreground">{c.tipo}</div>
-                      {c.consultaRapida && <span className="text-xs font-medium text-primary">Consulta rápida sin cobro</span>}
+                      {sesion.titularAdministrativo && c.consultaRapida && <span className="text-xs font-medium text-primary">Consulta rápida sin cobro</span>}
                     </TableCell>
                     <TableCell className="hidden lg:table-cell">
                       {c.aptitud ? (

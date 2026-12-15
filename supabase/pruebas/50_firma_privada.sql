@@ -6,7 +6,7 @@ set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a3',false) \g /dev/null
 do $$ begin perform firma_url from public.perfiles where id='00000000-0000-0000-0000-0000000000a2'; raise notice 'RR. HH. leyó la firma de la tabla: FALLA'; exception when insufficient_privilege then raise notice 'RR. HH. no lee la firma de la tabla (ok)'; end $$;
 select 'RR. HH. obtiene firma por función (debe 0): ' || count(*) from public.firma_sello('00000000-0000-0000-0000-0000000000a2');
-select 'RR. HH. sí ve el nombre del médico (debe 1): ' || count(*) from public.perfiles where id='00000000-0000-0000-0000-0000000000a2' and nombre_completo is not null;
+select 'RR. HH. no accede al perfil del médico (debe 0): ' || count(*) from public.perfiles where id='00000000-0000-0000-0000-0000000000a2' and nombre_completo is not null;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a5',false) \g /dev/null
 -- Desde 20261030951000 la firma ajena solo llega por firma_de_documento (prueba 250)
 select 'enfermería no obtiene firma ajena por firma_sello (debe 0): ' || count(*) from public.firma_sello('00000000-0000-0000-0000-0000000000a2');

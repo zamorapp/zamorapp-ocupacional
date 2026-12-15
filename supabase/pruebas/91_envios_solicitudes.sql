@@ -16,15 +16,11 @@ set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a3',false) \g /dev/null
 select 'RR. HH. de A no ve los contactos (debe 0): ' || count(*) from public.empresa_contactos;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2',false) \g /dev/null
-select 'médico de A ve solo los contactos de A (debe 2): ' || count(*) from public.empresa_contactos;
+select 'médico sin contactos administrativos (debe 0): ' || count(*) from public.empresa_contactos;
+with x as (update public.empresa_contactos set recibe_consulta=true where id='59000000-0000-0000-0000-0000000000a1' returning id)
+select 'médico no autoriza destinatarios (debe 0): ' || count(*) from x;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false) \g /dev/null
 select 'el correo se guarda en minúsculas (debe 1): ' || count(*) from public.empresa_contactos where correo = 'salud@a.com';
-do $$ begin
-  update public.empresa_contactos set recibe_consulta = true where id = '59000000-0000-0000-0000-0000000000a1';
-  raise notice 'FALLA: un médico autorizó a RR. HH. a recibir la consulta';
-exception when others then
-  if sqlerrm like '%Solo el gerente médico o el administrador%' then raise notice 'médico no autoriza destinatarios de la consulta (debe 1): 1';
-  else raise notice 'FALLA: %', sqlerrm; end if;
-end $$;
 
 -- ── Envíos
 do $$ begin
@@ -68,7 +64,7 @@ with x as (
   values ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-00000000000a',public.hoy_caracas(),'correo','salud@a.com','59000000-0000-0000-0000-0000000000a2',
           '{49000000-0000-0000-0000-00000000000a}','{constancia,consulta}','Evaluaciones','Adjunto…','enviando','00000000-0000-0000-0000-0000000000a1')
   returning enviado_por)
-select 'médico envía la consulta al autorizado, a su nombre (debe 1): ' || count(*) from x where enviado_por = '00000000-0000-0000-0000-0000000000a2';
+select 'titular envía la consulta al autorizado, a su nombre (debe 1): ' || count(*) from x where enviado_por = '00000000-0000-0000-0000-0000000000a1';
 do $$ begin
   insert into public.envios (org_id,empresa_id,fecha_lote,canal,destinatario,consultas,documentos,asunto,mensaje,estado)
   values ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-00000000000a',public.hoy_caracas(),'correo','rrhh@a.com',
@@ -92,6 +88,7 @@ do $$ begin
 exception when insufficient_privilege then raise notice 'el registro no se borra (debe 1): 1';
 end $$;
 
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2',false) \g /dev/null
 -- B: médico limitado a A no envía consultas de B
 do $$ begin
   insert into public.envios (org_id,empresa_id,fecha_lote,canal,destinatario,consultas,documentos,asunto,mensaje,estado)
@@ -101,6 +98,7 @@ do $$ begin
 exception when others then raise notice 'médico de A no envía a B (debe 1): 1';
 end $$;
 
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false) \g /dev/null
 -- ── Enlace de WhatsApp
 insert into public.envios (id,org_id,empresa_id,fecha_lote,canal,destinatario,contacto_id,consultas,documentos,asunto,mensaje,estado)
 values ('5a000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-00000000000a',public.hoy_caracas(),'whatsapp','+584140000000','59000000-0000-0000-0000-0000000000a1',
@@ -112,7 +110,7 @@ insert into public.envio_archivos (enlace_id,nombre,contenido) values ('5b000000
 select 'el vencimiento se limita a 7 días (debe 1): ' || count(*) from public.envio_enlaces where vence <= now() + interval '7 days';
 do $$ begin
   perform 1 from public.envio_archivos;
-  raise notice 'FALLA: el médico leyó el PDF guardado';
+  raise notice 'FALLA: el titular leyó el PDF guardado';
 exception when insufficient_privilege then raise notice 'nadie lee el PDF guardado por la API (debe 1): 1';
 end $$;
 
@@ -173,9 +171,9 @@ reset role;
 select 'el servicio recibió el aviso (debe 1): ' || (count(*) > 0)::int from public.notificaciones where titulo = 'Nueva solicitud de la empresa';
 set role authenticated;
 
-select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2',false) \g /dev/null
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false) \g /dev/null
 with x as (update public.solicitudes set estado = 'respondida', respuesta = 'Adjunto el informe' returning atendida_por)
-select 'médico responde la solicitud (debe 1): ' || count(*) from x where atendida_por = '00000000-0000-0000-0000-0000000000a2';
+select 'titular responde la solicitud (debe 1): ' || count(*) from x where atendida_por = '00000000-0000-0000-0000-0000000000a1';
 do $$ begin
   update public.solicitudes set detalle = 'otra cosa';
   raise notice 'FALLA: se reescribió lo que pidió la empresa';

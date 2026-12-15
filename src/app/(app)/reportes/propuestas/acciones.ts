@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { SECCIONES_PROPUESTA } from "@/lib/agentes/propuestas";
+import { revisaPropuestas, SECCIONES_PROPUESTA } from "@/lib/agentes/propuestas";
 import { olvidar } from "@/lib/memo";
 import { obtenerSesion } from "@/lib/sesion";
 import { crearClienteServidor } from "@/lib/supabase/server";
@@ -25,6 +25,7 @@ const texto = (v: unknown, max: number) => (typeof v === "string" ? v.trim().sli
 // Aprobar. En el borrador de informe llegan solo las secciones y análisis elegidos (con lo que el médico corrigió)
 export async function aprobarPropuesta(id: string, eleccion?: { secciones: Record<string, string>; analisis: Record<string, string> }): Promise<Resultado> {
   const sesion = await obtenerSesion();
+  if (!sesion.titularAdministrativo || !revisaPropuestas(sesion)) return { ok: false, mensaje: "Sin permiso para revisar propuestas." };
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "En modo demo no se guardan datos." };
   if (!ID.test(id)) return { ok: false, mensaje: "Propuesta no válida." };
   let datos: Record<string, unknown> | null = null;
@@ -45,6 +46,7 @@ export async function aprobarPropuesta(id: string, eleccion?: { secciones: Recor
 
 export async function descartarPropuesta(id: string): Promise<Resultado> {
   const sesion = await obtenerSesion();
+  if (!sesion.titularAdministrativo || !revisaPropuestas(sesion)) return { ok: false, mensaje: "Sin permiso para revisar propuestas." };
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "En modo demo no se guardan datos." };
   if (!ID.test(id)) return { ok: false, mensaje: "Propuesta no válida." };
   const supabase = await crearClienteServidor();

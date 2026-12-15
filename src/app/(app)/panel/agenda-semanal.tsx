@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, CalendarCheck, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Inbox, Plus } from "lucide-react";
+import { rutaPermitidaPorRol } from "@/lib/acceso-enfermeria";
 import { agendaInicio, tareasInicio } from "@/lib/panel";
 import { hoyCaracas, sumarDias } from "@/lib/fecha";
 import { fechaLarga } from "@/lib/mensajes";
@@ -18,10 +19,10 @@ const abrirDia = (d: string) => "/atencion?dia=" + d;
 const ir = (d: string) => "/panel?semana=" + lunes(d) + "&dia=" + d;
 type Cita = Awaited<ReturnType<typeof agendaInicio>>[number];
 const pendiente = (c: Cita) => ["Por confirmar", "Horario propuesto"].includes(c.estado);
-const destino = (c: Cita) => pendiente(c) ? "/atencion/por-confirmar" : abrirDia(c.fecha) + "#cita-" + c.id;
+const destino = (c: Cita, sinGestion: boolean) => !sinGestion && pendiente(c) ? "/atencion/por-confirmar" : abrirDia(c.fecha) + "#cita-" + c.id;
 
-function Fila({ cita: c }: { cita: Cita }) {
-  return <li><Link className="za-fila" href={destino(c)} prefetch={false}>
+function Fila({ cita: c, sinGestion }: { cita: Cita; sinGestion: boolean }) {
+  return <li><Link className="za-fila" href={destino(c, sinGestion)} prefetch={false}>
     <time>{c.hora || "Sin hora"}</time>
     <span className="za-paciente"><strong>{c.paciente}</strong><small>{c.empresa}</small>
       <span className="za-motivo-movil">{c.motivo}</span>
@@ -38,7 +39,8 @@ export async function AgendaSemanal({ semana, dia, sesion }: { semana?: string; 
   const inicio = lunes(valida(semana) ? semana : valida(dia) ? dia : hoy);
   const fin = sumarDias(inicio, 6);
   const elegido = valida(dia) && dia >= inicio && dia <= fin ? dia : inicio === lunes(hoy) ? hoy : inicio;
-  const [agenda, enfoque] = await Promise.all([agendaInicio(inicio, fin), tareasInicio(sesion)]);
+  const [agenda, inicial] = await Promise.all([agendaInicio(inicio, fin), tareasInicio(sesion)]);
+  const enfoque = { ...inicial, tareas: inicial.tareas.filter(t => rutaPermitidaPorRol(sesion.rol, t.href, sesion.titularAdministrativo)) };
   const dias = nombres.map((nombre, i) => {
     const fecha = sumarDias(inicio, i);
     return { nombre, fecha, citas: agenda.filter(c => c.fecha === fecha) };
@@ -47,6 +49,7 @@ export async function AgendaSemanal({ semana, dia, sesion }: { semana?: string; 
   const espera = citas.filter(c => c.estado === "En espera").sort((a, b) => (a.llegada ?? "").localeCompare(b.llegada ?? ""));
   const siguiente = elegido < hoy ? undefined : espera[0] ?? citas.find(c => c.estado === "En consulta")
     ?? citas.find(c => ["Confirmada", "Citado"].includes(c.estado)) ?? citas.find(pendiente);
+  const sinGestion = !sesion.titularAdministrativo;
   const medico = sesion.clinico && sesion.rol !== "enfermeria" && !sesion.demo;
   const continuar = siguiente?.estado === "En consulta" && medico && siguiente.consultaId;
   const tareas = enfoque.tareas.map(t => <Link key={t.titulo} href={t.href} className="za-tarea" title={t.detalle}>
@@ -83,7 +86,7 @@ export async function AgendaSemanal({ semana, dia, sesion }: { semana?: string; 
         </div>
         {medico && elegido === hoy && siguiente?.estado === "En espera" && siguiente.trabajadorId
           ? <AtenderDesdeInicio cita={siguiente.id} trabajador={siguiente.trabajadorId} motivo={siguiente.motivoId} />
-          : <Link className="za-accion" href={continuar ? "/atencion/" + continuar : siguiente ? destino(siguiente) : abrirDia(elegido)}>
+          : <Link className="za-accion" href={continuar ? "/atencion/" + continuar : siguiente ? destino(siguiente, sinGestion) : abrirDia(elegido)}>
             {continuar ? "Continuar consulta" : siguiente && pendiente(siguiente) ? "Revisar solicitud" : "Ver atención"}<ArrowRight />
           </Link>}
       </section>
@@ -91,7 +94,7 @@ export async function AgendaSemanal({ semana, dia, sesion }: { semana?: string; 
         <div className="za-subtitulo"><h2>{elegido === hoy ? "Citas de hoy" : fechaLarga(elegido)} <b>{citas.length}</b></h2>
           {elegido !== hoy ? <Link href="/panel" scroll={false}>Volver a hoy</Link> : <span>{numero(hoy)} de {mes(hoy)}</span>}
         </div>
-        {citas.length ? <ul>{citas.map(c => <Fila key={c.id} cita={c} />)}</ul>
+        {citas.length ? <ul>{citas.map(c => <Fila sinGestion={sinGestion} key={c.id} cita={c} />)}</ul>
           : <div className="za-vacio"><CalendarDays />{agenda.length ? "No hay citas para esta fecha." : "Sin citas ni solicitudes para esta semana."}<Link href={nueva}>Programar cita</Link></div>}
       </section>
       <section className="za-pendientes za-panel">
@@ -103,11 +106,11 @@ export async function AgendaSemanal({ semana, dia, sesion }: { semana?: string; 
       <details key={inicio}><summary>Ver toda la semana <ChevronDown /></summary>
         {dias.filter(d => d.citas.length).map(d => <section key={d.fecha} className="za-panel za-lista">
           <div className="za-subtitulo"><h2><Link href={abrirDia(d.fecha)}>{fechaLarga(d.fecha)}</Link></h2></div>
-          <ul>{d.citas.map(c => <Fila key={c.id} cita={c} />)}</ul>
+          <ul>{d.citas.map(c => <Fila sinGestion={sinGestion} key={c.id} cita={c} />)}</ul>
         </section>)}
         {!agenda.length && <p>Sin citas ni solicitudes para esta semana.</p>}
       </details>
-      <nav><Link href="/atencion">Cola de hoy</Link><Link href="/atencion/por-confirmar">Citas por confirmar</Link></nav>
+      <nav><Link href="/atencion">Cola de hoy</Link>{!sinGestion && <Link href="/atencion/por-confirmar">Citas por confirmar</Link>}</nav>
     </div>
   </section>;
 }

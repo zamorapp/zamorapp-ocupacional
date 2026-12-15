@@ -15,7 +15,7 @@ export async function guardarPlantilla(motivo: string, datos: DatosPlantilla, ac
     const sesion = await obtenerSesion();
     if (sesion.demo) return { ok: false, mensaje: "En modo demo no se guardan datos." };
     if (!sesion.orgId) return { ok: false, mensaje: "Tu usuario no tiene organización asignada." };
-    if (!sesion.rol || !ROLES.includes(sesion.rol)) return { ok: false, mensaje: "Solo el administrador o el gerente médico editan las plantillas." };
+    if (!sesion.titularAdministrativo || !sesion.rol || !ROLES.includes(sesion.rol)) return { ok: false, mensaje: "Solo el administrador o el gerente médico editan las plantillas." };
     const supabase = await crearClienteServidor();
 
     const { data: m } = await supabase.from("lista_items").select("nombre, orden")

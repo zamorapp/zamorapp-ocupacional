@@ -22,9 +22,12 @@ select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000d1'
 select 'el auditor no baja firmas ni sellos de otros (debe 0): ' || count(*)
   from jsonb_array_elements(public.instantanea('e0000000-0000-0000-0000-000000000192','s192','public.perfiles')->'filas') f
  where f->>'id' <> '00000000-0000-0000-0000-0000000000d1' and (f ? 'firma_url' or f ? 'sello_url');
-select 'el auditor sí baja los nombres (debe 1): ' || least(count(*),1)
+select 'el auditor baja su propio perfil (debe 1): ' || least(count(*),1)
   from jsonb_array_elements(public.instantanea('e0000000-0000-0000-0000-000000000192','s192','public.perfiles')->'filas') f
- where f ? 'nombre_completo';
+ where f ? 'nombre_completo' and f->>'id'=auth.uid()::text;
+select 'el auditor no baja perfiles ajenos (debe 0): ' || count(*)
+  from jsonb_array_elements(public.instantanea('e0000000-0000-0000-0000-000000000192','s192','public.perfiles')->'filas') f
+ where f->>'id'<>auth.uid()::text;
 -- Huella de catálogos: cambia cuando cambia la firma, y no cuando no cambia nada
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2',false) \g /dev/null
 create temp table h192 as select public.huella_catalogos('e0000000-0000-0000-0000-000000000192','s192') h;

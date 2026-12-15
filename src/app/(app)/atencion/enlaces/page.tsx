@@ -30,7 +30,7 @@ export default async function Enlaces({ searchParams }: { searchParams: Promise<
         {!sesion.demo && <Button asChild><Link href="/atencion?enlace=nuevo"><Link2 /> Nuevo enlace</Link></Button>}
       </div>
       {r.ok ? (
-        <HistorialEnlaces enlaces={r.enlaces} desde={desde} hasta={hasta} hoy={hoy} ahora={ahora()} mas={r.mas} sinProrroga={r.sinProrroga} />
+        <HistorialEnlaces sinGestion={!sesion.titularAdministrativo} enlaces={r.enlaces} desde={desde} hasta={hasta} hoy={hoy} ahora={ahora()} mas={r.mas} sinProrroga={r.sinProrroga} />
       ) : (
         <p className="flex items-center gap-2 rounded-xl border bg-card px-4 py-6 text-sm text-muted-foreground"><WifiOff className="size-4 shrink-0" /> {r.mensaje}</p>
       )}

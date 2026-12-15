@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { firmaDeDocumento, type AjustesDocumentos } from "@/lib/documentos";
+import { firmaDeDocumento, perfilDeDocumento, type AjustesDocumentos } from "@/lib/documentos";
 import { AmbienteOficina } from "@/components/riesgos/ambiente-oficina";
 import { Resultado330 } from "@/components/riesgos/accidentes";
 import { BarrasPuestos, DonaGrupos, FichasGrupo, LetraGrupo, MatrizRiesgos, Tarjetas } from "@/components/riesgos/graficas";
@@ -48,7 +48,7 @@ export default async function ImprimirRiesgos({ params }: { params: Promise<{ id
     supabase.from("empresas").select("razon_social, rif, logo, nil, actividad_economica, direccion, telefono").eq("id", ev.empresaId).single(),
     ev.evaluadoPor
       ? Promise.all([
-          supabase.from("perfiles").select("nombre_completo, cedula, especialidad, mpps, registro_inpsasel, mostrar_firma, mostrar_sello").eq("id", ev.evaluadoPor).maybeSingle(),
+          perfilDeDocumento(ev.evaluadoPor, "riesgos", id),
           firmaDeDocumento(ev.evaluadoPor, "riesgos", id).then((data) => ({ data })),
         ]).then(([{ data: p }, { data: img }]) => (p ? { ...p, ...((img as { firma_url: string | null; sello_url: string | null } | null) ?? { firma_url: null, sello_url: null }) } : null))
       : Promise.resolve(null),

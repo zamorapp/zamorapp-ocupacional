@@ -15,7 +15,7 @@ function explicar(error: { code?: string; message: string }): string {
 async function permitido(): Promise<string | null> {
   const s = await obtenerSesion();
   if (s.demo || !s.orgId) return "En modo demo no se limpia nada.";
-  if (s.rol !== "administrador") return "Solo el administrador puede hacer la limpieza.";
+  if (!s.titularAdministrativo || s.rol !== "administrador") return "Solo el administrador puede hacer la limpieza.";
   return null;
 }
 

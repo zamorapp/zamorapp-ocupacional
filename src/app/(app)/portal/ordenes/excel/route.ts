@@ -1,3 +1,4 @@
+import { sinAdministracion } from "@/lib/sesion-roles";
 import writeXlsxFile, { type Row } from "write-excel-file/node";
 import { listarEmpresas, soloEmpresas } from "@/lib/empresas";
 import { datosOrganizacion } from "@/lib/organizacion";
@@ -16,7 +17,7 @@ const nombreArchivo = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").
 // Excel de la relación: mismas filas y período que la pantalla.
 export async function GET(req: Request) {
   const sesion = await obtenerSesion();
-  if (["trabajador", "supervisor", "delegado_prevencion"].includes(sesion.rol ?? "") || !puedePortal(sesion, "relacion")) {
+  if ((sinAdministracion(sesion.rol, sesion.titularAdministrativo) && !["gerente_empresa", "auditor"].includes(sesion.rol ?? "")) || !puedePortal(sesion, "relacion")) {
     return new Response("Sin permiso para ver la relación de atendidos", { status: 403 });
   }
   const q = Object.fromEntries(new URL(req.url).searchParams);
@@ -26,21 +27,23 @@ export async function GET(req: Request) {
   const { mes, desde, hasta, etiqueta, clave } = rangoRelacion(q);
   const [filas, org] = await Promise.all([relacionMensual(empresa.id, desde, hasta), datosOrganizacion()]);
   const r = resumenRelacion(filas);
+  // Elegir qué columnas generar aquí. Una respuesta de una base anterior puede traer datos de cobro.
+  const anchos = [12, 30, 14, 22, 26, 10];
 
   const datos: Row[] = [
     [{ value: org.nombre, fontWeight: "bold", fontSize: 13 }],
     [{ value: "Relación de evaluaciones realizadas", fontWeight: "bold", fontSize: 12 }],
     [`${empresa.razonSocial} · ${etiqueta}`],
-    [`${r.total} realizadas · ${r.conOrden} con orden · ${r.facturadas} en nota de cobro`],
+    [`${r.total} realizadas · ${r.conOrden} con orden`],
     [],
-    ["Fecha", "Trabajador", "Cédula", "Cargo", "Evaluación", "Orden Nº", "Nota de cobro", "Estado del cobro", "Factura"].map((value) => ({ value, ...ENCABEZADO })),
+    ["Fecha", "Trabajador", "Cédula", "Cargo", "Evaluación", "Orden Nº"].map((value) => ({ value, ...ENCABEZADO })),
     ...filas.map((f) => [
       { value: new Date(f.fecha + "T00:00:00Z"), format: "dd/mm/yyyy" },
       f.trabajador, f.cedula, f.cargo, f.evaluacion,
-      f.orden, f.notaCobro, f.estadoCobro ?? "pendiente", f.factura,
+      f.orden,
     ] as Row),
   ];
-  const buffer = await writeXlsxFile([{ data: datos, sheet: "Relación", columns: [12, 30, 14, 22, 26, 10, 12, 14, 14].map((width) => ({ width })), stickyRowsCount: 6 }]).toBuffer();
+  const buffer = await writeXlsxFile([{ data: datos, sheet: "Relación", columns: anchos.map((width) => ({ width })), stickyRowsCount: 6 }]).toBuffer();
   if (sesion.rol === "gerente_empresa" && req.method === "GET") {
     const supabase = await crearClienteServidor();
     after(() => registrarActividadRRHH(supabase, "relacion_entregada", empresa.id, mes));

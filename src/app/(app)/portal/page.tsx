@@ -1,7 +1,7 @@
 import { CompartirOrden } from "@/components/app/compartir-orden";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Brain, CalendarClock, CheckCircle2, ClipboardList, Clock, Download, FileSpreadsheet, Inbox, ShieldAlert, Stethoscope, UserPlus, Users } from "lucide-react";
+import { Brain, CalendarClock, CheckCircle2, ClipboardList, Clock, Download, Inbox, ShieldAlert, Stethoscope, UserPlus, Users } from "lucide-react";
 import { NuevaSolicitud } from "@/components/app/nueva-solicitud";
 import { Pasos, pasosCita, pasosSolicitud } from "@/components/app/pasos";
 import { Button } from "@/components/ui/button";
@@ -100,13 +100,9 @@ export default async function Portal() {
         </div>
         {/* Celular: «Solicitar cita» primero y a todo el ancho; las demás en dos columnas parejas */}
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap [&_a]:max-sm:w-full [&>*]:max-sm:min-w-0 max-sm:[&_button]:w-full">
-          {sesion.rol === "gerente_empresa" && !sesion.demo && (
-            <Button variant="outline" asChild><Link href="/portal/facturas">Facturas de honorarios</Link></Button>
-          )}
           {sesion.rol === "gerente_empresa" && !sesion.demo && puedePortal(sesion, "nomina") && (
             <Button variant="outline" asChild><Link href="/portal/nomina"><ClipboardList /> Actualizar nómina</Link></Button>
           )}
-          {gestiona && <Button variant="outline" asChild><Link href="/pacientes/importar"><FileSpreadsheet /> Cargar nómina</Link></Button>}
           <Button variant="outline" asChild><Link href="/pacientes"><UserPlus /> Trabajadores</Link></Button>
           {gestiona && <AnotarVacaciones />}
           {pideCitas && <div className="col-span-2 max-sm:order-first sm:contents"><SolicitarCita motivos={listas.motivo_consulta.map((m) => ({ id: m.id, nombre: m.nombre }))} manana={sumarDias(hoy, 1)} empresas={empresas.map((e) => ({ id: e.id, nombre: e.razonSocial }))} empresaActiva={empresa?.id ?? null} /></div>}

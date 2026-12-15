@@ -7,11 +7,13 @@ export type Enfoque = { titulo: string; tareas: Tarea[]; acciones: { titulo: str
 
 export type Tareas = { citados: number; en_espera: number; solicitadas: number; eventos_abiertos: number; por_cobrar: number; por_firmar?: number; abiertas?: number; por_recibir?: number; por_confirmar?: number };
 
-const ACCIONES_DE = (sesion: Pick<Sesion, "rol" | "clinico">) =>
-  sesion.rol === "enfermeria" ? ACCIONES.enfermeria : sesion.clinico ? ACCIONES.clinico : sesion.rol === "recepcion" ? ACCIONES.recepcion : sesion.rol === "coordinador_sst" ? ACCIONES.sst : ACCIONES.admin;
+import { rutaPermitidaPorRol } from "@/lib/acceso-enfermeria";
+
+const ACCIONES_DE = (sesion: Pick<Sesion, "rol" | "clinico" | "titularAdministrativo">) =>
+  (sesion.rol === "enfermeria" ? ACCIONES.enfermeria : sesion.clinico ? ACCIONES.clinico : sesion.rol === "recepcion" ? ACCIONES.recepcion : sesion.rol === "coordinador_sst" ? ACCIONES.sst : ACCIONES.admin).filter(a => rutaPermitidaPorRol(sesion.rol, a.href, sesion.titularAdministrativo));
 
 // Accesos rápidos: solo dependen del rol, salen al instante sin esperar a la base
-export const accionesDelRol = (sesion: Pick<Sesion, "rol" | "clinico">) => ACCIONES_DE(sesion);
+export const accionesDelRol = (sesion: Pick<Sesion, "rol" | "clinico" | "titularAdministrativo">) => ACCIONES_DE(sesion);
 
 // El médico ve solo sus consultas por firmar y abiertas; el gerente médico y el administrador, todas
 export const soloMias = (sesion: Pick<Sesion, "rol">) => sesion.rol !== "gerente_medico" && sesion.rol !== "administrador";
@@ -27,6 +29,17 @@ export function enfoqueDelRol(sesion: Sesion, t: Tareas | null): Enfoque {
   const rol = sesion.rol;
   const firma = sesion.clinico && rol !== "enfermeria";
 
+  if (rol === "enfermeria") {
+    return {
+      titulo: "Enfermería de hoy",
+      tareas: t ? [
+        { titulo: "En espera ahora", valor: t.en_espera, detalle: "Esperan atención", href: "/atencion", urgente: t.en_espera > 0 },
+        { titulo: "Consultas abiertas", valor: t.abiertas ?? 0, detalle: "Empezadas y sin cerrar", href: "/atencion?ver=abiertas#consultas" },
+        { titulo: "Resultados por recibir", valor: t.por_recibir ?? 0, detalle: "Exámenes pendientes", href: "/atencion/resultados-pendientes" },
+      ] : [],
+      acciones: ACCIONES.enfermeria,
+    };
+  }
   if (!supabaseConfigurado || !t) {
     return {
       titulo: "Tu día",
@@ -75,6 +88,8 @@ export function enfoqueDelRol(sesion: Sesion, t: Tareas | null): Enfoque {
       acciones: ACCIONES.sst,
     };
   }
+
+  if (!sesion.titularAdministrativo) return { titulo: "Tu día", tareas: [], acciones: ACCIONES_DE(sesion) };
 
   // Administración, auditoría y demás roles internos: cobros y operación general
   return {

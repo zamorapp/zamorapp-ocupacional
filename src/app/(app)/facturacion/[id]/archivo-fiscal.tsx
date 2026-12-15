@@ -3,15 +3,11 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { crearClienteNavegador } from "@/lib/supabase/client";
 
-type Destinatario = { usuario: string; nombre: string; compartida: boolean };
-
-export function ArchivoFiscal({ id, numero, existe, destinatarios, leido }: {
-  id: string; numero: string; existe: boolean; destinatarios: Destinatario[]; leido: boolean;
+export function ArchivoFiscal({ id, numero, existe, leido }: {
+  id: string; numero: string; existe: boolean; leido: boolean;
 }) {
   const router = useRouter();
-  const [seleccion, setSeleccion] = useState(destinatarios.filter(d => d.compartida).map(d => d.usuario));
   const [ocupado, setOcupado] = useState(false);
   const [mensaje, setMensaje] = useState("");
   const ruta = `/api/facturas-fiscales/${id}`;
@@ -40,25 +36,10 @@ export function ArchivoFiscal({ id, numero, existe, destinatarios, leido }: {
     }
   }
 
-  async function guardarAcceso() {
-    setOcupado(true);
-    setMensaje("");
-    try {
-      const { error } = await crearClienteNavegador().rpc("compartir_factura_fiscal", { p_cobro: id, p_usuarios: seleccion });
-      if (error) throw error;
-      setMensaje(seleccion.length ? "Acceso actualizado. Los nuevos destinatarios reciben un aviso en el portal." : "El respaldo quedó privado.");
-      router.refresh();
-    } catch {
-      setMensaje("No se pudo guardar el acceso. Comprueba la conexión y vuelve a cargar la nota.");
-    } finally {
-      setOcupado(false);
-    }
-  }
-
   return (
     <section className="space-y-3 rounded-xl border bg-card p-4" aria-labelledby="archivo-fiscal">
       <h2 id="archivo-fiscal" className="font-semibold">Documento fiscal escaneado</h2>
-      {!leido ? <p className="text-sm text-muted-foreground">Conéctate a Internet para consultar el respaldo y sus destinatarios.</p> : !existe ? (
+      {!leido ? <p className="text-sm text-muted-foreground">Conéctate a Internet para consultar el respaldo privado.</p> : !existe ? (
         <form onSubmit={adjuntar} className="space-y-3">
           <label className="grid gap-1 text-sm">Escaneo de la factura {numero}
             <input disabled={ocupado} required type="file" name="archivo" accept="application/pdf,image/jpeg,image/png" className="block w-full text-sm" />
@@ -67,22 +48,7 @@ export function ArchivoFiscal({ id, numero, existe, destinatarios, leido }: {
           <Button type="submit" disabled={ocupado}>{ocupado ? "Adjuntando…" : "Guardar respaldo privado"}</Button>
         </form>
       ) : (
-        <>
-          <Button variant="outline" asChild><a href={ruta}>Descargar copia del escaneo</a></Button>
-          <fieldset className="space-y-2" disabled={ocupado}>
-            <legend className="text-sm font-medium">Compartir en el portal de la empresa</legend>
-            <p className="text-xs text-muted-foreground">Marca las cuentas autorizadas de RR. HH., Administración o Gerencia. El acceso dura 12 meses.</p>
-            {destinatarios.length ? destinatarios.map(d => (
-              <label key={d.usuario} className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={seleccion.includes(d.usuario)} onChange={(e) => {
-                  const checked = e.currentTarget.checked;
-                  setSeleccion(previa => checked ? [...previa, d.usuario] : previa.filter(id => id !== d.usuario));
-                }} /> {d.nombre}
-              </label>
-            )) : <p className="text-sm text-muted-foreground">Esta empresa no tiene cuentas administrativas habilitadas.</p>}
-          </fieldset>
-          {(destinatarios.length > 0) && <Button disabled={ocupado} onClick={guardarAcceso}>{ocupado ? "Guardando…" : "Guardar acceso y avisar"}</Button>}
-        </>
+        <Button variant="outline" asChild><a href={ruta}>Descargar copia privada del escaneo</a></Button>
       )}
       {mensaje && <p role="status" className="text-sm">{mensaje}</p>}
     </section>

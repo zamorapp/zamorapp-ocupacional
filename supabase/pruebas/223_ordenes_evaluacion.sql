@@ -82,8 +82,8 @@ insert into public.cobro_items (org_id,cobro_id,consulta_id,descripcion) values
  ('10000000-0000-0000-0000-000000000001','7c000000-0000-0000-0000-000000000231','40000000-0000-0000-0000-000000000231','Evaluación');
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a3',false) \g /dev/null
-select 'RR. HH. ve lo realizado en A con orden Nº 1 y la factura (debe 1): ' || count(*) from public.relacion_mensual('20000000-0000-0000-0000-00000000000a','2026-11-01','2026-11-30')
- where orden = 1 and factura = '00000123' and nota_cobro is not null;
+select 'RR. HH. ve lo realizado en A con orden Nº 1 y sin datos de facturación (debe 1): ' || count(*) from public.relacion_mensual('20000000-0000-0000-0000-00000000000a','2026-11-01','2026-11-30')
+ where orden = 1 and factura is null and nota_cobro is null and estado_cobro is null;
 select 'el borrador no cuenta como realizado (debe 0): ' || count(*) from public.relacion_mensual('20000000-0000-0000-0000-00000000000a','2026-11-01','2026-11-30') where consulta_id = '40000000-0000-0000-0000-000000000232';
 select 'RR. HH. de A no ve la relación de B (debe 0): ' || count(*) from public.relacion_mensual('20000000-0000-0000-0000-00000000000b','2026-11-01','2026-11-30');
 select 'más de 92 días no responde (debe 0): ' || count(*) from public.relacion_mensual('20000000-0000-0000-0000-00000000000a','2026-01-01','2026-11-30');

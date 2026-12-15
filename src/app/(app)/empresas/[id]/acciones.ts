@@ -17,7 +17,7 @@ const ROLES = ["administrador", "coordinador_sst", "gerente_medico"];
 async function contexto() {
   const sesion = await obtenerSesion();
   if (sesion.demo || !sesion.orgId) return { error: "En modo demo no se guardan datos." } as const;
-  if (!sesion.rol || !ROLES.includes(sesion.rol)) return { error: "Tu rol no permite modificar puestos." } as const;
+  if (!sesion.titularAdministrativo || !sesion.rol || !ROLES.includes(sesion.rol)) return { error: "Tu rol no permite modificar puestos." } as const;
   return { sesion, supabase: await crearClienteServidor() } as const;
 }
 
@@ -101,7 +101,7 @@ export async function guardarHoras(
 export async function guardarEnvioAuto(empresaId: string, activo: boolean, hora: number): Promise<Resultado> {
   const sesion = await obtenerSesion();
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "En modo demo no se guardan datos." };
-  if (!sesion.rol || !ROLES_ENVIO_AUTO.includes(sesion.rol)) return { ok: false, mensaje: "Lo activa el médico, el gerente médico o el administrador." };
+  if (!sesion.titularAdministrativo || !sesion.rol || !ROLES_ENVIO_AUTO.includes(sesion.rol)) return { ok: false, mensaje: "Solo el titular activa los envíos automáticos." };
   if (!Number.isInteger(hora) || hora < 6 || hora > 21) return { ok: false, mensaje: "Elige una hora entre 6:00 a. m. y 9:00 p. m." };
   const supabase = await crearClienteServidor();
   const { error } = await supabase
@@ -145,7 +145,7 @@ const corto = (v: unknown, max: number) => (typeof v === "string" ? v.trim().sli
 export async function guardarPrograma(empresaId: string, p: ProgramaEntrada): Promise<Resultado> {
   const sesion = await obtenerSesion();
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "En modo demo no se guardan datos." };
-  if (!ROLES_PROGRAMAS.includes(sesion.rol ?? "")) return { ok: false, mensaje: "Tu rol no permite editar programas de vigilancia." };
+  if (!sesion.titularAdministrativo || !ROLES_PROGRAMAS.includes(sesion.rol ?? "")) return { ok: false, mensaje: "Tu rol no permite editar programas de vigilancia." };
   if (!UUID.test(empresaId) || (p.id && !UUID.test(p.id))) return { ok: false, mensaje: "Datos no válidos." };
   const nombre = corto(p.nombre, 120);
   if (nombre.length < 3) return { ok: false, mensaje: "Escribe el nombre del programa (3 letras o más)." };

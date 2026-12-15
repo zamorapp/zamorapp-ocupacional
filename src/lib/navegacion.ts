@@ -1,3 +1,4 @@
+import { rutaPermitidaEnfermeria } from "@/lib/acceso-enfermeria";
 import {
   BookOpen,
   Building2,
@@ -47,6 +48,16 @@ export const SECCIONES: Seccion[] = [
   { href: "/ayuda", titulo: "Manual de uso", icono: BookOpen, descripcion: "Cómo usar cada función" },
 ];
 
+// El personal de enfermería conserva el acceso asistencial de la empresa asignada.
+const DESCRIPCIONES_ENFERMERIA: Record<string, string> = {
+  "/panel": "Agenda, alertas y atenciones de hoy",
+  "/pacientes": "Fichas e historial de los trabajadores",
+  "/atencion": "Agenda, cola y lectura de consultas",
+  "/reportes": "Atenciones, control de tensión y reportes clínicos",
+};
+export const SECCIONES_ENFERMERIA = SECCIONES.filter(s => rutaPermitidaEnfermeria(s.href))
+  .map(s => ({ ...s, descripcion: DESCRIPCIONES_ENFERMERIA[s.href] ?? s.descripcion }));
+
 // Grupos de la barra lateral (en este orden). Una sección nueva que no esté en ninguna lista cae en «Gestión».
 export type Grupo = { titulo: string; hrefs: string[] };
 export const GRUPOS: Grupo[] = [
@@ -74,5 +85,4 @@ export const SECCIONES_EMPRESA: Seccion[] = [
   { href: "/ayuda", titulo: "Manual de uso", icono: BookOpen, descripcion: "Cómo usar el portal" },
 ];
 
-// Rutas que puede abrir un usuario de empresa
-export const RUTAS_EMPRESA = ["/portal", "/pacientes", "/accidentes", "/ayuda", "/menu"];
+// Todas las entradas de este menú se validan además en rutaPermitidaPortal.

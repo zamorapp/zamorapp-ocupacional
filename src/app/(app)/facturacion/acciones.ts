@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Cobro, ItemCobro, MetodoPago, PagoCobro, Servicio } from "@/lib/facturacion-tipos";
 import { ETIQUETA_METODO, limpiarNumeroFactura, METODO_EN_BS, saldo, totales } from "@/lib/facturacion-tipos";
+import { sinAdministracion } from "@/lib/sesion-roles";
 import { obtenerSesion } from "@/lib/sesion";
 import { crearClienteServidor } from "@/lib/supabase/server";
 import { hoyCaracas, sumarDias } from "@/lib/fecha";
@@ -13,7 +14,7 @@ export type Resultado = { ok: boolean; mensaje: string };
 async function contexto() {
   const sesion = await obtenerSesion();
   if (sesion.demo || !sesion.orgId) return { error: "En modo demo no se guardan datos." } as const;
-  if (!["administrador", "gerente_medico", "recepcion"].includes(sesion.rol ?? "")) return { error: "Tu rol no permite facturar." } as const;
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return { error: "Tu rol no permite facturar." } as const;
   return { sesion, supabase: await crearClienteServidor() } as const;
 }
 

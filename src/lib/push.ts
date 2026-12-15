@@ -2,6 +2,7 @@ import "server-only";
 import { createHmac } from "node:crypto";
 import webpush from "web-push";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { rutaPermitidaEnfermeria } from "@/lib/acceso-enfermeria";
 import { URL_PUBLICA } from "@/lib/invitaciones";
 import { limpiarLlave, publicaDeVapid } from "@/lib/llaves";
 
@@ -55,7 +56,13 @@ export async function enviarPush(subs: Suscripcion[], aviso: Aviso): Promise<{ e
 export async function avisarCelulares(supabase: SupabaseClient, empresaId: string, aviso: Aviso) {
   if (!pushConfigurado()) return;
   const clave = claveAvisos();
-  const { data, error } = await supabase.rpc("suscripciones_para_aviso", { p_empresa: empresaId, p_clave: clave });
+  const parametros = { p_empresa: empresaId, p_clave: clave };
+  const filtradas = await supabase.rpc("suscripciones_para_aviso", { ...parametros, p_ruta: aviso.ruta });
+  // La versión anterior desconoce los permisos por ruta. Solo se puede usar para avisos
+  // de citas que también le corresponden a Enfermería, y solo si falta la nueva función.
+  const { data, error } = filtradas.error?.code === "PGRST202" && aviso.ruta === "/atencion" && rutaPermitidaEnfermeria(aviso.ruta)
+    ? await supabase.rpc("suscripciones_para_aviso", parametros)
+    : filtradas;
   if (error) throw new Error(error.message);
   const { vencidos } = await enviarPush((data ?? []) as Suscripcion[], aviso);
   await Promise.all(vencidos.map((endpoint) =>

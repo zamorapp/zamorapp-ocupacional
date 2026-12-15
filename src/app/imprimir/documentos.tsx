@@ -112,9 +112,8 @@ function CuerpoReposo({ d, copia, original }: { d: DatosDocumento; copia: string
   const r = d.datos.reposo;
   const dias = Math.round((Date.parse(r.hasta) - Date.parse(r.desde)) / 864e5) + 1;
   const reintegro = sumarDias(r.hasta, 1);
-  // RR. HH. no ve diagnósticos (Cesar, 06-nov): el original solo lo lleva si la organización lo activa en
-  // Configuración › Documentos impresos › Reposo médico. La copia del servicio médico siempre lo lleva.
-  const conDiagnostico = !original || d.org.ajustes.reposo_diagnostico_original === true;
+  // Un ajuste antiguo de la organización nunca autoriza un diagnóstico en el original laboral.
+  const conDiagnostico = !original;
   const diag = conDiagnostico ? d.datos.diagnosticos.find((x) => x.cie10 === r.cie10) ?? d.datos.diagnosticos[0] : undefined;
   const t = d.trabajador;
   // El motivo es dato clínico (síntomas y examen): nunca en el original que va a RR. HH. ni por correo a la empresa
@@ -126,7 +125,7 @@ function CuerpoReposo({ d, copia, original }: { d: DatosDocumento; copia: string
   return (
     <Hoja media corte={false}>
       <Membrete d={d} compacto />
-      <Titulo d={d} prefijo="RP" compacto copia={copia} sub={nombreReposo(r.causa)}>Reposo médico</Titulo>
+      <Titulo d={d} prefijo="RP" compacto copia={copia} sub={original ? undefined : nombreReposo(r.causa)}>Reposo médico</Titulo>
       <Ficha celdas={[{ k: "Trabajador", v: t.nombre, ancho: 2, destacada: true }, { k: "Cédula", v: t.cedula }, { k: "Cargo", v: t.cargo }]} />
       {/* Con motivo clínico las fechas se compactan un poco: original y copia siguen en una carta */}
       <div className={`grid grid-cols-4 gap-2.5 ${compacto ? "mb-2" : "mb-3"}`}>

@@ -151,7 +151,7 @@ export async function obtenerConsulta(id: string, revision?: number): Promise<Co
     archivo ? Promise.resolve({ data: archivo.reposo, error: null })
       : supabase.from("reposos").select("causa, ente_emisor, desde, hasta, cie10, medico_externo, centro_ivss, validado_ivss, observacion, motivo_clinico").eq("consulta_id", id).maybeSingle(),
     c.origen && c.medico_historico_id ? supabase.from("medicos_historicos").select("nombre_completo").eq("id", c.medico_historico_id).maybeSingle()
-      : c.medico_id ? supabase.from("perfiles").select("nombre_completo").eq("id", c.medico_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
+      : c.medico_id ? supabase.from("firmantes_consultas").select("nombre_completo").eq("id", c.medico_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
     // El cargo con que se atendió (la ficha puede cambiar después; los impresos de una consulta cerrada no)
     c.puesto_id ? supabase.from("puestos").select("nombre, riesgos").eq("id", c.puesto_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
   ]);
@@ -256,7 +256,7 @@ export async function listarVersiones(consultaId: string): Promise<VersionConsul
   const { data } = await supabase.from("consultas_versiones").select("revision, firmada_en, motivo, reabierta_en, reabierta_por")
     .eq("consulta_id", consultaId).order("revision", { ascending: false });
   const ids = [...new Set((data ?? []).map((v) => v.reabierta_por))];
-  const { data: perfiles } = ids.length ? await supabase.from("perfiles").select("id, nombre_completo").in("id", ids) : { data: [] };
+  const { data: perfiles } = ids.length ? await supabase.from("firmantes_consultas").select("id, nombre_completo").in("id", ids) : { data: [] };
   const nombre = new Map((perfiles ?? []).map((p) => [p.id, p.nombre_completo as string]));
   return (data ?? []).map((v) => ({ revision: v.revision, firmadaEn: v.firmada_en, motivo: v.motivo, reabiertaEn: v.reabierta_en, por: nombre.get(v.reabierta_por) ?? "Usuario" }));
 }

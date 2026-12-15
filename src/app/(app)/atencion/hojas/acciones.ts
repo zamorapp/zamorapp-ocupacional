@@ -14,7 +14,7 @@ const EDITAN = new Set(["administrador", "gerente_medico"]);
 async function contexto(codigo: string) {
   const sesion = await obtenerSesion();
   if (sesion.demo || !sesion.orgId) return { error: "No disponible en modo demo." } as const;
-  if (!sesion.rol || !EDITAN.has(sesion.rol)) return { error: "Solo el administrador o el gerente médico guardan la versión del servicio." } as const;
+  if (!sesion.titularAdministrativo || !sesion.rol || !EDITAN.has(sesion.rol)) return { error: "Solo el titular guarda la versión del servicio." } as const;
   const h = hojaEditable(codigo);
   if (!h) return { error: "Esa hoja no existe." } as const;
   return { sesion, h, supabase: await crearClienteServidor() } as const;

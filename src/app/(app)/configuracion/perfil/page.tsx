@@ -15,8 +15,10 @@ export const metadata: Metadata = { title: "Mi perfil" };
 
 export default async function Perfil() {
   const sesion = await obtenerSesion();
+  const enfermeria = sesion.rol === "enfermeria";
+  const empresa = esRolEmpresa(sesion.rol);
   let perfil = null;
-  if (supabaseConfigurado && !sesion.demo) {
+  if (!empresa && supabaseConfigurado && !sesion.demo) {
     const supabase = await crearClienteServidor();
     // Las imágenes de firma y sello no se leen de la tabla: van por firma_sello() (privadas)
     const [{ data }, { data: imagenes }] = await Promise.all([
@@ -31,18 +33,18 @@ export default async function Perfil() {
   }
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <Volver />
+      {sesion.titularAdministrativo && <Volver />}
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Mi perfil profesional</h1>
-        <p className="text-muted-foreground">
-          {sesion.correo} · {sesion.rol ? ETIQUETA_ROL[sesion.rol] : "Sin rol"}. Estos datos salen en constancias, reposos y récipes.
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{empresa ? "Mi cuenta" : "Mi perfil profesional"}</h1>
+        {empresa && <p className="mt-1 break-words">{sesion.nombre}</p>}
+        <p className="break-words text-muted-foreground">
+          {sesion.correo} · {sesion.rol ? ETIQUETA_ROL[sesion.rol] : "Sin rol"}.{!empresa && !enfermeria && " Estos datos salen en constancias, reposos y récipes."}
         </p>
       </div>
-      <FormPerfil perfil={perfil} editable={!sesion.demo} />
-      {!sesion.demo && <FirmaSello firma={perfil?.firma_url ?? null} sello={perfil?.sello_url ?? null} mostrarFirma={perfil?.mostrar_firma ?? true} mostrarSello={perfil?.mostrar_sello ?? true} />}
+      {!empresa && <FormPerfil perfil={perfil} editable={!sesion.demo} />}
+      {!empresa && !sesion.demo && <FirmaSello enfermeria={enfermeria} firma={perfil?.firma_url ?? null} sello={perfil?.sello_url ?? null} mostrarFirma={perfil?.mostrar_firma ?? true} mostrarSello={perfil?.mostrar_sello ?? true} />}
       {!sesion.demo && <HuellaCuenta />}
-      {/* Avisos al celular: solo el personal del servicio; en el escritorio solo indica que se activan desde el celular */}
-      {!sesion.demo && !esRolEmpresa(sesion.rol) && <AvisosCelular escritorio={process.env.NEXT_PUBLIC_ESCRITORIO === "1"} />}
+      {!sesion.demo && (!empresa || sesion.rol === "gerente_empresa") && <AvisosCelular para={empresa ? "empresa" : enfermeria ? "enfermeria" : "servicio"} escritorio={process.env.NEXT_PUBLIC_ESCRITORIO === "1"} />}
       {/* En el escritorio la sesión es de la puerta local: la verificación se activa en la web */}
       {!sesion.demo && process.env.NEXT_PUBLIC_ESCRITORIO !== "1" && (
         <DosPasosCuenta obligatoria={sesion.rol === "administrador" || sesion.rol === "gerente_medico"} />

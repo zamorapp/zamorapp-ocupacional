@@ -3,7 +3,7 @@ begin;
 set local "request.jwt.claims" = '{"aal":"aal2"}';
 set local "request.jwt.claim.sub" = '';
 insert into auth.users (id,email) values ('28800000-0000-0000-0000-000000000001','medico-288@prueba.invalid');
-insert into public.organizaciones(id,nombre) values ('28800000-0000-0000-0000-000000000100','Servicio ficticio');
+insert into public.organizaciones(id,nombre,titular_administrativo_id) values ('28800000-0000-0000-0000-000000000100','Servicio ficticio','28800000-0000-0000-0000-000000000001');
 insert into public.empresas(id,org_id,razon_social,rif) values
  ('28800000-0000-0000-0000-000000000110','28800000-0000-0000-0000-000000000100','Empresa ficticia','J-28801');
 insert into public.miembros(org_id,usuario_id,rol,acceso_clinico) values

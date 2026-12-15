@@ -19,17 +19,17 @@ const todo = (o) => {
 };
 
 test("se encuentran los precios de servicios", () => {
-  assert.equal(buscarSecciones("precios de servicios", { clinico: true, rol: "administrador" })[0].href, "/facturacion?vista=servicios");
-  assert.equal(buscarSecciones("dónde coloco los precios", { rol: "recepcion" })[0].href, "/facturacion?vista=servicios");
+  assert.equal(buscarSecciones("precios de servicios", { clinico: true, rol: "administrador", titularAdministrativo: true })[0].href, "/facturacion?vista=servicios");
+  assert.ok(!buscarSecciones("dónde coloco los precios", { rol: "recepcion" }).some(s => s.href.startsWith("/facturacion")));
 });
 
 test("«pagos» lleva a los métodos de pago y a marcar pagos recibidos", () => {
-  const r = buscarSecciones("pagos", { clinico: true, rol: "administrador" }).map((x) => x.href);
+  const r = buscarSecciones("pagos", { clinico: true, rol: "administrador", titularAdministrativo: true }).map((x) => x.href);
   assert.equal(r[0], "/configuracion/organizacion?paso=documentos&grupo=cobro");
   assert.ok(r.includes("/facturacion?vista=cuentas"));
   const medico = buscarSecciones("pagos", { clinico: true, rol: "medico" }).map((x) => x.titulo);
   assert.ok(!medico.some((t) => t.startsWith("Pagos")), `médico ve ${medico}`);
-  assert.equal(buscarSecciones("binance", { clinico: true, rol: "administrador" })[0].href, "/configuracion/organizacion?paso=documentos&grupo=cobro");
+  assert.equal(buscarSecciones("binance", { clinico: true, rol: "administrador", titularAdministrativo: true })[0].href, "/configuracion/organizacion?paso=documentos&grupo=cobro");
 });
 
 test("el portal de empresas no ve atajos, solo su menú", () => {
@@ -50,12 +50,12 @@ test("recepción no ve las pantallas de gerencia", () => {
   for (const h of ["/configuracion/usuarios", "/configuracion/organizacion", "/configuracion/auditoria", "/configuracion/respaldo", "/configuracion/equipos", "/configuracion/cargos", "/configuracion/escaneados-same"])
     assert.ok(!vistas.has(h), `recepción ve ${h}`);
   // y el administrador clínico sí las ve
-  const admin = todo({ clinico: true, rol: "administrador" });
+  const admin = todo({ clinico: true, rol: "administrador", titularAdministrativo: true });
   for (const h of ["/configuracion/usuarios", "/configuracion/equipos", "/configuracion/clinica", "/reportes/morbilidad"]) assert.ok(admin.has(h), `admin no ve ${h}`);
 });
 
 test("encuentra funciones por lo que se hace, no solo pantallas", () => {
-  const medico = { clinico: true, rol: "administrador" };
+  const medico = { clinico: true, rol: "administrador", titularAdministrativo: true };
   assert.equal(buscarSecciones("nueva cita", medico)[0].titulo, "Nueva cita");
   assert.equal(buscarSecciones("agendar", medico)[0].titulo, "Nueva cita");
   assert.equal(buscarSecciones("registrar trabajador", medico)[0].titulo, "Registrar trabajador");
@@ -72,8 +72,8 @@ test("las funciones respetan los permisos de su pantalla", () => {
   // Ergonomía se puede mirar, pero «Nueva evaluación» es solo de quien evalúa
   assert.ok(!buscarSecciones("rula", { clinico: false, rol: "recepcion" }).some((d) => d.titulo === "Nueva evaluación ergonómica"));
   // La papelera es del administrador clínico; Conflictos solo existe en el escritorio
-  assert.ok(!todo({ clinico: false, rol: "administrador" }).has("/configuracion/papelera"));
-  assert.ok(!todo({ clinico: true, rol: "administrador" }).has("/conflictos"), "Conflictos aparece en la web");
+  assert.ok(!todo({ clinico: false, rol: "administrador", titularAdministrativo: true }).has("/configuracion/papelera"));
+  assert.ok(!todo({ clinico: true, rol: "administrador", titularAdministrativo: true }).has("/conflictos"), "Conflictos aparece en la web");
 });
 
 test("los roles de ergonomía del buscador son los de la pantalla", async () => {

@@ -10,6 +10,7 @@ import { empresaActivaId } from "@/lib/empresa-activa";
 import { hoyCaracas } from "@/lib/fecha";
 import { parametrosPeriodo, type ConsultaPeriodo } from "@/lib/periodos";
 import { indicesCovenin, tasasEnfermedadOcupacional, textoMetodoHoras } from "@/lib/reportes";
+import { redirect } from "next/navigation";
 import { obtenerSesion } from "@/lib/sesion";
 import { totales } from "@/lib/vigilancia-analisis";
 import { cargarVigilancia } from "@/lib/vigilancia";
@@ -72,6 +73,7 @@ const num = (n: number | null | undefined) => (n === null || n === undefined ? "
 
 export default async function Reportes({ searchParams }: Props) {
   const [q, sesion, empresaId] = await Promise.all([searchParams, obtenerSesion(), empresaActivaId()]);
+  if (!sesion.titularAdministrativo) redirect(sesion.rol === "enfermeria" ? "/reportes/enfermeria" : "/reportes/vencimientos");
   const v = await cargarVigilancia(sesion, empresaId, q);
   const { r, s, acc, periodo, empresa, causas, entes, aptitudes, ausentismo } = v;
   const a = v.analisis?.secciones;

@@ -60,7 +60,7 @@ export function AppMovil() {
       const uid = await nubeTmp.uid();
       if (!uid) throw new Error("Entra con tu usuario (con internet) y vuelve a abrir esta pantalla.");
       const org = await nubeTmp.orgAdministrador(uid);
-      if (!org) throw new Error("Solo el administrador puede preparar un teléfono. Pídeselo al administrador.");
+      if (!org) throw new Error("Solo la cuenta titular puede preparar la copia sin conexión de un teléfono.");
       setFase({ f: "preparando", texto: "Creando la copia cifrada…" });
       const a = await crearCopia(pin, alRevocar);
       setFase({ f: "preparando", texto: "Registrando este teléfono…" });
@@ -135,7 +135,7 @@ function Presentacion({ error, alEmpezar }: { error?: string; alEmpezar: () => v
     "Registrar consulta, diagnósticos y reposo",
     "Sincronizar solo con la nube y la PC al volver la señal",
   ];
-  const noPuede = ["Firmar (se firma con un toque al volver la señal)", "Imprimir o sacar PDF", "Reportes, vigilancia, facturación y envíos"];
+  const noPuede = ["Firmar (se firma con un toque al volver la señal)", "Imprimir o sacar PDF", "Reportes y vigilancia"];
   return (
     <div className="w-full max-w-sm space-y-5">
       <div className="flex flex-col items-center gap-3 text-center">

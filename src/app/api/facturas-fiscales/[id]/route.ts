@@ -1,4 +1,5 @@
 import { crearClienteServidor } from "@/lib/supabase/server";
+import { sinAdministracion } from "@/lib/sesion-roles";
 import { obtenerSesion } from "@/lib/sesion";
 
 export const dynamic = "force-dynamic";
@@ -16,8 +17,13 @@ const responder = (error: string, status: number) => Response.json({ error }, { 
 export async function GET(_: Request, { params }: Contexto) {
   const { id } = await params;
   if (!idValido(id)) return responder("Factura no disponible.", 404);
+  // La base comprueba además la empresa y la organización. Una autorización antigua del portal no da acceso fiscal.
+  const sesion = await obtenerSesion();
+  if (sesion.demo || !sesion.orgId || sinAdministracion(sesion.rol, sesion.titularAdministrativo)) {
+    return responder("Factura no disponible.", 404);
+  }
   const supabase = await crearClienteServidor();
-  const { data: factura } = await supabase.from("facturas_fiscales").select("numero,ruta,tipo").eq("cobro_id", id).maybeSingle();
+  const { data: factura } = await supabase.from("facturas_fiscales").select("numero,ruta,tipo").eq("org_id", sesion.orgId).eq("cobro_id", id).maybeSingle();
   if (!factura) return responder("Factura no disponible.", 404);
   const { data: archivo } = await supabase.storage.from(BUCKET).download(factura.ruta);
   if (!archivo) return responder("No se pudo descargar el escaneo. Comprueba la conexión.", 503);
@@ -35,7 +41,7 @@ export async function POST(req: Request, { params }: Contexto) {
   if (!idValido(id)) return responder("Factura no disponible.", 404);
   if (req.headers.get("sec-fetch-site") === "cross-site") return responder("Origen no autorizado.", 403);
   const sesion = await obtenerSesion();
-  if (sesion.demo || !sesion.orgId || !["administrador", "gerente_medico"].includes(sesion.rol ?? "")) {
+  if (sesion.demo || !sesion.orgId || sinAdministracion(sesion.rol, sesion.titularAdministrativo)) {
     return responder("Tu sesión no puede adjuntar facturas.", 403);
   }
   const supabase = await crearClienteServidor();

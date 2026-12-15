@@ -13,18 +13,17 @@ import { agregarUsuario } from "../acciones";
 
 // Qué ve y qué no ve cada rol, en palabras del día a día (resumen de Manual › Usuarios)
 const ROLES_SERVICIO: { rol: Rol; ve: string; nove?: string }[] = [
-  { rol: "medico", ve: "Atiende y firma consultas; ve las historias clínicas." },
+  { rol: "medico", ve: "Atiende, firma consultas y consulta historias clínicas." },
   { rol: "enfermeria", ve: "Registra atenciones de enfermería y ve las historias. Puedes limitarla a una empresa." },
-  { rol: "gerente_medico", ve: "Lo del médico, más reportes, auditoría y ajustes clínicos." },
+  { rol: "gerente_medico", ve: "Atiende, firma y revisa los reportes clínicos. La administración está reservada al titular." },
   { rol: "recepcion", ve: "Registra trabajadores, citas y llegadas.", nove: "No abre historias clínicas." },
   { rol: "coordinador_sst", ve: "Accidentes, puestos de trabajo e informes de SST.", nove: "No abre historias clínicas." },
-  { rol: "administrador", ve: "Todo: configuración, usuarios y cobros.", nove: "Historias clínicas solo si le marcas «Clínico»." },
 ];
 const ROLES_CLIENTE: { rol: Rol; ve: string; nove?: string }[] = [
-  { rol: "gerente_empresa", ve: "Pide citas, carga la nómina y ve las aptitudes de su empresa.", nove: "Nunca ve diagnósticos, grupo sanguíneo ni discapacidad." },
-  { rol: "supervisor", ve: "Consulta trabajadores y accidentes de su empresa.", nove: "Solo lectura; sin datos clínicos." },
-  { rol: "delegado_prevencion", ve: "Consulta trabajadores y accidentes de su empresa.", nove: "Solo lectura; sin datos clínicos." },
-  { rol: "auditor", ve: "Revisa la auditoría de su empresa.", nove: "Solo lectura; sin datos clínicos." },
+  { rol: "gerente_empresa", ve: "Pide citas, propone cambios en la nómina y consulta la aptitud en su empresa según los permisos asignados.", nove: "Nunca ve diagnósticos, grupo sanguíneo ni discapacidad." },
+  { rol: "supervisor", ve: "Consulta trabajadores y accidentes de su empresa.", nove: "Consulta información laboral sin datos clínicos." },
+  { rol: "delegado_prevencion", ve: "Consulta trabajadores y accidentes de su empresa.", nove: "Consulta información laboral sin datos clínicos." },
+  { rol: "auditor", ve: "Revisa la relación de atenciones de su empresa.", nove: "Consulta información laboral sin datos clínicos." },
   { rol: "trabajador", ve: "Solo su propia ficha (la que tiene su mismo correo).", nove: "No ve a nadie más." },
 ];
 

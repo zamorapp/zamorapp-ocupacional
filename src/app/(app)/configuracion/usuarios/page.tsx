@@ -1,4 +1,5 @@
 import type { PermisoPortal } from "@/lib/permisos-portal";
+import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { supabaseConfigurado } from "@/lib/config";
@@ -17,7 +18,8 @@ export type Miembro = { id: string; usuario_id: string; correo: string; nombre: 
 export default async function Usuarios({ searchParams }: { searchParams: Promise<{ empresa?: string; rol?: string }> }) {
   const { empresa: empresaInicial, rol: rolInicial } = await searchParams;
   const [sesion, empresas] = await Promise.all([obtenerSesion(), listarEmpresas(true).then(soloEmpresas)]);
-  const esAdmin = !sesion.demo && sesion.rol === "administrador";
+  if (!sesion.titularAdministrativo) redirect("/panel");
+  const esAdmin = !sesion.demo && sesion.titularAdministrativo && sesion.rol === "administrador";
   let miembros: Miembro[] = [];
   let invitaciones: Invitacion[] = [];
   let contactos: { empresa_id: string; nombre: string; telefono: string }[] = [];
@@ -41,7 +43,7 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
       <div>
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Usuarios y roles</h1>
         <p className="text-muted-foreground">
-          ¿Todavía no tiene cuenta? Mándale un enlace con su rol. ¿Ya la tiene? Agrégala abajo con su correo. La historia clínica solo la ven médico, enfermería y gerente médico.
+          Solo la cuenta titular gestiona los permisos. Ningún cargo delega la administración. El portal de empresa permite documentos laborales autorizados sin historia clínica ni diagnósticos.
         </p>
       </div>
       {!sesion.demo && (esAdmin || sesion.rol === "gerente_medico") && (

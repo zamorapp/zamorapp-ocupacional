@@ -5,12 +5,13 @@ import { redirect } from "next/navigation";
 import { hoyCaracas } from "@/lib/fecha";
 import { fechasPrestacionValidas } from "@/lib/constancia-servicios";
 import { pdfDeRutas } from "@/lib/pdf-servidor";
+import { sinAdministracion } from "@/lib/sesion-roles";
 import { obtenerSesion } from "@/lib/sesion";
 import { crearClienteServidor } from "@/lib/supabase/server";
 
 export async function emitirConstanciaServicios(form: FormData) {
   const sesion = await obtenerSesion();
-  if (sesion.demo || !sesion.orgId || !["administrador", "gerente_medico"].includes(sesion.rol ?? "")) return;
+  if (sesion.demo || !sesion.orgId || sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return;
   const campo = (clave: string) => String(form.get(clave) ?? "").trim();
   const empresa = campo("empresa");
   const solicitud = campo("solicitud");

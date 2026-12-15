@@ -4,7 +4,7 @@ import { hoyCaracas, sumarDias, sumarMeses } from "@/lib/fecha";
 import { crearClienteServidor } from "@/lib/supabase/server";
 
 // Orden de evaluación (20261030925000): cada «Solicitar cita» del portal deja una orden numerada con sus trabajadores.
-// Relación mensual: lo realizado en el período con su Nº de orden y su nota de cobro/factura, sin datos clínicos.
+// Relación mensual: atenciones y órdenes de evaluación sin campos fiscales ni datos clínicos.
 
 export type Orden = {
   id: string;
@@ -37,9 +37,6 @@ export type FilaRelacion = {
   evaluacion: string | null;
   ordenId: string | null;
   orden: number | null;
-  notaCobro: number | null;
-  estadoCobro: "emitida" | "pagada" | null;
-  factura: string | null;
 };
 export type OrdenResumen = { id: string; numero: number; creadoEn: string; solicitante: string; total: number; atendidas: number; canceladas: number; fecha: string | null };
 
@@ -192,19 +189,16 @@ export async function relacionMensual(empresaId: string, desde: string, hasta: s
     consultaId: String(f.consulta_id), fecha: String(f.fecha), trabajador: String(f.trabajador ?? ""), cedula: String(f.cedula ?? ""),
     cargo: (f.cargo as string | null) ?? null, evaluacion: (f.evaluacion as string | null) ?? null,
     ordenId: (f.orden_id as string | null) ?? null, orden: (f.orden as number | null) ?? null,
-    notaCobro: (f.nota_cobro as number | null) ?? null, estadoCobro: (f.estado_cobro as FilaRelacion["estadoCobro"]) ?? null,
-    factura: (f.factura as string | null) ?? null,
   }));
 }
 
-// Totales para cotejar: por tipo de evaluación, con y sin orden, facturadas o no
+// Totales para cotejar: por tipo de evaluación, con y sin orden
 export function resumenRelacion(filas: FilaRelacion[]) {
   const porTipo = new Map<string, number>();
   for (const f of filas) porTipo.set(f.evaluacion ?? "Sin tipo", (porTipo.get(f.evaluacion ?? "Sin tipo") ?? 0) + 1);
   return {
     total: filas.length,
     conOrden: filas.filter((f) => f.orden).length,
-    facturadas: filas.filter((f) => f.notaCobro).length,
     porTipo: [...porTipo].sort((a, b) => b[1] - a[1]),
   };
 }
@@ -225,11 +219,11 @@ const DEMO_ORDENES: OrdenResumen[] = [
   { id: "demo-orden", numero: 117, creadoEn: "2026-11-01T10:40:00-04:00", solicitante: "Pedro Gil", total: 2, atendidas: 2, canceladas: 0, fecha: "2026-11-02" },
 ];
 const DEMO_RELACION: FilaRelacion[] = [
-  { consultaId: "r1", fecha: "2026-11-02", trabajador: "Carlos Eduardo Bello", cedula: "V-12.345.678", cargo: "Supervisor de obra", evaluacion: "Evaluación periódica", ordenId: "demo-orden", orden: 117, notaCobro: 41, estadoCobro: "pagada", factura: "00000312" },
-  { consultaId: "r2", fecha: "2026-11-02", trabajador: "Yelitza Coromoto Ruiz", cedula: "V-17.654.321", cargo: "Cocinera", evaluacion: "Evaluación periódica", ordenId: "demo-orden", orden: 117, notaCobro: 41, estadoCobro: "pagada", factura: "00000312" },
-  { consultaId: "r3", fecha: "2026-11-04", trabajador: "Pedro José Lugo", cedula: "V-20.111.222", cargo: "Chofer", evaluacion: "Evaluación pre-empleo", ordenId: "demo-orden", orden: 121, notaCobro: 44, estadoCobro: "emitida", factura: null },
-  { consultaId: "r4", fecha: "2026-11-04", trabajador: "Rosa María Guevara", cedula: "V-19.333.444", cargo: "Almacenista", evaluacion: "Evaluación pre-empleo", ordenId: "demo-orden", orden: 121, notaCobro: 44, estadoCobro: "emitida", factura: null },
-  { consultaId: "r5", fecha: "2026-11-04", trabajador: "Miguel Ángel Tovar", cedula: "V-21.555.666", cargo: "Ayudante", evaluacion: "Evaluación pre-empleo", ordenId: "demo-orden", orden: 121, notaCobro: null, estadoCobro: null, factura: null },
-  { consultaId: "r6", fecha: "2026-11-04", trabajador: "Daniel Alfonzo Rivas", cedula: "V-16.777.888", cargo: "Electricista", evaluacion: "Evaluación pre-empleo", ordenId: "demo-orden", orden: 121, notaCobro: null, estadoCobro: null, factura: null },
-  { consultaId: "r7", fecha: "2026-11-05", trabajador: "Gregoria Isabel Mata", cedula: "V-14.999.000", cargo: "Secretaria", evaluacion: "Consulta de morbilidad", ordenId: null, orden: null, notaCobro: null, estadoCobro: null, factura: null },
+  { consultaId: "r1", fecha: "2026-11-02", trabajador: "Carlos Eduardo Bello", cedula: "V-12.345.678", cargo: "Supervisor de obra", evaluacion: "Evaluación periódica", ordenId: "demo-orden", orden: 117 },
+  { consultaId: "r2", fecha: "2026-11-02", trabajador: "Yelitza Coromoto Ruiz", cedula: "V-17.654.321", cargo: "Cocinera", evaluacion: "Evaluación periódica", ordenId: "demo-orden", orden: 117 },
+  { consultaId: "r3", fecha: "2026-11-04", trabajador: "Pedro José Lugo", cedula: "V-20.111.222", cargo: "Chofer", evaluacion: "Evaluación pre-empleo", ordenId: "demo-orden", orden: 121 },
+  { consultaId: "r4", fecha: "2026-11-04", trabajador: "Rosa María Guevara", cedula: "V-19.333.444", cargo: "Almacenista", evaluacion: "Evaluación pre-empleo", ordenId: "demo-orden", orden: 121 },
+  { consultaId: "r5", fecha: "2026-11-04", trabajador: "Miguel Ángel Tovar", cedula: "V-21.555.666", cargo: "Ayudante", evaluacion: "Evaluación pre-empleo", ordenId: "demo-orden", orden: 121 },
+  { consultaId: "r6", fecha: "2026-11-04", trabajador: "Daniel Alfonzo Rivas", cedula: "V-16.777.888", cargo: "Electricista", evaluacion: "Evaluación pre-empleo", ordenId: "demo-orden", orden: 121 },
+  { consultaId: "r7", fecha: "2026-11-05", trabajador: "Gregoria Isabel Mata", cedula: "V-14.999.000", cargo: "Secretaria", evaluacion: "Consulta de morbilidad", ordenId: null, orden: null },
 ];

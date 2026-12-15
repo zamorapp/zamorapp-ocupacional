@@ -1,5 +1,6 @@
 "use server";
 
+import { sinAdministracion } from "@/lib/sesion-roles";
 import { revalidatePath } from "next/cache";
 import { avisarAlServicio } from "@/lib/aviso-servicio";
 import { enviarRespuestaSolicitud } from "@/lib/envios";
@@ -34,6 +35,7 @@ function refrescar() {
 // La empresa (o el servicio, si llegó por teléfono o correo) registra una solicitud
 export async function crearSolicitud(_: Resultado | null, d: FormData): Promise<Resultado> {
   const sesion = await obtenerSesion();
+  if (sesion.rol !== "gerente_empresa" && sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return { ok: false, mensaje: "Tu rol no permite registrar solicitudes de empresas." };
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "No disponible en modo demo." };
   const detalle = texto(d, "detalle");
   const tipoId = texto(d, "tipo_id");
@@ -79,6 +81,7 @@ export async function crearSolicitud(_: Resultado | null, d: FormData): Promise<
 // El servicio cambia el estado, responde y adjunta el documento (archivo propio o generado desde una consulta)
 export async function atenderSolicitud(_: Resultado | null, d: FormData): Promise<Resultado> {
   const sesion = await obtenerSesion();
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return { ok: false, mensaje: "Tu rol no permite responder solicitudes de empresas." };
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "No disponible en modo demo." };
   const id = texto(d, "id");
   const estado = texto(d, "estado") as EstadoSolicitud | null;
@@ -119,8 +122,8 @@ export async function atenderSolicitud(_: Resultado | null, d: FormData): Promis
       const { data: aptitud } = await supabase.from("aptitudes").select("consulta_id").eq("consulta_id", c.id).maybeSingle();
       if (!aptitud) return { ok: false, mensaje: "Esta consulta no tiene una aptitud registrada." };
     }
-    if (generado==="atencion" && (!["medico","gerente_medico"].includes(sesion.rol ?? "") ||
-      d.get("aprobacion")!==c.id+":"+String(c.revision??1))) {
+    // Ya se validaron titularidad y acceso clínico. La autorización es para esta copia y revisión concreta.
+    if (generado === "atencion" && d.get("aprobacion") !== c.id + ":" + String(c.revision ?? 1)) {
       return {ok:false,mensaje:"El médico debe revisar y autorizar la versión actual de la copia laboral."};
     }
     let pdf: Buffer;

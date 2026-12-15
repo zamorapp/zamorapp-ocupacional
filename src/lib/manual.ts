@@ -499,6 +499,8 @@ export const MANUAL: TemaManual[] = [
     para: "servicio",
     resumen: "Todo lo editable de la app: organización, usuarios, listas, perfiles y textos.",
     pasos: [
+      "La administración se reserva a la cuenta titular de la organización. Desde Usuarios y roles, solo el titular puede invitar, cambiar permisos y asignar empresas. Dar un cargo de gerencia a otra persona no transfiere la titularidad.",
+      "Enfermería accede al trabajo asistencial de sus empresas. RR. HH. consulta únicamente la información laboral autorizada. El permiso de descarga no habilita la historia clínica ni los diagnósticos. Verifica cada copia laboral antes de autorizar su entrega.",
       "Colaboradores por empresa y proyecto: la persona crea su cuenta y confirma el correo. En Configuración → Usuarios, la gerencia elige la empresa, el rol y el alcance: nómina principal, sucursal o contrato. El médico abre Atención médica y guarda sus consultas e indicaciones. Seguridad Laboral envía solicitudes y consulta su estado. Indica en la misma pantalla qué analista principal de RR. HH. recibe los avisos de esa empresa.",
       "Módulos de un médico colaborador: en su asignación marca los documentos, la aptitud, los récipes y las referencias que puede utilizar. Para emitir, el médico completa su perfil profesional, cierra su propia consulta y toca «Firmar y emitir documentos». Gerencia revisa las atenciones desde «Actividad de médicos», por empresa, asignación y fechas.",
       "Impresión selectiva: en Documentos busca por nombre o cédula y elige «Elegir documentos» en la consulta, o abre «Elegir documentos del día» para un grupo. Comprueba el tipo, la fecha, la hora y el contrato. Marca las hojas y toca «Ver PDF seleccionado». En la vista previa puedes imprimir o guardar. Para medicina general se marca el informe. En una evaluación ocupacional con aptitud, se marca también la constancia.",
@@ -571,7 +573,7 @@ export const MANUAL: TemaManual[] = [
       "En «Evaluaciones firmadas» ves quién fue atendido y la fecha. Si tienes permiso para descargas, la campana te avisa cuando la constancia esté lista y aparece «Descargar constancia». Los otros documentos que el servicio comparte quedan en Solicitudes.",
       "Cada solicitud crea una «Orden de evaluación» numerada con sus trabajadores. Al enviarla, «Ver e imprimir la orden de evaluación» la abre con membrete, empresa, quién la pidió, trabajadores, día y hora, y firmas; también está en tus próximas citas.",
       "Accidentes › «Reportar evento»: RR. HH. reporta un accidente o un incidente de su empresa apenas ocurre (trabajador, fecha y hora, lugar y qué pasó). El servicio médico recibe el aviso al momento, lo completa y lo declara ante el INPSASEL; RR. HH. lo ve en solo lectura.",
-      "En «Órdenes y relación de atendidos» puedes elegir un día, una semana o un mes de cualquier año. Ves las órdenes, las evaluaciones realizadas y cuáles ya están en una nota de cobro, con su número de factura. Puedes imprimir o bajar a Excel la relación administrativa del período elegido.",
+      "En «Órdenes y relación de atendidos» puedes elegir un día, una semana o un mes de cualquier año. Ves las órdenes y las evaluaciones realizadas. Puedes imprimir o bajar a Excel la relación del período elegido.",
     ],
   },
   {
@@ -614,7 +616,7 @@ export const MANUAL: TemaManual[] = [
       "Si al encender la PC Drive tarda, el respaldo lo espera hasta 5 minutos; y si quedó solo en la PC, sube a Drive en el siguiente respaldo.",
       "En la tarea programada, los archivos de la nube (exámenes escaneados, firmas y PDF de solicitudes) también se respaldan: cada día bajan solo los nuevos a la carpeta «archivos» dentro de los mismos respaldos, en la PC y en Drive. Nunca se borran del respaldo.",
       "Una vez por semana, el respaldo de la tarea programada se restaura de prueba en una base temporal de la PC (con el motor de zamorApp Escritorio), se comparan todas las filas y se borra. Si la PC tiene poca memoria libre, la prueba se pospone para no frenarla.",
-      "En el Inicio, el administrador y el gerente médico ven el último respaldo y cuándo se probó la restauración: verde si está al día, amarillo si quedó solo en la PC, falló un intento o la prueba de restauración falló o tiene más de 8 días, rojo si pasó más de un día sin respaldo correcto.",
+      "En el Inicio, solo la cuenta titular ve el último respaldo y cuándo se probó la restauración: verde si está al día, amarillo si quedó solo en la PC, falló un intento o la prueba de restauración falló o tiene más de 8 días, rojo si pasó más de un día sin respaldo correcto.",
       "Para recuperar los datos en otra base: scripts\\restaurar.mjs con el último archivo de respaldo (lo hace el soporte técnico).",
     ],
   },

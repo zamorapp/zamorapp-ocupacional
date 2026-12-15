@@ -68,7 +68,7 @@ export default async function Evaluaciones() {
             <h2 className="flex items-center gap-2 text-lg font-semibold"><Briefcase className="size-5" /> Puestos de trabajo y su riesgo</h2>
             <p className="text-sm text-muted-foreground">La matriz de cada puesto (la usan la consulta, la constancia y la notificación de riesgos).</p>
           </div>
-          {empresa && <Link href={`/empresas/${empresa.id}`} className="text-sm font-medium text-primary hover:underline">Editar puestos en la empresa</Link>}
+          {sesion.titularAdministrativo && empresa && <Link href={`/empresas/${empresa.id}`} className="text-sm font-medium text-primary hover:underline">Editar puestos en la empresa</Link>}
         </div>
         {!empresaId ? (
           <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Elige una empresa arriba (selector de empresa) para ver sus puestos.</p>

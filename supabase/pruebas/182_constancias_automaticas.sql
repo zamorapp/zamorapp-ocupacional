@@ -52,6 +52,7 @@ do $$ begin
 exception when others then raise notice 'solo PDF (debe 1): 1';
 end $$;
 select 'solicitudes respondidas al guardar (debe 1): ' || public.guardar_constancia_lista('41820000-0000-0000-0000-000000000001', (select b from pdf182));
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false) \g /dev/null
 select 'respondida sola con hora (debe 1): ' || count(*) from public.solicitudes
  where id='c1820000-0000-0000-0000-000000000001' and estado='respondida' and respondida_auto and respondida_en is not null
    and constancia_consulta_id='41820000-0000-0000-0000-000000000001' and not solo_salud;
@@ -118,8 +119,8 @@ set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000182',false) \g /dev/null
 select 'otra empresa no la baja (debe 0): ' || count(*) from public.constancia_de_solicitud('c1820000-0000-0000-0000-000000000002');
 
--- Envío automático: lo activa el médico; solo cuenta lo firmado desde entonces
-select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2',false) \g /dev/null
+-- Envío automático: lo activa el titular; solo cuenta lo firmado desde entonces
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false) \g /dev/null
 insert into public.empresa_envio_auto (empresa_id, org_id, activo, hora) values ('20000000-0000-0000-0000-00000000000a','10000000-0000-0000-0000-000000000001',true,0);
 select 'activado con fecha de inicio (debe 1): ' || count(*) from public.empresa_envio_auto where empresa_id='20000000-0000-0000-0000-00000000000a' and activo and desde is not null;
 reset role;

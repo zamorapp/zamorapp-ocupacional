@@ -65,7 +65,7 @@ export default async function Documentos({ searchParams }: { searchParams: Promi
         </p>
        </div>
         {puedeFirmar && <Button asChild variant="outline"><Link href="/documentos/firmar"><PenLine /> Firmar y sellar PDF</Link></Button>}
-        {sesion.clinico && ["administrador", "gerente_medico"].includes(sesion.rol ?? "") && (
+        {sesion.clinico && sesion.titularAdministrativo && (
           <Button asChild variant="outline"><Link href="/configuracion/usuarios/colaboradores/actividad">Actividad de médicos</Link></Button>
         )}
       </div>

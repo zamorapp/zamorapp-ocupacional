@@ -23,7 +23,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { REPORTES } from "@/lib/reportes-catalogo";
-import { SECCIONES, SECCIONES_EMPRESA, type Seccion } from "@/lib/navegacion";
+import { rutaPermitidaPorRol } from "@/lib/acceso-enfermeria";
+import { SECCIONES, SECCIONES_ENFERMERIA, SECCIONES_EMPRESA, type Seccion } from "@/lib/navegacion";
 
 // Pantallas, pestañas y configuraciones que el buscador (Ctrl+K) encuentra por su nombre o por palabras
 // comunes: «precios de servicios», «tarifas», «membrete», «vademécum»… No solo las secciones del menú.
@@ -132,7 +133,7 @@ const OTROS: Atajo[] = [
 // Funciones (lo que se hace, no dónde está): «atender», «nueva cita», «reportar accidente»… Abren la pantalla
 // donde está el botón. Sus permisos son los de esa pantalla.
 const FUNCIONES: Atajo[] = [
-  { href: "/atencion", titulo: "Nueva consulta", donde: "Atención médica", icono: ClipboardPlus, palabras: "atender consultar evaluar examinar registrar consulta pre empleo preempleo periodico egreso reintegro", clinico: true },
+  { href: "/atencion", titulo: "Nueva consulta", donde: "Atención médica", puede: o => Boolean(o.clinico && o.rol !== "enfermeria"), icono: ClipboardPlus, palabras: "atender consultar evaluar examinar registrar consulta pre empleo preempleo periodico egreso reintegro", clinico: true },
   { href: "/atencion", titulo: "Nueva cita", donde: "Atención médica", icono: ClipboardPlus, palabras: "agendar citar programar cita reservar turno", clinico: true },
   { href: "/atencion?empresas=todas#consultas", titulo: "Últimos atendidos", donde: "Atención médica · todas las empresas", icono: History, palabras: "ultimas consultas recientes atendidos hoy ayer semana historial pacientes vistos", clinico: true },
   { href: "/atencion?enlace=nuevo", titulo: "Enlace para paciente nuevo", donde: "Atención médica", icono: ClipboardPlus, palabras: "enlace link whatsapp paciente registro pedir consulta llenar datos celular", clinico: true },
@@ -179,15 +180,16 @@ const palabrasDe = (s: string) => normalizar(s).split(/[^a-z0-9ñ]+/).filter(Boo
 
 export type Destino = Pick<Atajo, "href" | "titulo" | "icono"> & { descripcion: string };
 
-type Opciones = { portal?: boolean; clinico?: boolean; rol?: string | null };
+type Opciones = { titularAdministrativo?: boolean; portal?: boolean; clinico?: boolean; rol?: string | null };
 
-export const visibleAtajo = (a: { clinico?: boolean; roles?: string[]; puede?: Atajo["puede"] }, o: Opciones) =>
-  a.puede ? a.puede(o) : (o.clinico || !a.clinico) && (!a.roles || a.roles.includes(o.rol ?? ""));
+export const visibleAtajo = (a: { href: string; clinico?: boolean; roles?: string[]; puede?: Atajo["puede"] }, o: Opciones) =>
+  rutaPermitidaPorRol(o.rol, a.href, o.titularAdministrativo) &&
+  (a.puede ? a.puede(o) : (o.clinico || !a.clinico) && (!a.roles || a.roles.includes(o.rol ?? "")));
 
 // Cada palabra buscada debe estar (como inicio de palabra) en el título, la ruta o los sinónimos.
 // Puntúa más lo que coincide en el título. Sin texto: las secciones del menú.
 export function buscarSecciones(texto: string, o: Opciones = {}, limite = 8): Destino[] {
-  const menu: Seccion[] = (o.portal ? SECCIONES_EMPRESA : SECCIONES).filter((s) => visibleAtajo(s, o));
+  const menu: Seccion[] = (o.portal ? SECCIONES_EMPRESA : o.rol === "enfermeria" ? SECCIONES_ENFERMERIA : SECCIONES).filter((s) => visibleAtajo(s, o));
   const consulta = palabrasDe(texto).filter((p) => !VACIAS.has(p)).map(raiz);
   if (consulta.length === 0) return menu.map((s) => ({ href: s.href, titulo: s.titulo, icono: s.icono, descripcion: s.descripcion }));
 
@@ -197,7 +199,7 @@ export function buscarSecciones(texto: string, o: Opciones = {}, limite = 8): De
       href: a.href,
       titulo: a.titulo,
       icono: a.icono,
-      descripcion: a.donde,
+      descripcion: !o.titularAdministrativo && a.href.startsWith("/configuracion/") ? "Mi cuenta" : a.donde,
       pTitulo: palabrasDe(a.titulo),
       pResto: palabrasDe(`${a.donde} ${a.palabras ?? ""}`),
     })),

@@ -6,6 +6,7 @@ import { listarEmpresas } from "@/lib/empresas";
 import { opciones } from "@/lib/listas";
 import { periodoDeConsulta, type ConsultaPeriodo } from "@/lib/periodos";
 import { columnasVista, ETIQUETAS_FIJAS, reporte, type DefReporte } from "@/lib/reportes-catalogo";
+import { rutaPermitidaPorRol } from "@/lib/acceso-enfermeria";
 import { obtenerSesion } from "@/lib/sesion";
 import { crearClienteServidor } from "@/lib/supabase/server";
 import { hoyCaracas } from "@/lib/fecha";
@@ -182,6 +183,8 @@ function indicadores(def: DefReporte, filas: Fila[], o: { tasas?: boolean; hasta
 export async function cargarListado(clave: string, q: ConsultaReporte) {
   const def = reporte(clave);
   if (!def) return null;
+  const { rol, titularAdministrativo } = await obtenerSesion();
+  if (!rutaPermitidaPorRol(rol, `/reportes/${clave}`, titularAdministrativo)) return null;
   const [sesion, empresas, cookieEmpresa] = await Promise.all([obtenerSesion(), listarEmpresas(true), empresaActivaId()]);
   const empresaId = q.empresa ?? cookieEmpresa;
   const empresa = empresas.find((e) => e.id === empresaId) ?? null;

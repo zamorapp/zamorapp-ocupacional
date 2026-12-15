@@ -12,7 +12,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const borrador = datosBorradorProyecto(archivo);
   if (!borrador || !UUID.test(id)) return noEncontrado();
   const sesion = await obtenerSesion();
-  if (sesion.demo || !sesion.orgId || !ROLES_VIGILANCIA_PROYECTOS.includes(sesion.rol ?? "")) return noEncontrado();
+  if (sesion.demo || !sesion.orgId || !sesion.titularAdministrativo || !ROLES_VIGILANCIA_PROYECTOS.includes(sesion.rol ?? "")) return noEncontrado();
   const { data, error } = await (await crearClienteServidor()).storage.from(CUBETA_VIGILANCIA_PROYECTOS).download(`${sesion.orgId}/${id}/${archivo}`);
   if (error || !data) return noEncontrado();
   const nombre = encodeURIComponent(`Contrato ${borrador.contrato} - Vigilancia T${borrador.trimestre} ${borrador.anio} - Borrador.pdf`);

@@ -1,6 +1,6 @@
 import { History, Inbox, Link2, UserCheck, UserPlus, type LucideIcon } from "lucide-react";
 import { type Atajo, ATAJOS, visibleAtajo } from "@/lib/atajos";
-import { SECCIONES, SECCIONES_EMPRESA, type Seccion } from "@/lib/navegacion";
+import { SECCIONES, SECCIONES_ENFERMERIA, SECCIONES_EMPRESA, type Seccion } from "@/lib/navegacion";
 
 // Vista de botones (/menu): las mismas secciones del menú lateral, clasificadas por categoría, cada una con sus
 // atajos más usados. Los permisos son los del buscador (lib/atajos): cada rol ve solo lo suyo y el portal de
@@ -16,6 +16,20 @@ export const CATEGORIAS: Categoria[] = [
   { clave: "gestion", titulo: "Gestión y empresas", descripcion: "Clientes, reportes, documentos y cobros", color: "var(--chart-4)", hrefs: ["/empresas", "/reportes", "/documentos", "/facturacion"] },
   { clave: "ajustes", titulo: "Ajustes y ayuda", descripcion: "Configuración, respaldos y manual", color: "var(--chart-3)", hrefs: ["/configuracion", "/ayuda", "/conflictos"] },
 ];
+
+const GRUPOS_SERVICIO: Record<string, Pick<Categoria, "titulo" | "descripcion">> = {
+  enlaces: { titulo: "Enlaces", descripcion: "Registro de pacientes" },
+  dia: { titulo: "Atención del día", descripcion: "Agenda y pacientes" },
+  sst: { titulo: "Seguridad y salud", descripcion: "Prevención y accidentes de trabajo" },
+  gestion: { titulo: "Seguimiento", descripcion: "Reportes y documentos" },
+  ajustes: { titulo: "Ayuda", descripcion: "Manual de uso" },
+};
+
+const GRUPOS_PORTAL: Record<string, Pick<Categoria, "titulo" | "descripcion">> = {
+  dia: { titulo: "Portal de empresas", descripcion: "Citas y trabajadores de tu empresa" },
+  sst: { titulo: "Seguridad y salud", descripcion: "Accidentes e incidentes" },
+  ajustes: { titulo: "Ayuda", descripcion: "Manual del portal" },
+};
 
 export type Atajito = { href: string; titulo: string };
 export type Boton = { href: string; titulo: string; descripcion: string; icono: LucideIcon; atajos: Atajito[]; mas: number };
@@ -33,13 +47,22 @@ export const ENLACES: Enlace[] = [
   { href: "/configuracion/usuarios#invitar", titulo: "Invitar por enlace", icono: UserPlus, roles: ["administrador"], descripcion: "Enlace por WhatsApp con su rol: RR. HH., enfermería, médico…" },
 ];
 
-type Opciones = { portal?: boolean; clinico?: boolean; rol?: string | null };
+type Opciones = { titularAdministrativo?: boolean; portal?: boolean; clinico?: boolean; rol?: string | null };
 
 const ruta = (href: string) => href.split(/[?#]/)[0];
 const MAX_ATAJOS = 4;
+const GRUPOS_ENFERMERIA: Record<string, Pick<Categoria, "titulo" | "descripcion">> = {
+  dia: { titulo: "Atención del día", descripcion: "Agenda, pacientes y enfermería" },
+  enlaces: { titulo: "Enlaces", descripcion: "Registro y seguimiento de pacientes" },
+  sst: { titulo: "Seguridad y salud", descripcion: "Accidentes e incidentes" },
+  gestion: { titulo: "Seguimiento clínico", descripcion: "Reportes y documentos de atención" },
+  ajustes: { titulo: "Ayuda", descripcion: "Manual de enfermería" },
+};
 
 export function gruposDeBotones(o: Opciones, extras: Seccion[] = []): GrupoBotones[] {
-  const secciones = [...(o.portal ? SECCIONES_EMPRESA : SECCIONES).filter((s) => visibleAtajo(s, o)), ...extras];
+  const enfermeria = o.rol === "enfermeria";
+  const base = o.portal ? SECCIONES_EMPRESA : enfermeria ? SECCIONES_ENFERMERIA : SECCIONES;
+  const secciones = [...base, ...extras].filter((s) => visibleAtajo(s, o));
   const atajos = o.portal ? [] : ATAJOS.filter((a) => visibleAtajo(a, o));
   const boton = (s: Seccion): Boton => {
     const propias = [s.href, ...((s as Seccion & { incluye?: string[] }).incluye ?? [])];
@@ -55,6 +78,7 @@ export function gruposDeBotones(o: Opciones, extras: Seccion[] = []): GrupoBoton
   const ubicadas = new Set(CATEGORIAS.flatMap((c) => c.hrefs));
   return CATEGORIAS.map(({ hrefs, ...c }) => ({
     ...c,
+    ...(o.portal ? GRUPOS_PORTAL[c.clave] : enfermeria ? GRUPOS_ENFERMERIA[c.clave] : !o.titularAdministrativo ? GRUPOS_SERVICIO[c.clave] : {}),
     botones: [
       ...hrefs.map((h) => secciones.find((s) => s.href === h)).filter((s): s is Seccion => Boolean(s)),
       ...(c.clave === "gestion" ? secciones.filter((s) => !ubicadas.has(s.href)) : []),

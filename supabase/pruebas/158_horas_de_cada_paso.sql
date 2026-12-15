@@ -39,7 +39,7 @@ select 'RRHH cancela: hora de la base, no la suya (debe 1): ' || count(*) from p
 insert into public.solicitudes (id, org_id, empresa_id, tipo, detalle, en_proceso_en, respondida_en)
 values ('c1580000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-00000000000a',
         'Copia', 'Copia de la constancia', '2020-01-01', '2020-01-01');
-select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2',false) \g /dev/null
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false) \g /dev/null
 select 'solicitud nueva sin horas inventadas (debe 1): ' || count(*) from public.solicitudes
  where id='c1580000-0000-0000-0000-000000000003' and en_proceso_en is null and respondida_en is null;
 update public.solicitudes set estado='en_proceso' where id='c1580000-0000-0000-0000-000000000003';

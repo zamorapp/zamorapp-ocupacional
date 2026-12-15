@@ -13,7 +13,7 @@ export type ResultadoUnir = { ok: boolean; mensaje: string };
 export async function unirCargos(nombre: string, puestos: string[]): Promise<ResultadoUnir> {
   const sesion = await obtenerSesion();
   if (sesion.demo) return { ok: false, mensaje: "En modo demo no se guardan datos." };
-  if (sesion.rol !== "administrador") return { ok: false, mensaje: "Solo el administrador une cargos." };
+  if (!sesion.titularAdministrativo || sesion.rol !== "administrador") return { ok: false, mensaje: "Solo el administrador une cargos." };
   if (!nombre.trim() || puestos.length < 2) return { ok: false, mensaje: "Elige al menos dos variantes y el nombre que queda." };
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc("unir_cargos", { p_nombre: nombre.trim(), p_puestos: puestos });
@@ -35,7 +35,7 @@ export async function unirCargos(nombre: string, puestos: string[]): Promise<Res
 export async function quitarCargos(puestos: string[]): Promise<ResultadoUnir> {
   const sesion = await obtenerSesion();
   if (sesion.demo) return { ok: false, mensaje: "En modo demo no se guardan datos." };
-  if (sesion.rol !== "administrador") return { ok: false, mensaje: "Solo el administrador quita cargos." };
+  if (!sesion.titularAdministrativo || sesion.rol !== "administrador") return { ok: false, mensaje: "Solo el administrador quita cargos." };
   if (!puestos.length) return { ok: false, mensaje: "Elige los cargos a quitar." };
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc("quitar_cargos", { p_puestos: puestos });
@@ -54,7 +54,7 @@ export async function quitarCargos(puestos: string[]): Promise<ResultadoUnir> {
 export async function restaurarCargo(puesto: string): Promise<ResultadoUnir> {
   const sesion = await obtenerSesion();
   if (sesion.demo) return { ok: false, mensaje: "En modo demo no se guardan datos." };
-  if (sesion.rol !== "administrador") return { ok: false, mensaje: "Solo el administrador deshace." };
+  if (!sesion.titularAdministrativo || sesion.rol !== "administrador") return { ok: false, mensaje: "Solo el administrador deshace." };
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc("restaurar_cargo_quitado", { p_puesto: puesto });
   if (error) {

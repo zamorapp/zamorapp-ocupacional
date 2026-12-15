@@ -20,6 +20,12 @@ insert into auth.users (id,email) values ('26900000-0000-0000-0000-0000000000f1'
 insert into public.miembros (org_id,usuario_id,rol,empresas_permitidas) values ('10000000-0000-0000-0000-000000000001','26900000-0000-0000-0000-0000000000f1','recepcion',null);
 set role authenticated;
 select set_config('request.jwt.claim.sub','26900000-0000-0000-0000-0000000000f1',false) \g /dev/null
+do $$ begin
+insert into public.especialistas (id, org_id, nombres, apellidos, especialidad, direccion, telefono)
+values ('26900000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'María', 'Pérez', 'Traumatología', 'Torre Empresarial, piso 2', '0414-1234567');
+  raise notice 'recepción crea especialista: FALLA';
+exception when insufficient_privilege then null; end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false) \g /dev/null
 insert into public.especialistas (id, org_id, nombres, apellidos, especialidad, direccion, telefono)
 values ('26900000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'María', 'Pérez', 'Traumatología', 'Torre Empresarial, piso 2', '0414-1234567');
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2',false) \g /dev/null
@@ -41,11 +47,13 @@ do $$ begin
   raise notice 'RR. HH. registra: FALLA';
 exception when insufficient_privilege then null; end $$;
 
--- Recepción edita y desactiva (nada se borra)
+-- Solo el titular edita y desactiva (nada se borra)
 select set_config('request.jwt.claim.sub','26900000-0000-0000-0000-0000000000f1',false) \g /dev/null
+with x as (update public.especialistas set activo = false, telefono = '0424-7654321' where id = '26900000-0000-0000-0000-000000000001' returning id) select 'recepción no edita (debe 0): ' || count(*) from x;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false) \g /dev/null
 update public.especialistas set activo = false, telefono = '0424-7654321' where id = '26900000-0000-0000-0000-000000000001';
 reset role;
-select 'recepción editó y desactivó (debe 1): ' || (select (not activo and telefono = '0424-7654321')::int from public.especialistas where id = '26900000-0000-0000-0000-000000000001');
+select 'el titular editó y desactivó (debe 1): ' || (select (not activo and telefono = '0424-7654321')::int from public.especialistas where id = '26900000-0000-0000-0000-000000000001');
 select 'quedó en la bitácora (debe 1): ' || (select (count(*) > 0)::int from public.bitacora where tabla = 'public.especialistas');
 
 delete from public.miembros where usuario_id = '26900000-0000-0000-0000-0000000000f1';

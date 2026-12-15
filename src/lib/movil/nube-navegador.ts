@@ -1,5 +1,6 @@
 // La nube vista desde el celular: el cliente de Supabase del navegador (sesión del usuario, token de equipo de
 // confianza) más la hora de la nube. Solo se usa con señal; sin ella, enLinea() es falso y el motor no llama nada.
+import { esTitularDeOrganizacion } from "@/lib/acceso-enfermeria";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { crearClienteNavegador } from "@/lib/supabase/client";
 import { ErrorNube, type Fila, type Nube } from "./motor";
@@ -46,10 +47,10 @@ export class NubeNavegador implements Nube {
     return (data as Fila | null) ?? null;
   }
 
-  // Para registrar el teléfono: la organización donde el usuario es administrador y si cumple los dos pasos
+  // El alta de la copia cifrada requiere la cuenta titular verificada por el servidor.
   async orgAdministrador(uid: string) {
-    const { data } = await this.sb.from("miembros").select("org_id").eq("usuario_id", uid).eq("rol", "administrador").eq("activo", true).limit(1).maybeSingle();
-    return (data?.org_id as string | undefined) ?? null;
+    const { data } = await this.sb.from("miembros").select("org_id, rol, organizaciones(titular_administrativo_id)").eq("usuario_id", uid).eq("rol", "administrador").eq("activo", true).limit(1).maybeSingle();
+    return esTitularDeOrganizacion(uid, data) ? (data?.org_id ?? null) : null;
   }
 
   async rol(uid: string) {

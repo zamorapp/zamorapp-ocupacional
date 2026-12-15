@@ -115,7 +115,7 @@ async function suscribir() {
 }
 
 /** Tarjeta de Mi perfil: activar, probar o quitar los avisos en este celular (en el escritorio solo dice dónde se activan). */
-export function AvisosCelular({ escritorio = false, para = "servicio", sinMarco = false }: { escritorio?: boolean; para?: "servicio" | "empresa"; sinMarco?: boolean }) {
+export function AvisosCelular({ escritorio = false, para = "servicio", sinMarco = false }: { escritorio?: boolean; para?: "servicio" | "empresa" | "enfermeria"; sinMarco?: boolean }) {
   const { estado, setEstado, endpoint, setEndpoint } = useAvisos(escritorio);
   const [trabajando, setTrabajando] = useState(false);
   const [equipo, setEquipo] = useState("celular");
@@ -183,7 +183,7 @@ export function AvisosCelular({ escritorio = false, para = "servicio", sinMarco 
         <div className="text-muted-foreground">
           <p>Te avisa al momento de:</p>
           <ul className="mt-1 list-disc space-y-0.5 pl-5">
-            <li>RR. HH.: registros, citas y solicitudes</li>
+            <li>{para === "enfermeria" ? "Citas" : "RR. HH.: registros, citas y solicitudes"}</li>
             <li>Plazos de accidentes</li>
             <li>Resultados por recibir</li>
             <li>Alertas para la próxima evaluación</li>
@@ -229,7 +229,7 @@ export function AvisosCelular({ escritorio = false, para = "servicio", sinMarco 
 }
 
 /** Franja del Inicio en el celular: ofrece activar los avisos una vez; «Ignorar» la quita para siempre en este equipo. */
-export function OfertaAvisosCelular() {
+export function OfertaAvisosCelular({ enfermeria = false }: { enfermeria?: boolean }) {
   const { estado } = useAvisos();
   const [visible, setVisible] = useState(false);
   useEffect(() => {
@@ -245,7 +245,7 @@ export function OfertaAvisosCelular() {
   return (
     <div className="flex items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3 text-sm">
       <BellRing className="size-5 shrink-0 text-primary" />
-      <p className="flex-1">Recibe en este celular los avisos de RR. HH., accidentes, resultados y vencimientos.</p>
+      <p className="flex-1">Recibe en este celular los avisos de {enfermeria ? "citas" : "RR. HH."}, accidentes, resultados y vencimientos.</p>
       <Button size="sm" asChild><a href="/configuracion/perfil#avisos-celular">Activar</a></Button>
       <Button size="sm" variant="ghost" onClick={ignorar}>Ignorar</Button>
     </div>
