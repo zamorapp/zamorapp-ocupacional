@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createJiti } from "jiti";
+import { pasosCompresa } from "../../escritorio/pruebas/probar-ajustes-consulta.mjs";
 
 const raiz = fileURLToPath(new URL("../../src/", import.meta.url));
 const jiti = createJiti(import.meta.url, { alias: { "@/": raiz } });
@@ -49,6 +50,7 @@ test("las fichas nuevas están disponibles para seleccionar individualmente", ()
   for (const clave of [...cuadros, ...evaluaciones]) assert.deepEqual(temasBienestar(clave), [clave]);
   const frio = TEMAS.find((t) => t.clave === "crioterapia-trauma");
   assert.equal(frio?.ejercicios?.length, 3);
+  assert.deepEqual(frio.ejercicios.map(paso => paso.titulo), pasosCompresa, "La prueba de Windows debe comprobar los títulos vigentes en orden");
   assert.ok(frio?.grupos.some((g) => g.alarma));
 });
 
