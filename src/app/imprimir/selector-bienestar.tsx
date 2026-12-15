@@ -1,13 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { BOTONES_BIENESTAR, TEMAS } from "@/lib/bienestar";
-import { areasBienestar } from "@/lib/hojas-version";
-
-const nombres = new Map(BOTONES_BIENESTAR.map(({ clave, boton }) => [clave, boton]));
-const titulos = new Map(TEMAS.map(({ clave, titulo, grupos, palabras }) => [clave, [titulo, ...grupos.map((g) => g.titulo), ...(palabras ?? [])].join(" ")]));
-const normalizar = (texto: string) => texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
-const variantes = new Map([["esguinse", "esguince"], ["rodila", "rodilla"], ["tendonitis", "tendinitis"]]);
+import { buscarBienestar, nombreBienestar as nombres } from "@/lib/buscar-bienestar";
+import { BarraBienestar } from "./buscar-bienestar";
 
 export function SelectorBienestar({ temas, cambiar, limite, minimo = 0, desactivado }: {
   temas: string[];
@@ -17,23 +12,20 @@ export function SelectorBienestar({ temas, cambiar, limite, minimo = 0, desactiv
   desactivado?: boolean;
 }) {
   const [busqueda, setBusqueda] = useState("");
-  const texto = normalizar(busqueda);
-  const palabras = texto.split(/\s+/).filter(Boolean).map((palabra) => variantes.get(palabra) ?? palabra);
-  const areas = areasBienestar().map(({ titulo, claves }) => ({
-    titulo,
-    claves: claves.filter((clave) => {
-      const etiquetas = normalizar(`${titulo} ${nombres.get(clave) ?? ""} ${titulos.get(clave) ?? ""}`);
-      return palabras.every((palabra) => etiquetas.includes(palabra));
-    }),
-  })).filter((area) => area.claves.length);
+  const areas = buscarBienestar(busqueda);
 
   return (
     <fieldset className="min-w-0 space-y-2 rounded-lg border px-3 pb-2" disabled={desactivado}>
       <legend className="px-1 text-xs text-muted-foreground">Temas de bienestar · {temas.length} elegidos</legend>
-      <input type="search" aria-label="Buscar temas de bienestar" placeholder="Buscar por tema o categoría" value={busqueda}
-        onChange={(e) => setBusqueda(e.target.value)} className="w-full rounded-md border bg-background px-2 py-1.5 text-sm" />
+      <BarraBienestar valor={busqueda} cambiar={setBusqueda} cantidad={areas.reduce((n, a) => n + a.claves.length, 0)} />
+      {temas.length > 0 && <div className="flex flex-wrap gap-1.5">
+        {temas.map(t => <button key={t} type="button" disabled={temas.length <= minimo} aria-label={"Quitar " + nombres.get(t)}
+          onClick={() => cambiar(temas.filter(x => x !== t))} className="rounded-md bg-primary/10 px-2 py-1.5 text-left text-xs font-semibold text-primary">
+          {nombres.get(t)}{temas.length > minimo ? " ×" : ""}
+        </button>)}
+      </div>}
       {areas.map(({ titulo, claves }) => (
-        <details key={titulo} open={texto ? true : undefined} className="min-w-0 rounded-md border px-2">
+        <details key={titulo} open={busqueda.trim() ? true : undefined} className="min-w-0 rounded-md border px-2 open:border-primary/30">
           <summary className="cursor-pointer py-2 text-sm font-medium">
             {titulo}
             {claves.some((clave) => temas.includes(clave)) && <span className="ml-2 text-xs text-muted-foreground">

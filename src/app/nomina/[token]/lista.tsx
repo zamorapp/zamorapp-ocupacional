@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import { coincidePersona, indicePersona, prepararBusquedaPersona } from "@/lib/busqueda-persona";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, Lock, Plus, Search, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,6 @@ import { agregar, enviar, marcar, marcarResto, quitar } from "./acciones";
 
 type Filtro = "todos" | "pend" | "si" | "no";
 const POR_PAGINA = 60;
-const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 // Cada toque se guarda al momento (optimista: si falla, vuelve atrás y dice por qué). Nada se aplica a la nómina:
 // es una propuesta que el servicio médico confirma.
@@ -39,11 +39,11 @@ export function ListaNomina({ token, vista, portal = false }: { token: string; v
   const pendientes = total - siguen - noEstan;
 
   const visibles = useMemo(() => {
-    const b = norm(q.trim());
+    const b = prepararBusquedaPersona(q);
     return vista.trabajadores.filter((t) => {
       const m = marcas[t.id]?.e;
       if (filtro === "pend" ? m : filtro !== "todos" && m !== filtro) return false;
-      return !b || norm(`${t.nombre} ${t.cargo ?? ""} ${t.departamento ?? ""} ${t.ci}`).includes(b);
+      return b.vacia || coincidePersona(indicePersona(t.nombre, t.cargo, t.departamento, t.ci), b);
     });
   }, [vista.trabajadores, marcas, filtro, q]);
 

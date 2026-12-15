@@ -1,13 +1,14 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState, useTransition } from "react";
+import { useActionState, useEffect, useMemo, useState } from "react";
 import { CalendarPlus, Loader2, Search, X } from "lucide-react";
 import { Aviso, Campo, CampoSelect } from "@/components/app/campo";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { RegistroRapido } from "@/components/app/registro-rapido";
-import { buscarPacientes, type PacienteEncontrado } from "./acciones";
+import { MasPacientes, useBusquedaPacientes } from "@/components/app/use-busqueda-pacientes";
+import type { PacienteEncontrado } from "./acciones";
 import { crearCita, crearCitaEnEmpresa } from "./citas-acciones";
 
 type Props = {
@@ -32,26 +33,18 @@ export function NuevaCita({ abrirAlEntrar, principal, empresaFija, habilitado, f
     }
   }, [abrirAlEntrar, habilitado]);
   const [texto, setTexto] = useState("");
-  const [resultados, setResultados] = useState<PacienteEncontrado[]>([]);
-  // Texto cuya búsqueda ya terminó: el registro sale solo después de una búsqueda sin resultados y sigue
-  // montado mientras se corrige el texto (no se pierde lo que el médico ya escribió en él)
-  const [buscado, setBuscado] = useState<string | null>(null);
   const [paciente, setPaciente] = useState<PacienteEncontrado | null>(null);
-  const [buscando, iniciar] = useTransition();
+  const { resultados, buscando, hayMas, cargarMas, error } = useBusquedaPacientes(texto, empresaFija, abierto && !paciente);
+  const [mostrarRegistro, setMostrarRegistro] = useState(false);
   const guardar = useMemo(() => empresaFija ? crearCitaEnEmpresa.bind(null, empresaFija) : crearCita, [empresaFija]);
   const [estado, accion, enviando] = useActionState(guardar, null);
   const [porConfirmar, setPorConfirmar] = useState(false);
   const [llego, setLlego] = useState(false);
 
+  // Mantener el borrador mientras se corrige la búsqueda. Un fallo no equivale a cero coincidencias.
   useEffect(() => {
-    if (!abierto || paciente) return;
-    const t = setTimeout(() => iniciar(async () => {
-      const r = await buscarPacientes(texto, empresaFija);
-      setResultados(r);
-      setBuscado(texto);
-    }), 250);
-    return () => clearTimeout(t);
-  }, [abierto, texto, paciente, empresaFija]);
+    if (!buscando && !error) setMostrarRegistro(abierto && !paciente && texto.trim().length >= 2 && resultados.length === 0);
+  }, [abierto, paciente, texto, buscando, error, resultados.length]);
 
   useEffect(() => {
     if (estado?.ok) {
@@ -86,11 +79,11 @@ export function NuevaCita({ abrirAlEntrar, principal, empresaFija, habilitado, f
             <>
               <label className="relative block">
                 <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <input autoFocus value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Cédula o nombre" className="h-10 w-full rounded-md border bg-transparent pl-9 pr-9 text-sm" />
+                <input autoFocus value={texto} onChange={(e) => setTexto(e.target.value)} aria-label="Buscar paciente" placeholder="Cédula o nombre" className="h-10 w-full rounded-md border bg-transparent pl-9 pr-9 text-sm" />
                 {buscando && <Loader2 className="absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
               </label>
-              {resultados.length > 0 && (
-                <ul className="mt-1 max-h-40 divide-y overflow-y-auto rounded-md border">
+              {(resultados.length > 0 || hayMas || error || buscando) && (
+                <ul className="mt-1 max-h-40 divide-y overflow-y-auto rounded-md border empty:hidden">
                   {resultados.map((p) => (
                     <li key={p.id}>
                       <button type="button" onClick={() => setPaciente(p)} className="w-full px-3 py-2 text-left text-sm hover:bg-muted">
@@ -98,14 +91,15 @@ export function NuevaCita({ abrirAlEntrar, principal, empresaFija, habilitado, f
                       </button>
                     </li>
                   ))}
+                  <MasPacientes hayMas={hayMas} buscando={buscando} cargarMas={cargarMas} error={error} />
                 </ul>
               )}
             </>
           )}
         </div>
-        {!paciente && texto.trim().length >= 2 && (buscado?.trim().length ?? 0) >= 2 && resultados.length === 0 && (
-          <div className="space-y-2">
-            <p className="text-center text-sm text-muted-foreground">Ningún paciente coincide con «{buscado?.trim()}».</p>
+        {!paciente && mostrarRegistro && resultados.length === 0 && (
+          <div className="space-y-2" hidden={!!error} inert={buscando}>
+            {!buscando && <p className="text-center text-sm text-muted-foreground">Ningún paciente coincide con «{texto.trim()}».</p>}
             <RegistroRapido texto={texto} empresas={empresas} empresaActiva={empresaActiva} clinico={false} alRegistrar={setPaciente} />
           </div>
         )}

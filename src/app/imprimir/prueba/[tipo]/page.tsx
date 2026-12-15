@@ -16,6 +16,7 @@ import { PLANES } from "@/lib/indicaciones-preventivas";
 import { Bienestar } from "../../bienestar";
 import { BOTONES_BIENESTAR, temasBienestar } from "@/lib/bienestar";
 import { OpcionesIndicaciones } from "../../opciones-indicaciones";
+import { CatalogoBienestar } from "@/app/(app)/atencion/hojas/catalogo-bienestar";
 import { leerCambios } from "@/lib/cambios-hoja";
 import { InformeVigilancia } from "../../vigilancia/informe";
 import { Portada } from "../../vigilancia/portada";
@@ -134,7 +135,11 @@ export default async function PruebaImpresion({ params, searchParams }: Props) {
   if (tipo === "control-ta") return <ControlTension d={documentoDePrueba("normal")} dias={largo === "largo" ? 14 : 7} />;
   // Dieta: una dieta completa con una indicación sumada; en el peor caso, nefropatía con todas las demás sumadas
   if (tipo === "dieta") return <PlanAlimentacion d={documentoDePrueba("normal")} dieta={dieta ?? (largo === "largo" ? "renal" : "hta")} planes={largo === "largo" ? PLANES.map((p) => p.clave) : ["lipidos"]} cambios={leerCambios(c)} />;
-  // Bienestar: las pausas activas solas caben en una carta; con todos los temas fluye
+  // Solo en el banco de pruebas, sin versiones guardadas ni acceso a la organización.
+  if (tipo === "bienestar" && controles === "catalogo") return (
+    <main className="mx-auto max-w-5xl px-3 py-4"><CatalogoBienestar propias={[]} /></main>
+  );
+  // Bienestar: las pausas ilustradas pueden ocupar dos cartas.
   if (tipo === "bienestar") return <>
     {controles === "1" && <OpcionesIndicaciones tipo="bienestar" />}
     <Bienestar d={documentoDePrueba("normal")} temas={tema ? temasBienestar(tema) : largo === "largo" ? BOTONES_BIENESTAR.map((t) => t.clave) : ["pausas"]} cambios={leerCambios(c)} />

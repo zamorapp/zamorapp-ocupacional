@@ -63,6 +63,25 @@ function ensayo(rol = "enfermeria", titularAdministrativo = false, habilitadas =
   return { abrir, acciones, consultas, generados, dependencias };
 }
 
+test("La búsqueda paginada de Enfermería respeta las actividades de Pacientes incluso tras una revocación", async () => {
+  for (const actividad of ["registro", "signos", "historia", "citas"]) {
+    const { acciones, dependencias } = ensayo("enfermeria", false, [actividad]);
+    const sesion = await dependencias["@/lib/sesion"].obtenerSesion();
+    dependencias["@/lib/acceso-enfermeria"] = cargar("lib/acceso-enfermeria", dependencias);
+    let llamadas = 0;
+    dependencias["@/lib/busqueda-trabajadores"] = {
+      consultarTrabajadores: async () => { llamadas++; return { resultados: [{ id }], hayMas: true }; },
+    };
+    const { buscarPacientes } = acciones("atencion");
+    assert.deepEqual(await buscarPacientes("ejemplo", id), { resultados: [{ id }], hayMas: true }, actividad);
+    for (const estado of [{ habilitadas: [] }, { habilitadas: ["descargas"] }, null, undefined]) {
+      sesion.estadoActividades = estado;
+      assert.deepEqual(await buscarPacientes("ejemplo", id, 1), { resultados: [], hayMas: false });
+    }
+    assert.equal(llamadas, 1);
+  }
+});
+
 test("Enfermería no factura ni administra equipos, envíos, solicitudes o nóminas invocando acciones directamente", async () => {
   const { abrir, acciones, consultas } = ensayo();
   const grupos = [
