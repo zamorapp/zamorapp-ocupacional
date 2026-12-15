@@ -29,6 +29,8 @@ insert into clinico.consultas(id,org_id,empresa_id,trabajador_id,fecha,estado)
 values (:'consulta',:'org',:'a',:'paciente',public.hoy_caracas(),'cerrada');
 insert into clinico.consultas(id,org_id,empresa_id,trabajador_id,fecha,estado,profesional_externo,precio_externo_usd)
 values (:'externa',:'org',:'a',:'paciente',public.hoy_caracas(),'borrador','Profesional de ensayo',7);
+insert into public.accesos(org_id,trabajador_id,consulta_id,usuario_id)
+values (:'org',:'paciente',:'consulta',:'enf');
 insert into public.cobros(id,org_id,empresa_id,estado,numero_factura_fiscal)
 values (:'cobro',:'org',:'a','emitida','307');
 insert into public.cobro_items(cobro_id,org_id,servicio_id,consulta_id,descripcion,precio_usd)
@@ -59,6 +61,7 @@ select 'el impreso autorizado recupera los datos profesionales mínimos (debe 1)
  where p.nombre_completo is not null and not (to_jsonb(p) ?| array['correo','telefono','firma_url','sello_url']);
 select 'recupera la firma del mismo documento (debe 1): ' || count(*)
   from public.firma_de_documento('consulta','30700000-0000-0000-0000-000000000032');
+select 'Enfermería no lee el registro de accesos (debe 0): ' || count(*) from public.accesos where consulta_id=:'consulta';
 select 'sin facturación ni envíos (debe 0): ' || (public.puede_facturar(:'org') or public.puede_enviar(:'org'))::int;
 select 'sin baremo (debe 0): ' || count(*) from public.servicios where id=:'servicio';
 select 'sin precios de la empresa (debe 0): ' || count(*) from public.precios_empresa where servicio_id=:'servicio';
@@ -191,6 +194,9 @@ begin
       or exists (select from public.invitaciones where org_id=org) then
       raise exception 'FALLA acceso administrativo para %',p.rol;
     end if;
+    if exists (select from public.accesos where org_id=org) then
+      raise exception 'FALLA % lee la auditoría de accesos',p.rol;
+    end if;
     if not exists (select from public.miembros where org_id=org and usuario_id=p.id) then
       raise exception 'FALLA el usuario % no conserva su propia sesión',p.rol;
     end if;
@@ -207,6 +213,7 @@ end $roles$;
 select 'todos los roles conservan solo su propia cuenta sin titularidad (debe 1): 1';
 
 select set_config('request.jwt.claim.sub',:'adm',true) \g /dev/null
+select 'el titular sí ve el acceso registrado (debe 1): ' || count(*) from public.accesos where consulta_id=:'consulta';
 do $titular$
 declare
   org uuid := '10000000-0000-0000-0000-000000000001';

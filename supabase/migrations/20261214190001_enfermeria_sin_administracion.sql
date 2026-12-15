@@ -181,7 +181,7 @@ begin
   foreach tabla in array array[
     'servicios','precios_empresa','tasas_bcv','cobros','cobro_items','cobro_pagos',
     'facturas_fiscales','nomina_actualizaciones','empresa_contactos','empresa_envio_auto',
-    'envios','plantillas_correo','actividad_rrhh','papelera','bitacora'
+    'envios','plantillas_correo','actividad_rrhh','papelera','bitacora','accesos'
   ] loop
     execute format($p$
       create policy solo_titular on public.%I as restrictive for all to authenticated

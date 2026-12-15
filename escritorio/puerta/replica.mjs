@@ -115,8 +115,10 @@ export class Replica {
 
   // Si cambia el rol o las empresas permitidas del usuario, lo visible cambia: se repite la copia completa.
   async #vigilarPermisos(uid) {
-    const filas = await this.nube.leer(uid, `miembros?usuario_id=eq.${uid}&select=org_id,rol,empresas_permitidas,acceso_clinico,activo`);
-    const huella = crypto.createHash("sha256").update(JSON.stringify(filas)).digest("hex");
+    const filas = await this.nube.leer(uid, `miembros?usuario_id=eq.${uid}&select=org_id,rol,empresas_permitidas,acceso_clinico,activo,permisos_portal`);
+    // El valor nulo conserva la huella anterior. Una lista vacía significa revocación y sí debe cambiarla.
+    const permisos = filas.map((m) => ({ ...m, permisos_portal: m.permisos_portal ?? undefined }));
+    const huella = crypto.createHash("sha256").update(JSON.stringify(permisos)).digest("hex");
     const anterior = this.estado.d.firmasPermisos[uid];
     if (anterior && anterior !== huella) {
       this.registro("[réplica] cambiaron los permisos: se repite la copia completa");
@@ -245,7 +247,10 @@ export class Replica {
     const antes = (this.estado.d.huellaCatalogos ??= {});
     let fallo = false;
     for (const [tabla, huella] of Object.entries(huellas || {})) {
-      if (!CATALOGOS.includes(tabla) || antes[tabla] === huella) continue;
+      // La versión anterior pudo guardar la huella sin tener la columna de titularidad
+      // o sin recuperar los perfiles de las otras sesiones de la PC. Releer una vez.
+      const vigente = tabla === "public.organizaciones" || tabla === "public.perfiles" ? `titular-v1:${huella}` : huella;
+      if (!CATALOGOS.includes(tabla) || antes[tabla] === vigente) continue;
       // Un catálogo que falla (corte, dato que la copia no acepta) no frena a los demás ni al ciclo: queda con su huella
       // vieja y se reintenta en el ciclo siguiente, sin esperar los 2 min (Analizar, #228)
       try {
@@ -265,7 +270,7 @@ export class Replica {
           else await c.query(`delete from ${t}`);
           if (filas.length) await this.#insertar(c, t, filas);
         });
-        antes[tabla] = huella;
+        antes[tabla] = vigente;
         this.estado.guardar();
         this.registro(`[réplica] catálogo ${tabla} al día (${filas.length} filas)`);
       } catch (e) {
