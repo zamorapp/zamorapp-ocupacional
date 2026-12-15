@@ -143,7 +143,7 @@ export default async function Portal() {
                   <li key={c.id} className="flex flex-wrap items-center gap-3 px-6 py-2.5 text-sm">
                     <span className="w-12 font-mono text-muted-foreground">{c.hora ?? "—"}</span>
                     <div className="min-w-0 flex-1"><div className="font-medium">{c.paciente}</div><div className="text-xs text-muted-foreground">{c.motivo ?? "Sin motivo"}{c.telemedicina && " · Telemedicina"}</div><Pasos pasos={pasosCita(c)} className="mt-0.5" /></div>
-                    {pideCitas && ordenes.has(c.id) && ["solicitada", "citado"].includes(c.estado) && <CompartirOrden cita={c.id} />}
+                    {pideCitas && descarga && ordenes.has(c.id) && ["solicitada", "citado"].includes(c.estado) && <CompartirOrden cita={c.id} />}
                     <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", ESTADO[c.estado]?.clase)}>{ESTADO[c.estado]?.texto}</span>
                   </li>
                 ))}
@@ -162,7 +162,7 @@ export default async function Portal() {
                   <li key={c.id} className="flex flex-wrap items-center gap-3 px-6 py-2.5 text-sm">
                     <span className="w-24 font-mono text-muted-foreground">{fecha(c.fecha)}{c.hora && ` ${c.hora}`}</span>
                     <div className="min-w-0 flex-1"><div className="font-medium">{c.paciente}</div><div className="text-xs text-muted-foreground">{c.motivo ?? "Sin motivo"}{c.telemedicina && " · Telemedicina"}</div><Pasos pasos={pasosCita(c)} className="mt-0.5" /></div>
-                    {pideCitas && ordenes.has(c.id) && ["solicitada", "citado"].includes(c.estado) && <CompartirOrden cita={c.id} />}
+                    {pideCitas && descarga && ordenes.has(c.id) && ["solicitada", "citado"].includes(c.estado) && <CompartirOrden cita={c.id} />}
                     {ordenes.get(c.id) && <a href={`/imprimir/orden/${ordenes.get(c.id)!.id}`} className="rounded-full border border-primary/40 px-2.5 py-0.5 font-mono text-xs font-medium text-primary hover:bg-primary/10" title="Ver e imprimir la orden de evaluación">Orden {String(ordenes.get(c.id)!.numero).padStart(5, "0")}</a>}
                     {c.estado === "solicitada" && c.propuesta
                       ? <a href="#propuestas" className="rounded-full bg-primary px-2.5 py-0.5 text-xs font-medium text-primary-foreground">Responder hora propuesta</a>

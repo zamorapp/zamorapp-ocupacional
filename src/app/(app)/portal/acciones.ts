@@ -138,8 +138,8 @@ export async function solicitarCita(_: Resultado | null, datos: FormData): Promi
   return {
     ok: true,
     mensaje: `${n === 1 ? "Solicitud enviada" : `${n} solicitudes enviadas`} al servicio médico.${reparto}${rechazados ? ` ${rechazados} no se enviaron: no pertenecen a tus empresas.` : ""}${sinOrden}`,
-    ordenes,
-    envios: ordenes.length ? filas.map((f, i) => ({ cita: f.id, nombre: validos[i].nombres + " " + validos[i].apellidos, telefono: telefonos.get(f.trabajador_id) || "" })) : [],
+    ordenes: puedePortal(sesion, "descargas") ? ordenes : [],
+    envios: puedePortal(sesion, "descargas") && ordenes.length ? filas.map((f, i) => ({ cita: f.id, nombre: validos[i].nombres + " " + validos[i].apellidos, telefono: telefonos.get(f.trabajador_id) || "" })) : [],
   };
 }
 

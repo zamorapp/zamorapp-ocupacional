@@ -18,13 +18,14 @@ export default async function EditarFicha({ params }: { params: Promise<{ id: st
     .eq("id", id).eq("org_id", sesion.orgId).maybeSingle();
   if (error) throw new Error("No se pudo leer la ficha personal.");
   if (!data) notFound();
+  const volver = sesion.rol === "enfermeria" && !sesion.clinico ? "/pacientes" : `/pacientes/${id}`;
   return (
     <div className="mx-auto max-w-3xl space-y-5">
-      <Link href={`/pacientes/${id}`} className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" aria-hidden /> Volver a la ficha
+      <Link href={volver} className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="size-4" aria-hidden /> Volver
       </Link>
       <h1 className="text-2xl font-semibold">Editar datos personales</h1>
-      <EditarFichaPersonal id={id} datos={data as unknown as DatosFichaPersonal} hoy={hoyCaracas()} />
+      <EditarFichaPersonal volver={volver} id={id} datos={data as unknown as DatosFichaPersonal} hoy={hoyCaracas()} />
     </div>
   );
 }

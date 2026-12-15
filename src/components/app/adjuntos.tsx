@@ -17,7 +17,7 @@ import { hoyCaracas } from "@/lib/fecha";
 import { cn } from "@/lib/utils";
 
 // Con catálogo (expediente): historial de estudios por familia y elección del estudio al digitalizar
-type Props = { orgId: string; trabajadorId: string; consultaId?: string; iniciales: Adjunto[]; catalogo?: Item[]; consultas?: { id: string; fecha: string }[] };
+type Props = { soloLectura?: boolean; puedeAbrir?: boolean; orgId: string; trabajadorId: string; consultaId?: string; iniciales: Adjunto[]; catalogo?: Item[]; consultas?: { id: string; fecha: string }[] };
 const FAMILIAS: Familia[] = ["imagen", "funcional", "laboratorio"];
 
 const tamano = (b: number) => (b > 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(b / 1024)} KB`);
@@ -26,7 +26,7 @@ const fecha = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
 const diasPara = (iso: string) => (Date.parse(iso.slice(0, 10)) - Date.parse(hoyCaracas())) / 86_400_000;
 
 /** Resultados de laboratorio, Rx o informes externos (PDF o fotos) guardados en la historia del trabajador. */
-export function Adjuntos({ orgId, trabajadorId, consultaId, iniciales, catalogo, consultas }: Props) {
+export function Adjuntos({ soloLectura = false, puedeAbrir = true, orgId, trabajadorId, consultaId, iniciales, catalogo, consultas }: Props) {
   const [lista, setLista] = useState(iniciales);
   const [estudio, setEstudio] = useState("");
   const [filtro, setFiltro] = useState<Familia | "sin" | "">("");
@@ -41,7 +41,7 @@ export function Adjuntos({ orgId, trabajadorId, consultaId, iniciales, catalogo,
   const entrada = useRef<HTMLInputElement>(null);
 
   const subir = async (archivos: FileList | null) => {
-    if (!archivos?.length) return;
+    if (soloLectura || !archivos?.length) return;
     setOcupado(true);
     setError(null);
     const supabase = crearClienteNavegador();
@@ -70,15 +70,16 @@ export function Adjuntos({ orgId, trabajadorId, consultaId, iniciales, catalogo,
   const [papelera, setPapelera] = useState<EnPapelera[]>([]);
   const [verPapelera, setVerPapelera] = useState(false);
   const leerPapelera = useCallback(async () => {
-    if (!catalogo) return; // solo en la ficha del paciente
+    if (soloLectura || !catalogo) return; // solo en la ficha del paciente
     try { setPapelera(await papeleraDe(crearClienteNavegador(), trabajadorId)); } catch (e) { setError((e as Error).message); }
-  }, [catalogo, trabajadorId]);
+  }, [catalogo, trabajadorId, soloLectura]);
   useEffect(() => {
     void leerPapelera();
-    if (catalogo) void purgarVencidos(crearClienteNavegador());
-  }, [leerPapelera, catalogo]);
+    if (catalogo && !soloLectura) void purgarVencidos(crearClienteNavegador());
+  }, [leerPapelera, catalogo, soloLectura]);
 
   const borrar = async (a: Adjunto) => {
+    if (soloLectura) return;
     if (!(await confirmar({ titulo: `¿Borrar «${a.nombre}»?`, texto: TEXTO_BORRAR, accion: "Borrar", peligro: true }))) return;
     setError(null);
     try {
@@ -91,6 +92,7 @@ export function Adjuntos({ orgId, trabajadorId, consultaId, iniciales, catalogo,
     }
   };
   const restaurar = async (papeleraId: string, adjuntoId?: string) => {
+    if (soloLectura) return;
     setOcupado(true);
     setError(null);
     try {
@@ -106,7 +108,7 @@ export function Adjuntos({ orgId, trabajadorId, consultaId, iniciales, catalogo,
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-3">
+      {!soloLectura && <div className="flex flex-wrap items-center gap-3">
         <input ref={entrada} type="file" multiple accept={TIPOS_ADJUNTO} className="hidden" onChange={(e) => subir(e.target.files)} />
         {catalogo && (
           <select aria-label="Estudio que se digitaliza" value={estudio} onChange={(e) => setEstudio(e.target.value)} className="h-9 w-full rounded-md border bg-transparent px-2 text-sm sm:w-auto sm:max-w-64">
@@ -122,7 +124,7 @@ export function Adjuntos({ orgId, trabajadorId, consultaId, iniciales, catalogo,
           {ocupado ? <Loader2 className="animate-spin" /> : <Paperclip />} {catalogo ? "Digitalizar estudio" : "Adjuntar resultados"}
         </Button>
         <span className="text-xs text-muted-foreground">PDF o fotos, hasta 10 MB cada uno. Desde el celular puedes tomar la foto directamente.</span>
-      </div>
+      </div>}
       {catalogo && lista.length > 0 && (
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar por tipo de estudio">
           {([["", "Todos", lista.length], ...FAMILIAS.map((f) => [f, NOMBRE_FAMILIA[f], cuenta(f)]), ["sin", "Sin clasificar", cuenta("sin")]] as [Familia | "sin" | "", string, number][])
@@ -135,7 +137,7 @@ export function Adjuntos({ orgId, trabajadorId, consultaId, iniciales, catalogo,
             ))}
         </div>
       )}
-      {borrado && (
+      {!soloLectura && borrado && (
         <FranjaDeshacerLocal texto={`Se borró «${borrado.adjunto.nombre}». Queda 30 días en la papelera de archivos, aquí abajo.`} ocupado={ocupado}
           onDeshacer={() => restaurar(borrado.papeleraId, borrado.adjunto.id)} onCerrar={() => setBorrado(null)} />
       )}
@@ -152,9 +154,13 @@ export function Adjuntos({ orgId, trabajadorId, consultaId, iniciales, catalogo,
               <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
                 <Icono className="size-4 shrink-0 text-primary" />
                 <div className="min-w-0 flex-1">
-                  <button type="button" className="block max-w-full truncate text-left font-medium hover:text-primary hover:underline" onClick={() => abrir(a)}>
-                    {c?.estudios.length ? c.estudios.join(", ") : a.nombre}
-                  </button>
+                  {puedeAbrir ? (
+                    <button type="button" className="block max-w-full truncate text-left font-medium hover:text-primary hover:underline" onClick={() => abrir(a)}>
+                      {c?.estudios.length ? c.estudios.join(", ") : a.nombre}
+                    </button>
+                  ) : (
+                    <span className="block max-w-full truncate font-medium">{c?.estudios.length ? c.estudios.join(", ") : a.nombre}</span>
+                  )}
                   {c && (
                     <span className="block truncate text-xs text-muted-foreground">
                       {c.clase ? CLASES[c.clase] : "Sin clasificar"}{c.estudios.length ? ` · ${a.nombre}` : ""}
@@ -168,13 +174,13 @@ export function Adjuntos({ orgId, trabajadorId, consultaId, iniciales, catalogo,
                     <> · <Link href={`/atencion/${a.consulta_id}`} className="hover:text-primary hover:underline">{deConsulta ? `consulta del ${fecha(deConsulta)}` : "ver consulta"}</Link></>
                   )}
                 </span>
-                <button type="button" aria-label="Borrar" className="text-muted-foreground hover:text-destructive" onClick={() => borrar(a)}><Trash2 className="size-4" /></button>
+                {!soloLectura && <button type="button" aria-label="Borrar" className="text-muted-foreground hover:text-destructive" onClick={() => borrar(a)}><Trash2 className="size-4" /></button>}
               </li>
             );
           })}
         </ul>
       )}
-      {catalogo && <PapeleraArchivos papelera={papelera} ocupado={ocupado} abierta={verPapelera} onAlternar={() => setVerPapelera((v) => !v)} onRestaurar={restaurar} />}
+      {!soloLectura && catalogo && <PapeleraArchivos papelera={papelera} ocupado={ocupado} abierta={verPapelera} onAlternar={() => setVerPapelera((v) => !v)} onRestaurar={restaurar} />}
     </div>
   );
 }

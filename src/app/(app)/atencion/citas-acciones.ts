@@ -25,8 +25,8 @@ export async function crearCitaEnEmpresa(empresaId: string, _: Resultado | null,
 }
 
 async function guardarCita(datos: FormData, empresaId?: string): Promise<Resultado> {
-  if (!admiteActividad(await obtenerSesion(), "citas")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   const sesion = await obtenerSesion();
+  if (!admiteActividad(sesion, "citas")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "Conecta Supabase para registrar citas." };
   const trabajadorId = texto(datos, "trabajador_id");
   const fecha = texto(datos, "fecha");
@@ -76,8 +76,8 @@ export type FilaCitaLote = { fila: number; trabajadorId: string; fecha: string; 
 export type ResultadoCitasLote = Resultado & { porFila?: Record<number, "Agendada" | "Ya registrada" | "Por verificar" | "Sin procesar"> };
 
 export async function importarCitas(filas: FilaCitaLote[], archivo: string): Promise<ResultadoCitasLote> {
-  if (!admiteActividad(await obtenerSesion(), "citas")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   const sesion = await obtenerSesion();
+  if (!admiteActividad(sesion, "citas")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "Conecta Supabase para registrar citas." };
   if (!filas.length) return { ok: false, mensaje: "No hay filas válidas." };
   if (!/^[0-9a-f]{64}$/.test(archivo) || filas.some(f => !Number.isSafeInteger(f.fila) || f.fila < 2) || new Set(filas.map(f => f.fila)).size !== filas.length)
@@ -293,8 +293,8 @@ export type Pospuesta = {
 const SE_POSPONE: EstadoPospuesto[] = ["citado", "en_espera", "en_consulta", "no_asistio"];
 
 export async function posponerConsulta(p: { citaId?: string; consultaId?: string; fecha: string; hora: string | null }): Promise<Resultado & { pospuesta?: Pospuesta }> {
-  if (!admiteActividad(await obtenerSesion(), "citas")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   const sesion = await obtenerSesion();
+  if (!admiteActividad(sesion, "citas")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "Conecta Supabase para posponer consultas." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(p.fecha)) return { ok: false, mensaje: "Indica el día." };
   if (p.fecha < hoyCaracas()) return { ok: false, mensaje: "Elige hoy o un día que venga." };

@@ -78,6 +78,11 @@ export default async function FichaPaciente({ params, searchParams }: Props) {
   const t = await obtenerTrabajador((await params).id);
   if (!t) notFound();
   const sesion = await obtenerSesion();
+  const esEnfermeria = sesion.rol === "enfermeria";
+  if (esEnfermeria && !admiteActividad(sesion, "historia")) notFound();
+  const registro = !esEnfermeria || admiteActividad(sesion, "registro");
+  const signos = !esEnfermeria || admiteActividad(sesion, "signos");
+  const descargas = !esEnfermeria || admiteActividad(sesion, "descargas");
   const seleccionada = await empresaActivaId();
   const seguimiento = sesion.demo || (sesion.clinico && ["medico","gerente_medico"].includes(sesion.rol ?? "")
     && Boolean(t.empresaId) && !t.empresaInactiva && (!seleccionada || seleccionada === t.empresaId));
@@ -159,7 +164,7 @@ export default async function FichaPaciente({ params, searchParams }: Props) {
   // Inactivo o egresado: «Reingresar» (misma u otra empresa) reemplaza a «Pasar a otra empresa»
   const fuera = t.estado === "inactivo" || t.estado === "egresado";
   // «Enviar enlace» (Cesar, 06-nov): al trabajador ya registrado, para que pida su consulta solo con su cédula y el motivo
-  const enviaEnlace = conBase && verSalud && !fuera;
+  const enviaEnlace = registro && conBase && verSalud && !fuera;
   const listasEnlace = enviaEnlace ? await opciones(sesion.orgId, ["motivo_consulta", "grupo_paraclinicos", "paraclinico", "recomendacion_paciente"]) : null;
   const empresasActivas = conBase && sesion.titularAdministrativo && (t.empresaInactiva || fuera)
     ? (await listarEmpresas()).map((e) => ({ id: e.id, nombre: e.razonSocial }))
@@ -213,7 +218,7 @@ export default async function FichaPaciente({ params, searchParams }: Props) {
             <span className="text-xs text-muted-foreground">desde {fecha(t.aptitudFecha)}</span>
           </div>
           <div className="flex w-full flex-wrap gap-2 xl:w-auto">
-            {conBase && puedeEditarFichaPersonal(sesion.rol) && (
+            {conBase && registro && puedeEditarFichaPersonal(sesion.rol) && (
               <Button variant="outline" asChild className="flex-1 xl:flex-none">
                 <Link href={`/pacientes/${t.id}/editar`}><Pencil /> Editar datos personales</Link>
               </Button>
@@ -225,7 +230,7 @@ export default async function FichaPaciente({ params, searchParams }: Props) {
             {!esRolEmpresa(sesion.rol) && (
               <>
                 {/* Enfermería no abre consultas del médico: registra su atención o su evolución */}
-                {sesion.rol === "enfermeria" ? (
+                {esEnfermeria ? signos && (
                   <Button asChild className="flex-1 xl:flex-none">
                     <Link href={`/enfermeria?trabajador=${t.id}#nueva`}><HeartPulse /> Atención de enfermería</Link>
                   </Button>
@@ -254,12 +259,12 @@ export default async function FichaPaciente({ params, searchParams }: Props) {
                         servicio={sesion.organizacion} preparacion={preparacion} />
                     : preparacion && <EnlacePaciente sinGestion={!sesion.titularAdministrativo} {...preparacion} />;
                 })()}
-                {sesion.clinico && (
+                {sesion.clinico && descargas && (
                   <Button variant="outline" asChild className="flex-1 xl:flex-none">
                     <Link href={`/imprimir/historia/${t.id}`} target="_blank"><Printer /> Imprimir historia</Link>
                   </Button>
                 )}
-                {sesion.clinico && (
+                {sesion.clinico && descargas && (
                   <Button variant="outline" asChild className="flex-1 xl:flex-none">
                     <Link href={`/imprimir/historia-laboral/${t.id}`} target="_blank"><BriefcaseBusiness /> Historia laboral</Link>
                   </Button>
@@ -313,7 +318,7 @@ export default async function FichaPaciente({ params, searchParams }: Props) {
       {porCumplir.length > 0 && (
         <Card className="gap-0 border-primary/30 py-0" data-bloque="ordenes-por-cumplir">
           <CardHeader className="px-5 pt-4 pb-0"><CardTitle className="text-base">Por cumplir en enfermería</CardTitle></CardHeader>
-          <CardContent className="px-5"><ListaIndicaciones trabajadorId={t.id} items={porCumplir} puedeAnular={emiteIndicacion} compacta /></CardContent>
+          <CardContent className="px-5"><ListaIndicaciones trabajadorId={t.id} puedeCumplir={signos} puedeImprimir={descargas} items={porCumplir} puedeAnular={emiteIndicacion} compacta /></CardContent>
         </Card>
       )}
 
@@ -451,8 +456,8 @@ export default async function FichaPaciente({ params, searchParams }: Props) {
                     {c.aptitud && (
                       <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", ESTILO_APTITUD[c.aptitud])}>{ETIQUETA_APTITUD[c.aptitud]}</span>
                     )}
-                    {!c.demo && <MenuImprimir consultaId={c.id} aptitud={Boolean(c.aptitud)} reposo={c.reposo} tratamiento={c.tratamiento} preoperatoria={/preoper/i.test(c.motivo)} compacto />}
-                    {!c.demo && !t.empresaInactiva && puedeProgramarEvaluacion(sesion) && <MenuProximaEvaluacion consultaId={c.id} paciente={`${t.nombres} ${t.apellidos}`} />}
+                    {!c.demo && descargas && <MenuImprimir consultaId={c.id} aptitud={Boolean(c.aptitud)} reposo={c.reposo} tratamiento={c.tratamiento} preoperatoria={/preoper/i.test(c.motivo)} compacto />}
+                    {!c.demo && admiteActividad(sesion, "citas") && !t.empresaInactiva && puedeProgramarEvaluacion(sesion) && <MenuProximaEvaluacion consultaId={c.id} paciente={`${t.nombres} ${t.apellidos}`} />}
                   </li>
                 ))}
               </ul>
@@ -462,7 +467,7 @@ export default async function FichaPaciente({ params, searchParams }: Props) {
         {conBase && sesion.clinico && (
           <TabsContent value="indicaciones" className="mt-4">
             <Card className="py-0">
-              <ListaIndicaciones trabajadorId={t.id} items={indicaciones} puedeAnular={emiteIndicacion} />
+              <ListaIndicaciones trabajadorId={t.id} puedeCumplir={signos} puedeImprimir={descargas} items={indicaciones} puedeAnular={emiteIndicacion} />
             </Card>
           </TabsContent>
         )}
@@ -472,21 +477,21 @@ export default async function FichaPaciente({ params, searchParams }: Props) {
               <CardContent className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm text-muted-foreground">Tensión, tratamientos, curas, procedimientos y evolución de enfermería de este trabajador.</p>
-                  <Button asChild size="sm" variant="outline"><Link href={`/enfermeria?trabajador=${t.id}#nueva`}><HeartPulse /> Nueva atención</Link></Button>
+                  {signos && <Button asChild size="sm" variant="outline"><Link href={`/enfermeria?trabajador=${t.id}#nueva`}><HeartPulse /> Nueva atención</Link></Button>}
                 </div>
-                <ListaAtenciones puedeRegistrar={admiteActividad(sesion, "signos")} atenciones={enfermeria} puedeBorrarTodo={sesion.rol === "administrador" || sesion.rol === "gerente_medico"} vacio="Sin atenciones de enfermería." />
+                <ListaAtenciones puedeRegistrar={signos} atenciones={enfermeria} puedeBorrarTodo={sesion.rol === "administrador" || sesion.rol === "gerente_medico"} vacio="Sin atenciones de enfermería." />
               </CardContent>
             </Card>
           </TabsContent>
         )}
         {verAdjuntos && (
           <TabsContent value="historia" className="mt-4">
-            <Card><CardContent><HistoriaLaboral trabajadorId={t.id} empleos={empleos} /></CardContent></Card>
+            <Card><CardContent><HistoriaLaboral soloLectura={esEnfermeria} trabajadorId={t.id} empleos={empleos} /></CardContent></Card>
           </TabsContent>
         )}
         {verAdjuntos && (
           <TabsContent value="resultados" className="mt-4">
-            <Card><CardContent><Adjuntos orgId={sesion.orgId!} trabajadorId={t.id} iniciales={adjuntos} catalogo={catalogoEstudios} consultas={consultas.filter((c) => !c.demo)} /></CardContent></Card>
+            <Card><CardContent><Adjuntos soloLectura={esEnfermeria} puedeAbrir={descargas} orgId={sesion.orgId!} trabajadorId={t.id} iniciales={adjuntos} catalogo={catalogoEstudios} consultas={consultas.filter((c) => !c.demo)} /></CardContent></Card>
           </TabsContent>
         )}
       </Tabs>

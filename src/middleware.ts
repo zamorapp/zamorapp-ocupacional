@@ -112,7 +112,7 @@ export async function middleware(request: NextRequest) {
   const ruta = request.nextUrl.pathname;
   // Next puede conservar el layout al cambiar de página. Comprobar antes de renderizar
   // las rutas internas restringidas, incluso al pedir una impresión o una precarga.
-  if (conSesion && /^\/(?:actividad-rrhh|atencion|borradores|configuracion|conflictos|documentos|empresas|enfermeria|envios|ergonomia|evaluaciones|facturacion|imprimir|inspeccion|movil|pacientes|portal|psicosocial|reportes|riesgos|solicitudes|supervision|vigilancia-preventiva)(?:\/|$)/.test(ruta)
+  if (conSesion && /^\/(?:accidentes|actividad-rrhh|atencion|borradores|configuracion|conflictos|documentos|empresas|enfermeria|envios|ergonomia|evaluaciones|facturacion|imprimir|inspeccion|movil|pacientes|portal|psicosocial|reportes|riesgos|solicitudes|supervision|vigilancia-preventiva)(?:\/|$)/.test(ruta)
       && data?.claims?.sub) {
     const { data: miembro, error } = await supabase.from("miembros").select("org_id, rol, organizaciones(titular_administrativo_id)")
       .eq("usuario_id", data.claims.sub).eq("activo", true).limit(1).maybeSingle();

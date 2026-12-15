@@ -29,9 +29,9 @@ test("una copia existente renueva titular y perfiles una vez, y reintenta solo e
     enLinea: true, reloj: { iso: () => "prueba" }, token: async () => true,
     async leer(uid, ruta) {
       assert.equal(uid, "yo");
-      if (ruta.endsWith("select=rol")) return [{ rol: miembro.rol }];
+      if (ruta.includes("&activo=is.true")) return [{ rol: miembro.rol }];
       assert.match(ruta, /permisos_portal/);
-      return [{ ...miembro, permisos_portal: null }];
+      return [{ ...miembro, permisos_portal: null, candados_actividad: {}, revision_candados: 0 }];
     },
     async rpc(uid, funcion, args) {
       assert.equal(uid, "yo");

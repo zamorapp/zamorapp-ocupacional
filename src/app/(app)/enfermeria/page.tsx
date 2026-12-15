@@ -54,7 +54,7 @@ export default async function Enfermeria({ searchParams }: { searchParams: Promi
   const desdeMes = `${fecha.slice(0, 7)}-01`;
   const [empresas, activa, ajustes, listas, inicial] = await Promise.all([
     listarEmpresas().then(soloEmpresas), empresaActivaId(), ajustesEnfermeria(), opciones(sesion.orgId, ["motivo_enfermeria"]),
-    sesion.demo || !historia || !signos ? null : pacienteInicial(trabajador, consulta),
+    sesion.demo || !signos ? null : pacienteInicial(trabajador, historia ? consulta : undefined),
   ]);
   // Una sola empresa (la enfermera de esa empresa): siempre esa. Varias: la de la URL, «todas» o la activa
   const empresa = empresas.length === 1 ? empresas[0] : pedida !== undefined ? empresas.find((e) => e.id === pedida) ?? null : empresas.find((e) => e.id === activa) ?? null;

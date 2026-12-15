@@ -355,4 +355,19 @@ test("Un permiso temporal se limita al rol y al reloj de la organización", () =
   assert.equal(ruta("enfermeria", "/imprimir/enfermeria/control-ta", false, ["descargas"]), false);
   assert.equal(ruta("gerente_empresa", "/portal/nomina", false, ["citas"]), false);
   assert.equal(ruta("auditor", "/portal/ordenes", false, []), false);
+  assert.equal(ruta("auditor", "/portal/ordenes/excel", false, ["relacion"]), false);
+  assert.equal(ruta("auditor", "/portal/ordenes/excel", false, ["relacion","descargas"]), true);
+  assert.equal(ruta("enfermeria", "/accidentes", false, ["signos"]), false);
+  assert.notEqual(vigencia({ ...s, usuarioId: "uno" }).firma, vigencia({ ...s, usuarioId: "dos" }).firma);
+});
+
+test("Ver la relación no permite descargarla ni compartir la orden sin descargas", async () => {
+  for (const rol of ["gerente_empresa", "auditor"]) {
+    const { abrir, dependencias, consultas } = ensayo(rol, false, ["relacion", "citas"]);
+    dependencias["@/lib/permisos-portal"] = { puedePortal: (_, p) => p === "relacion" || p === "citas" };
+    const r = await abrir("(app)/portal/ordenes/excel/route").GET(new Request(origen));
+    assert.equal(r.status, 403);
+    assert.equal(await abrir("(app)/portal/orden-individual").prepararOrden(id, false), null);
+    assert.deepEqual(consultas, []);
+  }
 });

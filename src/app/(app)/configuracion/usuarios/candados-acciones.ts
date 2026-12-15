@@ -12,7 +12,7 @@ export type Movimiento = {
 
 async function destino(id: string) {
   const s = await obtenerSesion();
-  if (!s.titularAdministrativo || s.demo || !s.orgId || s.rol !== "administrador") return null;
+  if (!s.titularAdministrativo || s.demo || !s.orgId || (s.rol !== "administrador" && s.rol !== "gerente_medico")) return null;
   const db = await crearClienteServidor();
   const { data: m } = await db.from("miembros").select("rol, usuario_id")
     .eq("org_id", s.orgId).eq("activo", true).eq("id", id).maybeSingle();
@@ -29,6 +29,9 @@ export async function guardarCandado(c: Cambio) {
     p_revision: c.revision, p_minutos: c.minutos, p_hasta: c.hasta,
   });
   revalidatePath("/configuracion/usuarios");
+  if (error?.code === "40001") return "Los permisos cambiaron en otra sesión. Revisa el estado actual antes de confirmar.";
+  if (error?.code === "42501") return "Comprueba tu sesión de titular y la verificación en dos pasos.";
+  if (error?.code === "22023") return "Elige una duración válida o una fecha futura en hora de Venezuela.";
   if (error || !data || data.revision_candados !== c.revision + 1)
     return "No se confirmó el cambio. Actualiza los permisos y comprueba la fecha antes de volver a intentarlo.";
   return null;

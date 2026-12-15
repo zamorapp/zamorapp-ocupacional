@@ -71,7 +71,7 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
           Las invitaciones por enlace solo las crea un usuario con rol Administrador.
         </p>
       )}
-      <GestionUsuarios empresas={empresas.map((e) => ({ id: e.id, nombre: e.razonSocial }))} miembros={miembros} yo={sesion.usuarioId} esAdmin={esAdmin} />
+      <GestionUsuarios puedeGestionarCandados={!sesion.demo && sesion.titularAdministrativo} empresas={empresas.map((e) => ({ id: e.id, nombre: e.razonSocial }))} miembros={miembros} yo={sesion.usuarioId} esAdmin={esAdmin} />
     </div>
   );
 }

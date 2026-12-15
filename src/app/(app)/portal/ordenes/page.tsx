@@ -22,6 +22,7 @@ export default async function OrdenesYRelacion({ searchParams }: { searchParams:
   // RR. HH. sin el permiso «Ver relación de atendidos» (Usuarios y roles) no entra aquí
   const sesion = await obtenerSesion();
   if (!sesion.rol || ["supervisor","delegado_prevencion","trabajador"].includes(sesion.rol) || !puedePortal(sesion, "relacion")) notFound();
+  const descarga = puedePortal(sesion, "descargas");
   const [todas, activa] = await Promise.all([listarEmpresas(true), empresaActivaId()]);
   const empresas = soloEmpresas(todas);
   const empresa = empresas.find((e) => e.id === q.empresa) ?? empresas.find((e) => e.id === activa) ?? empresas[0] ?? null;
@@ -54,8 +55,8 @@ export default async function OrdenesYRelacion({ searchParams }: { searchParams:
             <span className="min-w-36 px-1 text-center text-sm font-medium">{etiqueta}</span>
             <Button variant="ghost" size="icon" asChild><Link href={enlace(siguiente)} aria-label="Período siguiente"><ChevronRight /></Link></Button>
           </div>
-          <Button variant="outline" asChild><a href={`/imprimir/relacion?${qs}`}><Printer /> Imprimir relación</a></Button>
-          <Button variant="outline" asChild><a href={`/portal/ordenes/excel?${qs}`}><FileSpreadsheet /> Excel</a></Button>
+          {descarga && <Button variant="outline" asChild><a href={`/imprimir/relacion?${qs}`}><Printer /> Imprimir relación</a></Button>}
+          {descarga && <Button variant="outline" asChild><a href={`/portal/ordenes/excel?${qs}`}><FileSpreadsheet /> Excel</a></Button>}
         </div>
       </div>
 
@@ -117,7 +118,7 @@ export default async function OrdenesYRelacion({ searchParams }: { searchParams:
                     <div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-ok" style={{ width: `${(o.atendidas * 100) / Math.max(o.total, 1)}%` }} /></div>
                     <span className="text-xs text-muted-foreground">{o.atendidas} de {o.total} atendidos{o.canceladas ? ` · ${o.canceladas} no ${o.canceladas === 1 ? "fue" : "fueron"}` : ""}</span>
                   </div>
-                  <Button variant="outline" size="sm" asChild><a href={`/imprimir/orden/${o.id}`}><Printer /> Ver e imprimir</a></Button>
+                  {descarga && <Button variant="outline" size="sm" asChild><a href={`/imprimir/orden/${o.id}`}><Printer /> Ver e imprimir</a></Button>}
                 </li>
               ))}
             </ul>
@@ -135,7 +136,7 @@ export default async function OrdenesYRelacion({ searchParams }: { searchParams:
                   <li key={f.consultaId} className="px-6 py-2.5 text-sm">
                     <div className="flex items-center justify-between gap-2"><span className="font-medium">{f.trabajador}</span><span className="font-mono text-xs text-muted-foreground">{fecha(f.fecha)}</span></div>
                     <div className="text-xs text-muted-foreground">{f.cedula} · {f.evaluacion ?? "Sin tipo"}</div>
-                    <div className="mt-1 flex flex-wrap gap-1.5 text-xs"><Orden f={f} /></div>
+                    <div className="mt-1 flex flex-wrap gap-1.5 text-xs"><Orden f={f} descarga={descarga} /></div>
                   </li>
                 ))}
               </ul>
@@ -153,7 +154,7 @@ export default async function OrdenesYRelacion({ searchParams }: { searchParams:
                         <td className="px-4 py-2 font-medium">{f.trabajador}{f.cargo && <span className="block text-xs font-normal text-muted-foreground">{f.cargo}</span>}</td>
                         <td className="px-4 py-2 font-mono">{f.cedula}</td>
                         <td className="px-4 py-2 font-sans">{f.evaluacion ?? "—"}</td>
-                        <td className="px-4 py-2"><Orden f={f} /></td>
+                        <td className="px-4 py-2"><Orden f={f} descarga={descarga} /></td>
                       </tr>
                     ))}
                   </tbody>
@@ -168,7 +169,8 @@ export default async function OrdenesYRelacion({ searchParams }: { searchParams:
   );
 }
 
-function Orden({ f }: { f: { orden: number | null; ordenId: string | null } }) {
+function Orden({ f, descarga }: { descarga: boolean; f: { orden: number | null; ordenId: string | null } }) {
+  if (!descarga && f.orden) return <span>Nº {nOrden(f.orden)}</span>;
   return f.orden && f.ordenId
     ? <a href={`/imprimir/orden/${f.ordenId}`} className="rounded-full bg-primary/10 px-2 py-0.5 font-mono text-xs font-medium text-primary hover:underline">Nº {nOrden(f.orden)}</a>
     : <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">Sin orden</span>;

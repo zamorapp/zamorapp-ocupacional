@@ -116,7 +116,7 @@ export function Candados({ miembro: m, ocupado }: { miembro: Miembro; ocupado: b
                   <div className="flex flex-wrap gap-2">
                     {modo !== "bloqueado" && <Button type="button" size="sm" variant="outline" disabled={espera}
                       aria-label={"Bloquear " + titulo} onClick={() => guardar(a, "bloqueado")}>Bloquear</Button>}
-                    <Button type="button" size="sm" variant={modo === "bloqueado" ? "default" : "secondary"} disabled={espera}
+                    <Button type="button" size="sm" variant={!seleccionado && modo === "bloqueado" ? "default" : "secondary"} disabled={espera}
                       aria-expanded={seleccionado} aria-label={"Configurar " + titulo} onClick={() => {
                         editar(seleccionado ? null : { clave: a, revision: m.revision! });
                         cambiarPlazo("horas"); cambiarCantidad("2"); cambiarFin(""); avisar("");

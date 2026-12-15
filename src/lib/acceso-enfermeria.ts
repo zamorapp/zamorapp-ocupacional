@@ -78,7 +78,8 @@ function rutaConActividad(rol: string, ruta: string, activas: readonly string[])
   const tiene = (a: string) => activas.includes(a);
   if (rol === "enfermeria") {
     switch (area) {
-      case "pacientes": return hijo === "nuevo" || opcion === "editar" ? tiene("registro") : !hijo || tiene("historia");
+      case "accidentes": return tiene("historia");
+      case "pacientes": return hijo === "nuevo" || opcion === "editar" ? tiene("registro") : hijo ? tiene("historia") : ["registro", "signos", "historia", "citas"].some(tiene);
       case "atencion": return !hijo ? tiene("citas") : hijo === "enlaces" ? tiene("registro") : tiene("historia");
       case "enfermeria": return tiene("signos") || tiene("historia");
       case "reportes": return tiene("historia") && (opcion !== "excel" || tiene("descargas"));
@@ -87,7 +88,7 @@ function rutaConActividad(rol: string, ruta: string, activas: readonly string[])
     }
   }
   if (["gerente_empresa", "supervisor", "delegado_prevencion", "auditor"].includes(rol)) {
-    if (area === "portal" && hijo === "ordenes") return tiene("relacion");
+    if (area === "portal" && hijo === "ordenes") return tiene("relacion") && (opcion !== "excel" || tiene("descargas"));
     if (area === "portal" && hijo === "nomina") return tiene("nomina");
     if (area === "imprimir") {
       if (!tiene("descargas")) return false;

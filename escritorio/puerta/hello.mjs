@@ -5,6 +5,7 @@
 // con la clave sin internet: usuario no bloqueado, sin cierre desde la nube y máximo 7 días sin conexión.
 import crypto from "node:crypto";
 import { CONFIG } from "./config.mjs";
+import { AVISO_ACTIVIDADES, conActividades } from "./candados.mjs";
 
 export function crearHello({ estado, nube, control, sesionLocal, usuarioDe, rolEnNube, responder, errorAuth, registro, cumpleDosPasosEnNube }) {
   const d = () => estado.d;
@@ -44,6 +45,7 @@ export function crearHello({ estado, nube, control, sesionLocal, usuarioDe, rolE
       if (rol === null) { nube.exigirNube(uid, true); return "Tu acceso fue desactivado. Habla con el administrador."; }
       return null;
     }
+    if (conActividades(u)) return AVISO_ACTIVIDADES;
     if (nube.reloj.sinConexionVencida(u.ultimoOnline, CONFIG.diasSinConexion, CONFIG.arranquesSinConexion)) {
       return `Pasaron más de ${CONFIG.diasSinConexion} días sin conexión. Conecta la PC a internet y entra con tu contraseña.`;
     }

@@ -2349,6 +2349,57 @@ test("si PostgREST se cae, se vuelve a lanzar solo (también si cae al arrancar)
   }
 });
 
+test("candados reales: el titular autoriza, revoca y consulta el permiso de Enfermería con una sesión compartida", { skip: omitir, timeout: 90000 }, async () => {
+  const uid = "00000000-0000-0000-0000-0000000000a5";
+  const [destino] = await enBase(NUBE_DB, "select id, org_id, revision_candados from public.miembros where usuario_id=$1", [uid]);
+  const entrar = (email, password) => pedir("/auth/v1/token?grant_type=password", { metodo: "POST", cuerpo: { email, password } });
+  const rpc = (nombre, token, cuerpo) => pedir("/rest/v1/rpc/" + nombre, { metodo: "POST", token, cuerpo });
+  const anterior = nube.estado.conAal;
+  nube.estado.conAal = true;
+  nube.usuarios["admin@x"].factor = "f-admin";
+  nube.usuarios["auxiliar@x"] = { id: uid, clave: "prueba-auxiliar" };
+  try {
+    const admin = await entrar("admin@x", "clave-admin");
+    const verificado = await pedir("/auth/v1/factors/f-admin/verify", {
+      metodo: "POST", token: admin.json.access_token, cuerpo: { challenge_id: "reto-1", code: "123456" },
+    });
+    assert.equal(verificado.status, 200);
+    const titular = verificado.json.access_token;
+    const auxiliar = (await entrar("auxiliar@x", "prueba-auxiliar")).json.access_token;
+    await replicaObj.cicloTrasEscritura();
+    assert.notEqual(replicaObj.usuarioSincronia(), uid);
+    const actividad = async () => {
+      const r = await rpc("estado_actividades", auxiliar, { p_org: destino.org_id });
+      assert.equal(r.status, 200);
+      return r.json.habilitadas.includes("historia");
+    };
+    const solicitud = { p_miembro: destino.id, p_revision: destino.revision_candados, p_actividad: "historia", p_modo: "temporal", p_minutos: 60 };
+    const temporal = await rpc("cambiar_candado_actividad", titular, solicitud);
+    assert.equal(temporal.status, 200, JSON.stringify(temporal.json));
+    assert.equal(await actividad(), true);
+    assert.equal((await rpc("puede_actividad", auxiliar, { p_org: destino.org_id, p_actividad: "historia" })).json, true);
+    assert.ok((await rpc("cambiar_candado_actividad", auxiliar, solicitud)).status >= 400);
+    nube.estado.caida = true;
+    await nubeObj.comprobar();
+    assert.equal((await pedir("/rest/v1/consultas?select=id", { token: auxiliar })).status, 503);
+    nube.estado.caida = false;
+    await nubeObj.comprobar();
+    const cierre = await rpc("cambiar_candado_actividad", titular, {
+      ...solicitud, p_revision: temporal.json.revision_candados, p_modo: "bloqueado", p_minutos: null,
+    });
+    assert.equal(cierre.status, 200);
+    assert.equal(await actividad(), false);
+    await replicaObj.cicloTrasEscritura();
+    assert.equal(replicaObj.error, null);
+  } finally {
+    nube.estado.caida = false;
+    await nubeObj.comprobar();
+    nube.estado.conAal = anterior;
+    delete nube.usuarios["admin@x"].factor;
+    delete nube.usuarios["auxiliar@x"];
+  }
+});
+
 // Una base que quedó viva de una sesión anterior (cierre a la fuerza o versión instalada encima) no impide abrir
 test("al arrancar, restaura el respaldo pendiente aunque haya quedado abierta la base anterior", { skip: omitir, timeout: 180_000 }, async () => {
   const { Motor } = await import("../puerta/motor.mjs");

@@ -21,7 +21,7 @@ function iniciales(texto: string) {
   return texto.split(/[\s@.]+/).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? "").join("");
 }
 
-export function GestionUsuarios({ miembros, yo, esAdmin, empresas }: { miembros: Miembro[]; yo: string; esAdmin: boolean; empresas: { id: string; nombre: string }[] }) {
+export function GestionUsuarios({ miembros, yo, esAdmin, empresas, puedeGestionarCandados }: { puedeGestionarCandados: boolean; miembros: Miembro[]; yo: string; esAdmin: boolean; empresas: { id: string; nombre: string }[] }) {
   const nombreEmpresa = new Map(empresas.map((e) => [e.id, e.nombre]));
   const [aviso, setAviso] = useState<Resultado | null>(null);
   const [ocupado, iniciar] = useTransition();
@@ -97,7 +97,7 @@ export function GestionUsuarios({ miembros, yo, esAdmin, empresas }: { miembros:
               ) : (
                 <span className="text-sm text-muted-foreground">{ETIQUETA_ROL[m.rol]}</span>
               )}
-              {esAdmin && m.usuario_id !== yo && m.activo && actividadesRol(m.rol).length > 0 && (
+              {puedeGestionarCandados && m.usuario_id !== yo && m.activo && actividadesRol(m.rol).length > 0 && (
                 <Candados key={m.rol} miembro={m} ocupado={ocupado} />
               )}
             </li>

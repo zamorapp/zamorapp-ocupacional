@@ -42,12 +42,14 @@ function Formulario({ trabajadorId, e, alTerminar }: { trabajadorId: string; e: 
 const Dato = ({ k, v }: { k: string; v: string | null | undefined }) => (v ? <div><span className="text-muted-foreground">{k}: </span>{v}</div> : null);
 
 /** Empleos anteriores del trabajador con sus riesgos, accidentes y enfermedades (antecedentes laborales). */
-export function HistoriaLaboral({ trabajadorId, empleos }: { trabajadorId: string; empleos: EmpleoAnterior[] }) {
-  const [editando, setEditando] = useState<string | null>(null);
+export function HistoriaLaboral({ trabajadorId, empleos, soloLectura = false }: { trabajadorId: string; empleos: EmpleoAnterior[]; soloLectura?: boolean }) {
+  const [seleccion, setEditando] = useState<string | null>(null);
+  const editando = soloLectura ? null : seleccion;
   const [ocupado, iniciar] = useTransition();
   const [borrado, setBorrado] = useState<EmpleoBorrado | null>(null);
   const [error, setError] = useState<string | null>(null);
   const borrar = async (e: EmpleoAnterior) => {
+    if (soloLectura) return;
     if (!(await confirmar({ titulo: `¿Borrar el empleo en ${e.empresa}?`, texto: "Se quita de la historia laboral de este trabajador, con sus riesgos y problemas de salud anotados. Podrás deshacerlo enseguida.", accion: "Borrar empleo", peligro: true }))) return;
     iniciar(async () => {
       const r = await eliminarEmpleo(e.id, trabajadorId);
@@ -55,21 +57,21 @@ export function HistoriaLaboral({ trabajadorId, empleos }: { trabajadorId: strin
       setBorrado(r.ok && r.fila ? r.fila : null);
     });
   };
-  const deshacer = () => borrado && iniciar(async () => {
+  const deshacer = () => !soloLectura && borrado && iniciar(async () => {
     const r = await restaurarEmpleo(borrado);
     setError(r.ok ? null : r.mensaje);
     if (r.ok) setBorrado(null);
   });
   return (
     <div className="space-y-3">
-      {borrado && (
+      {!soloLectura && borrado && (
         <FranjaDeshacerLocal texto={`Se borró el empleo en ${borrado.empresa}.`} ocupado={ocupado} onDeshacer={deshacer} onCerrar={() => setBorrado(null)} />
       )}
       {error && <p role="alert" className="text-sm text-alerta-texto">{error}</p>}
       <div className="flex items-center gap-2">
         <p className="flex-1 text-sm text-muted-foreground">Empleos anteriores, riesgos a los que estuvo expuesto y problemas de salud relacionados.</p>
         {ocupado && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
-        <Button size="sm" onClick={() => setEditando("nuevo")} disabled={editando === "nuevo"}><Plus /> Agregar empleo</Button>
+        {!soloLectura && <Button size="sm" onClick={() => setEditando("nuevo")} disabled={editando === "nuevo"}><Plus /> Agregar empleo</Button>}
       </div>
       {editando === "nuevo" && <Formulario trabajadorId={trabajadorId} e={null} alTerminar={() => setEditando(null)} />}
       {empleos.length === 0 && editando !== "nuevo" && (
@@ -85,9 +87,9 @@ export function HistoriaLaboral({ trabajadorId, empleos }: { trabajadorId: strin
                 <div className="font-medium">{e.cargo ? `${e.cargo} · ` : ""}{e.empresa}</div>
                 <div className="text-muted-foreground">{[e.industria, e.duracion, e.horario].filter(Boolean).join(" · ")}</div>
               </div>
-              <Button variant="ghost" size="icon" className="size-8" title="Editar" onClick={() => setEditando(e.id)}><Pencil /></Button>
-              <Button variant="ghost" size="icon" className="size-8 hover:text-alerta-texto" title="Borrar empleo" aria-label={`Borrar el empleo en ${e.empresa}`}
-                onClick={() => borrar(e)}><Trash2 /></Button>
+              {!soloLectura && <Button variant="ghost" size="icon" className="size-8" title="Editar" onClick={() => setEditando(e.id)}><Pencil /></Button>}
+              {!soloLectura && <Button variant="ghost" size="icon" className="size-8 hover:text-alerta-texto" title="Borrar empleo" aria-label={`Borrar el empleo en ${e.empresa}`}
+                onClick={() => borrar(e)}><Trash2 /></Button>}
             </div>
             <div className="mt-2 grid grid-cols-1 gap-1 sm:grid-cols-2">
               <Dato k="Tareas" v={e.descripcion} />

@@ -63,7 +63,7 @@ export function leerEstado(rol: Rol, valor: unknown): EstadoActividades | null {
   };
 }
 
-type Acceso = { rol: Rol | null; estadoActividades?: EstadoActividades | null };
+type Acceso = { usuarioId?: string; orgId?: string | null; rol: Rol | null; estadoActividades?: EstadoActividades | null };
 // Este filtro solo restringe permisos. El rol, la empresa y el alcance del documento también deben coincidir.
 export function admiteActividad(s: Acceso, actividad: Actividad) {
   return !actividadesRol(s.rol).length || s.estadoActividades?.habilitadas.includes(actividad) === true;
@@ -73,7 +73,7 @@ export function vigencia(s: Acceso) {
   const e = s.estadoActividades;
   if (!actividadesRol(s.rol).length) return null;
   return {
-    firma: [s.rol, e?.revision_candados ?? "?", ...(e?.habilitadas ?? [])].join("/"),
+    firma: [s.usuarioId, s.orgId, s.rol, e?.revision_candados ?? "?", ...(e?.habilitadas ?? [])].join("/"),
     restante: e?.proximo_vencimiento ? Date.parse(e.proximo_vencimiento) - Date.parse(e.ahora) : null,
   };
 }

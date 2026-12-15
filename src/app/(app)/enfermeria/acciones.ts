@@ -14,8 +14,8 @@ export type Resultado = { ok: boolean; mensaje: string };
 const texto = (d: FormData, k: string, max = 2000) => String(d.get(k) ?? "").trim().slice(0, max) || null;
 
 export async function registrarAtencion(_: Resultado | null, datos: FormData): Promise<Resultado> {
-  if (!admiteActividad(await obtenerSesion(), "signos")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   const sesion = await obtenerSesion();
+  if (!admiteActividad(sesion, "signos")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "En modo demo no se guardan datos." };
   if (!sesion.clinico && sesion.rol !== "enfermeria") return { ok: false, mensaje: "Solo el personal de salud registra atenciones de enfermería." };
   const tipo = texto(datos, "tipo");
@@ -72,8 +72,8 @@ export async function registrarAtencion(_: Resultado | null, datos: FormData): P
 // Corregir una atención o evolución propia (la base solo deja a la autora, al gerente médico y al administrador; el
 // trabajador, el tipo y la consulta quedan fijos y la corrección queda en la bitácora con el antes y el después)
 export async function editarAtencion(id: string, _: Resultado | null, datos: FormData): Promise<Resultado> {
-  if (!admiteActividad(await obtenerSesion(), "signos") || !admiteActividad(await obtenerSesion(), "historia")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   const sesion = await obtenerSesion();
+  if (!admiteActividad(sesion, "signos") || !admiteActividad(sesion, "historia")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "En modo demo no se guardan datos." };
   if (!sesion.clinico) return { ok: false, mensaje: "Solo el personal de salud corrige atenciones de enfermería." };
   if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, mensaje: "Atención desconocida." };
@@ -106,8 +106,8 @@ export async function editarAtencion(id: string, _: Resultado | null, datos: For
 }
 
 export async function borrarAtencion(id: string): Promise<Resultado> {
-  if (!admiteActividad(await obtenerSesion(), "signos") || !admiteActividad(await obtenerSesion(), "historia")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   const sesion = await obtenerSesion();
+  if (!admiteActividad(sesion, "signos") || !admiteActividad(sesion, "historia")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   if (sesion.demo) return { ok: false, mensaje: "En modo demo no se guardan datos." };
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.from("atenciones_enfermeria").delete().eq("id", id).select("id");
@@ -120,8 +120,8 @@ export async function borrarAtencion(id: string): Promise<Resultado> {
 
 // Orden del médico cumplida (tabla de «Indicación o récipe»: el disparador anota quién y cuándo)
 export async function cumplirOrden(id: string, nota: string): Promise<Resultado> {
-  if (!admiteActividad(await obtenerSesion(), "signos") || !admiteActividad(await obtenerSesion(), "historia")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   const sesion = await obtenerSesion();
+  if (!admiteActividad(sesion, "signos") || !admiteActividad(sesion, "historia")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   if (sesion.demo || !sesion.clinico) return { ok: false, mensaje: "Solo el personal de salud marca órdenes cumplidas." };
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase

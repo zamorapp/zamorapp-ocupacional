@@ -28,10 +28,16 @@ function normalizar(s: string) {
   return s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[-.\s]/g, "").toLowerCase();
 }
 
-type Props = { trabajadores: Trabajador[]; busquedaInicial: string; nuevo: React.ReactNode; depurar?: React.ReactNode; clinico?: boolean; importar?: boolean };
+type Props = { enfermeria?: readonly string[]; trabajadores: Trabajador[]; busquedaInicial: string; nuevo: React.ReactNode; depurar?: React.ReactNode; clinico?: boolean; importar?: boolean };
 
-export function ListaPacientes({ trabajadores, busquedaInicial, nuevo, depurar, clinico = false, importar = true }: Props) {
+export function ListaPacientes({ enfermeria, trabajadores, busquedaInicial, nuevo, depurar, clinico = false, importar = true }: Props) {
   const router = useRouter();
+  const destino = (id: string) => {
+    if (!enfermeria || enfermeria.includes("historia")) return `/pacientes/${id}`;
+    if (enfermeria.includes("registro")) return `/pacientes/${id}/editar`;
+    if (enfermeria.includes("signos")) return `/enfermeria?trabajador=${id}#nueva`;
+    return "/atencion";
+  };
   // En el celular: tarjetas de 25 en 25, con «Atender» para el personal de salud
   const [mostrarMovil, setMostrarMovil] = useState(25);
   const [abriendo, iniciarApertura] = useTransition();
@@ -133,7 +139,7 @@ export function ListaPacientes({ trabajadores, busquedaInicial, nuevo, depurar, 
           <ul className="divide-y sm:hidden">
             {filtrados.slice(0, mostrarMovil).map((t) => (
               <li key={t.id} className="flex items-center gap-3 px-4 py-3">
-                <Link href={`/pacientes/${t.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+                <Link href={destino(t.id)} className="flex min-w-0 flex-1 items-center gap-3">
                   <Avatar className="size-10">
                     <AvatarFallback className="bg-primary/10 text-sm font-medium text-primary">{iniciales(t)}</AvatarFallback>
                   </Avatar>
@@ -149,7 +155,9 @@ export function ListaPacientes({ trabajadores, busquedaInicial, nuevo, depurar, 
                     </div>
                   </div>
                 </Link>
-                {clinico ? (
+                {enfermeria?.includes("signos") ? (
+                  <Button asChild size="sm" variant="outline"><Link href={`/enfermeria?trabajador=${t.id}#nueva`}>Signos</Link></Button>
+                ) : clinico ? (
                   <Button size="sm" variant="outline" className="shrink-0 text-primary" disabled={abriendo} onClick={() => atender(t.id)} aria-label={`Atender a ${t.nombres} ${t.apellidos}`}>
                     {abriendo && atendiendo === t.id ? <Loader2 className="animate-spin" /> : <Stethoscope />} Atender
                   </Button>
@@ -178,9 +186,9 @@ export function ListaPacientes({ trabajadores, busquedaInicial, nuevo, depurar, 
             </TableHeader>
             <TableBody>
               {filtrados.slice(0, mostrar).map((t) => (
-                <TableRow key={t.id} className="cursor-pointer" onClick={() => router.push(`/pacientes/${t.id}`)}>
+                <TableRow key={t.id} className="cursor-pointer" onClick={() => router.push(destino(t.id))}>
                   <TableCell className="py-3 pl-5">
-                    <Link href={`/pacientes/${t.id}`} className="flex items-center gap-3" onClick={(e) => e.stopPropagation()}>
+                    <Link href={destino(t.id)} className="flex items-center gap-3" onClick={(e) => e.stopPropagation()}>
                       <Avatar className="size-9">
                         <AvatarFallback className="bg-primary/10 text-sm font-medium text-primary">{iniciales(t)}</AvatarFallback>
                       </Avatar>

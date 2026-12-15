@@ -11,7 +11,7 @@ import { guardarFichaPersonal } from "../../acciones";
 
 const selectClase = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm";
 
-export function EditarFichaPersonal({ id, datos, hoy }: { id: string; datos: DatosFichaPersonal; hoy: string }) {
+export function EditarFichaPersonal({ id, datos, hoy, volver }: { volver: string; id: string; datos: DatosFichaPersonal; hoy: string }) {
   const router = useRouter();
   const [guardando, iniciar] = useTransition();
   const [error, setError] = useState("");
@@ -24,7 +24,7 @@ export function EditarFichaPersonal({ id, datos, hoy }: { id: string; datos: Dat
       try {
         const resultado = await guardarFichaPersonal(id, datos.version, formulario);
         if (!resultado.ok) { setError(resultado.mensaje); return; }
-        router.replace(`/pacientes/${id}`);
+        router.replace(volver);
       } catch {
         setError("No se pudo guardar. Comprueba la conexión y vuelve a intentar.");
       }
@@ -65,7 +65,7 @@ export function EditarFichaPersonal({ id, datos, hoy }: { id: string; datos: Dat
       {error && <p role="alert" className="text-sm text-alerta-texto">{error}</p>}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={guardando} className="min-h-11">{guardando ? "Guardando…" : "Guardar cambios"}</Button>
-        <Button variant="outline" asChild className="min-h-11"><Link href={`/pacientes/${id}`}>Cancelar</Link></Button>
+        <Button variant="outline" asChild className="min-h-11"><Link href={volver}>Cancelar</Link></Button>
       </div>
     </form>
   );

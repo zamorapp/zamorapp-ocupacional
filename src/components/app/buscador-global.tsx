@@ -35,6 +35,9 @@ const seccionesPrimero = (texto: string, nSecciones: number) => nSecciones > 0 &
 export function BuscadorGlobal({ actividades, titularAdministrativo = false, portal = false, clinico = false, rol = null, empresas = [], empresaActiva = null }: Props) {
   const router = useRouter();
   const ruta = usePathname();
+  const enfermeria = rol === "enfermeria";
+  const puedeRegistrar = !portal && (!enfermeria || actividades?.includes("registro") === true);
+  const puedeAtender = enfermeria ? actividades?.includes("signos") === true : clinico;
   const [abierto, setAbierto] = useState(false);
   const [texto, setTexto] = useState("");
   const [pacientes, setPacientes] = useState<Encontrado[]>([]);
@@ -104,7 +107,7 @@ export function BuscadorGlobal({ actividades, titularAdministrativo = false, por
     if (!q) {
       // Sin texto: lo último atendido (a un toque) y luego el menú
       return [
-        { titulo: "Últimos atendidos · todas las empresas", opciones: recientes.map((a) => ({ tipo: "atendido" as const, a })) },
+        { titulo: "Últimos atendidos · todas las empresas", opciones: (clinico ? recientes : []).map((a) => ({ tipo: "atendido" as const, a })) },
         { titulo: "Ir a", opciones: secciones },
       ];
     }
@@ -147,6 +150,7 @@ export function BuscadorGlobal({ actividades, titularAdministrativo = false, por
   };
   const atender = (p: Encontrado) =>
     iniciarApertura(async () => {
+      if (!puedeAtender) return;
       setError(null);
       setPasando(null);
       if (rol === "enfermeria") return ir(`/enfermeria?trabajador=${p.id}#nueva`);
@@ -162,7 +166,10 @@ export function BuscadorGlobal({ actividades, titularAdministrativo = false, por
     if (o.tipo === "ir") return ir(o.href);
     if (o.tipo === "atendido") return ir(consulta ? `/pacientes/${o.a.trabajadorId}` : `/atencion/${o.a.id}`);
     if (o.tipo === "empresa") return ir(`/empresas/${o.e.id}`);
-    if (consulta && clinico) return atender(o.p);
+    if (puedeAtender && (consulta || (enfermeria && !clinico))) return atender(o.p);
+    if (enfermeria && !clinico) {
+      return ir(puedeRegistrar ? `/pacientes/${o.p.id}/editar` : `/pacientes?q=${encodeURIComponent(texto.trim())}`);
+    }
     ir(`/pacientes/${o.p.id}`);
   };
 
@@ -222,7 +229,7 @@ export function BuscadorGlobal({ actividades, titularAdministrativo = false, por
                   </span>
                   {o.tipo === "atendido" && <span className="hidden shrink-0 text-xs tabular-nums text-muted-foreground sm:block">{o.a.cuando}</span>}
                 </button>
-                {o.tipo === "paciente" && clinico ? (
+                {o.tipo === "paciente" && puedeAtender ? (
                   <button
                     type="button"
                     onClick={() => atender(o.p)}
@@ -253,7 +260,7 @@ export function BuscadorGlobal({ actividades, titularAdministrativo = false, por
                   Ver en Pacientes
                 </button>
               </p>
-              {!portal && (
+              {puedeRegistrar && (
                 <RegistroRapido texto={texto} empresas={empresas} empresaActiva={empresaActiva} clinico={clinico && rol !== "enfermeria"} alListo={(href) => (href ? ir(href) : cerrar())} />
               )}
             </li>
@@ -262,7 +269,7 @@ export function BuscadorGlobal({ actividades, titularAdministrativo = false, por
         <div className="hidden items-center gap-4 border-t bg-muted/50 px-4 py-2 text-[11px] text-muted-foreground sm:flex">
           <span className="flex items-center gap-1"><kbd className="rounded border bg-card px-1">↑</kbd><kbd className="rounded border bg-card px-1">↓</kbd> moverse</span>
           <span className="flex items-center gap-1"><CornerDownLeft className="size-3" /> abrir</span>
-          {clinico && <span className="flex items-center gap-1"><kbd className="rounded border bg-card px-1">Ctrl</kbd>+<CornerDownLeft className="size-3" /> {texto.trim() ? "atender" : "ficha"}</span>}
+          {(texto.trim() ? puedeAtender : clinico) && <span className="flex items-center gap-1"><kbd className="rounded border bg-card px-1">Ctrl</kbd>+<CornerDownLeft className="size-3" /> {texto.trim() ? "atender" : "ficha"}</span>}
           <span className="ml-auto">Ctrl+K desde cualquier pantalla</span>
         </div>
       </DialogContent>

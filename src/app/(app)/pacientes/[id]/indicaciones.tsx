@@ -287,26 +287,28 @@ const ESTILO_ESTADO = {
 } as const;
 
 // Historial de indicaciones y récipes del trabajador, con «Cumplida» (enfermería) y «Anular» (médico)
-export function ListaIndicaciones({ trabajadorId, items, puedeAnular, compacta }: {
-  trabajadorId: string; items: IndicacionSuelta[]; puedeAnular: boolean; compacta?: boolean;
+export function ListaIndicaciones({ trabajadorId, items, puedeAnular, puedeCumplir = true, puedeImprimir = true, compacta }: {
+  trabajadorId: string; items: IndicacionSuelta[]; puedeAnular: boolean; puedeCumplir?: boolean; puedeImprimir?: boolean; compacta?: boolean;
 }) {
   if (!items.length) return <p className="py-10 text-center text-sm text-muted-foreground">Sin indicaciones ni récipes sueltos.</p>;
   return (
     <ul className="divide-y">
-      {items.map((x) => <FilaIndicacion key={x.id} x={x} trabajadorId={trabajadorId} puedeAnular={puedeAnular} compacta={compacta} />)}
+      {items.map((x) => <FilaIndicacion key={x.id} x={x} trabajadorId={trabajadorId} puedeAnular={puedeAnular} puedeCumplir={puedeCumplir} puedeImprimir={puedeImprimir} compacta={compacta} />)}
     </ul>
   );
 }
 
-function FilaIndicacion({ x, trabajadorId, puedeAnular, compacta }: { x: IndicacionSuelta; trabajadorId: string; puedeAnular: boolean; compacta?: boolean }) {
+function FilaIndicacion({ x, trabajadorId, puedeAnular, puedeCumplir, puedeImprimir, compacta }: { x: IndicacionSuelta; trabajadorId: string; puedeAnular: boolean; puedeCumplir: boolean; puedeImprimir: boolean; compacta?: boolean }) {
   const router = useRouter();
-  const [modo, setModo] = useState<null | "cumplir" | "anular">(null);
+  const [seleccion, setModo] = useState<null | "cumplir" | "anular">(null);
+  const modo = seleccion === "cumplir" ? (puedeCumplir ? seleccion : null) : (puedeAnular ? seleccion : null);
   const [nota, setNota] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [enviando, iniciar] = useTransition();
   const Icono = x.tipo === "recipe" ? FileText : x.tipo === "examenes" ? FlaskConical : Syringe;
   const lineas = x.tipo === "examenes" ? x.examenes : x.tratamiento.filter((m) => m.medicina?.trim()).map(lineaOrden);
   const confirmar = () => iniciar(async () => {
+    if (!modo) return;
     const r = modo === "cumplir" ? await cumplirIndicacion(x.id, trabajadorId, nota) : await anularIndicacion(x.id, trabajadorId, nota);
     if (!r.ok) return setError(r.mensaje);
     setModo(null); setNota(""); router.refresh();
@@ -344,10 +346,10 @@ function FilaIndicacion({ x, trabajadorId, puedeAnular, compacta }: { x: Indicac
       </div>
       {!modo && (
         <div className="flex flex-wrap gap-1.5">
-          {x.estado === "pendiente" && (
+          {puedeCumplir && x.estado === "pendiente" && (
             <Button size="sm" onClick={() => setModo("cumplir")} data-accion="cumplir-indicacion"><CheckCircle2 /> Cumplida</Button>
           )}
-          {x.estado !== "anulada" && (
+          {puedeImprimir && x.estado !== "anulada" && (
             <Button size="sm" variant="outline" onClick={() => abrirEnVentana(`/imprimir/indicacion/${x.id}`)}><Printer /> Imprimir</Button>
           )}
           {puedeAnular && (x.estado === "pendiente" || x.estado === "emitida") && (
