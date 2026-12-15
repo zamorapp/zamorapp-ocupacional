@@ -1,4 +1,6 @@
-# Punto de partida (estado verificado: 24-nov-2026)
+# Punto de partida
+
+**14 de diciembre de 2026 · Desarrollo local.** Para retomar la firma, el próximo control o el envío al trabajador, consulta [Cierre y seguimiento](cierre-y-seguimiento.md). Comprueba la revisión publicada por separado. Las notas históricas siguientes parten del 24 de noviembre.
 
 > **Para qué es esto**: la lectura rápida para empezar a trabajar sin releer todo el portal, el chat y el código.
 > Aquí está el estado actual verificado y las recetas de cada procedimiento. **Se actualiza con cada tanda publicada** (misma disciplina que `pendientes.md`). Si algo aquí no cuadra con la realidad, la realidad manda: verificar con los comandos de abajo y corregir este archivo.

@@ -1,4 +1,8 @@
-# Seguimiento · 13 de diciembre de 2026
+# Seguimiento · 14 de diciembre de 2026
+
+## Cierre de consulta y seguimiento · local
+
+La [guía de cierre y seguimiento](cierre-y-seguimiento.md) recoge las pruebas de firma, los avisos de evaluación y la confirmación del celular. Antes de publicar contrasta los permisos del titular, prueba cámaras físicas, archivo privado de un caso sintético y entrega controlada. El ensayo de navegador bloquea el envío. No se cambian historiales ni documentos ya emitidos.
 
 ## Vigilancia integrada · piloto local
 

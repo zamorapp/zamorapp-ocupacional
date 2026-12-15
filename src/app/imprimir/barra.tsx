@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CircleHelp, FileDown, FolderOpen, Loader2, Printer, SquareArrowOutUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -17,11 +17,47 @@ import { CampoFechaImpresion, fechaArchivo, useFechaImpresion } from "./fecha-im
 const AYUDA_PDF = "Para guardarlo como archivo, en «Destino» elige «Guardar como PDF». Desmarca «Encabezados y pies de página».";
 const hoy = () => new Date(ahora()).toLocaleDateString("es-VE", { day: "2-digit", month: "2-digit", year: "numeric" }).replaceAll("/", "-");
 
+type AnexoFirma = { tipo: string; titulo: string };
+
+// Conservar las hojas originales en pantalla y en la huella de la firma. El
+// archivo clínico de /api/pdf abre otra vista sin elegir una copia individual.
+function filtroCopia(salida: string, anexos: AnexoFirma[]) {
+  if (!anexos.length || !salida || salida === "todo") return "";
+  if (salida === "informe") return ".hoja";
+  if (!/^[a-z-]+$/.test(salida) || !anexos.some(a => a.tipo === salida)) return ":not(*)";
+  return `section[data-firma-anexo="${salida}"]`;
+}
+
+function comprobarCopia(barra: HTMLDivElement | null, salida: string, anexos: AnexoFirma[]) {
+  const raiz = barra?.parentElement;
+  if (!barra || !raiz || !salida) throw Error("Elige el documento que quieres imprimir o guardar.");
+  const informes = raiz.querySelectorAll(":scope > .hoja");
+  const piezas = Array.from(raiz.querySelectorAll<HTMLElement>(":scope > section[data-firma-anexo]"));
+  const completo = salida === "todo";
+  const pedidos = completo ? anexos : anexos.filter(a => a.tipo === salida);
+  if ((!completo && salida !== "informe" && pedidos.length !== 1) ||
+      (!completo && (barra.dataset.copiaIndividual !== salida || !barra.querySelector<HTMLStyleElement>("style[media=print]")?.sheet?.cssRules.length)) ||
+      ((completo || salida === "informe") && (informes.length !== 1 || !informes[0].querySelector("[data-firma-trabajador]"))) ||
+      (completo && piezas.length !== anexos.length) ||
+      pedidos.some(a => {
+        const copias = piezas.filter(p => p.dataset.firmaAnexo === a.tipo);
+        return copias.length !== 1 || copias[0].dataset.tituloFirma !== a.titulo ||
+          !copias[0].querySelector(".hoja [data-firma-trabajador]");
+      })) {
+    throw Error("No se pudo verificar la copia elegida. Revisa los documentos antes de volver a intentarlo.");
+  }
+}
+
 // En la web: el diálogo del navegador (imprimir o «Guardar como PDF»). En zamorApp Escritorio: «Imprimir» abre
 // el diálogo de impresoras de Windows y «Guardar PDF» pregunta dónde guardar (Documentos\zamorApp\Informes).
 // esperarAnexos: los botones se habilitan cuando los exámenes escaneados terminan de dibujarse (si no, saldrían en blanco).
 // trabajador: documento personal que también sale al celular del trabajador por WhatsApp (enlace de 7 días)
-export function BarraImpresion({ volver, titulo, bloqueado, esperarAnexos, envio, trabajador, siguiente, alImprimir, ocultarFecha, talonarioDirecto, bloqueoPdf }: { volver: string; titulo: string; bloqueado?: boolean; esperarAnexos?: boolean; envio?: EnvioInforme | null; trabajador?: { consultaId: string; tipo: DocTrabajador; version?: number; servicio: string } | null; siguiente?: React.ReactNode; alImprimir?: () => void; ocultarFecha?: boolean; talonarioDirecto?: boolean; bloqueoPdf?: string }) {
+export function BarraImpresion({ volver, titulo, bloqueado, esperarAnexos, envio, trabajador, siguiente, alImprimir, ocultarFecha, talonarioDirecto, bloqueoPdf, anexosFirma = [] }: { volver: string; titulo: string; bloqueado?: boolean; esperarAnexos?: boolean; envio?: EnvioInforme | null; trabajador?: { consultaId: string; tipo: DocTrabajador; version?: number; servicio: string } | null; siguiente?: React.ReactNode; alImprimir?: () => void; ocultarFecha?: boolean; talonarioDirecto?: boolean; bloqueoPdf?: string; anexosFirma?: AnexoFirma[] }) {
+  const barra = useRef<HTMLDivElement>(null);
+  const [salida, setSalida] = useState("");
+  const conjunto = anexosFirma.length > 0;
+  const anexo = anexosFirma.find(a => a.tipo === salida);
+  const filtro = filtroCopia(salida, anexosFirma);
   const [escritorio, setEscritorio] = useState(false);
   const fechaElegida = useFechaImpresion();
   const [ocupado, setOcupado] = useState<"imprimir" | "pdf" | null>(null);
@@ -54,6 +90,7 @@ export function BarraImpresion({ volver, titulo, bloqueado, esperarAnexos, envio
         try { await Promise.all(material.map(i => i.decode())); }
         catch { throw Error("Falta una fotografía o el consentimiento. Vuelve a cargar el informe antes de imprimir."); }
       }
+      if (conjunto) comprobarCopia(barra.current, salida, anexosFirma);
       // alImprimir: el escritorio imprime sin el evento «afterprint» del navegador; se avisa aquí al terminar
       if (que === "imprimir" && escritorio && talonarioDirecto) {
         setTrabajo(null);
@@ -68,7 +105,9 @@ export function BarraImpresion({ volver, titulo, bloqueado, esperarAnexos, envio
         await imprimirPagina();
         alImprimir?.();
       } else {
-        const ruta = await guardarPdf(`${titulo} ${!ocultarFecha && fechaElegida ? fechaArchivo(fechaElegida) : hoy()}`);
+        const pieza = anexo?.titulo ?? (salida === "todo" ? "Conjunto clínico completo" : "Informe médico");
+        const nombre = conjunto ? [pieza, ...titulo.split(" · ").slice(1)].join(" · ") : titulo;
+        const ruta = await guardarPdf(`${nombre} ${!ocultarFecha && fechaElegida ? fechaArchivo(fechaElegida) : hoy()}`);
         if (ruta) setGuardado(ruta);
       }
     } catch (e) {
@@ -78,7 +117,7 @@ export function BarraImpresion({ volver, titulo, bloqueado, esperarAnexos, envio
     }
   };
   const ver = (abrir: boolean) => guardado && mostrarPdf(guardado, abrir).catch((e: Error) => setError(e.message));
-  const inactivo = bloqueado || preparando || !!ocupado;
+  const inactivo = bloqueado || preparando || !!ocupado || (conjunto && (!salida || filtro === ":not(*)"));
   const enviarDirecto = async () => {
     if (inactivo || bloqueoPdf || !copiasValidas || !impresora || !impresoras?.includes(impresora)) return;
     setOcupado("imprimir");
@@ -98,11 +137,26 @@ export function BarraImpresion({ volver, titulo, bloqueado, esperarAnexos, envio
   };
 
   return (
-    <div className="sticky top-0 z-10 mb-6 border-b bg-background/90 px-4 py-3 backdrop-blur print:hidden">
+    <div ref={barra} data-copia-individual={filtro ? salida : undefined} className="sticky top-0 z-10 mb-6 border-b bg-background/90 px-4 py-3 backdrop-blur print:hidden">
+      {filtro && <style media="print">{`
+        [data-copia-individual] ~ :not(${filtro}) { display: none !important; }
+        [data-copia-individual] ~ .hoja { break-after: auto; }
+      `}</style>}
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="ghost" asChild><Link href={volver}><ArrowLeft /> Volver</Link></Button>
         <span className="min-w-0 flex-1 truncate font-medium">{titulo}</span>
         {!ocultarFecha && <CampoFechaImpresion />}
+        {conjunto && <label className="grid min-w-0 max-w-full gap-1 text-xs font-medium">
+          Copia para imprimir o guardar
+          <select data-salida-firma="" value={salida} disabled={!!ocupado}
+            className="h-10 min-w-0 max-w-full rounded-md border bg-background px-2 text-sm"
+            onChange={e => { setSalida(e.currentTarget.value); setGuardado(null); setError(""); }}>
+            <option value="" disabled>Elige una copia</option>
+            <option value="informe">Solo el informe médico</option>
+            {anexosFirma.map(a => <option key={a.tipo} value={a.tipo}>Solo · {a.titulo}</option>)}
+            <option value="todo">Conjunto completo · Uso clínico privado</option>
+          </select>
+        </label>}
         {envio && <EnviarInforme {...envio} />}
         {trabajador && !bloqueado && <EnviarTrabajador {...trabajador} />}
         {escritorio ? (
@@ -128,6 +182,12 @@ export function BarraImpresion({ volver, titulo, bloqueado, esperarAnexos, envio
         )}
         {siguiente}
       </div>
+      {conjunto && <p role="status" className="mt-2 text-sm">
+        {anexo ? `Solo se incluirá «${anexo.titulo}». Quedan fuera el informe principal, su consentimiento y los demás anexos.`
+          : salida === "todo" ? "Incluye el informe médico y todos los anexos. Contiene información clínica privada."
+          : salida === "informe" ? "Se imprimirá solo el informe médico, con su contenido clínico y sin anexos."
+          : "Elige una copia antes de imprimir. Sin selección, el menú del navegador imprime todo el conjunto clínico."}
+      </p>}
       {escritorio && bloqueoPdf && <p role="status" className="mt-2 text-sm text-muted-foreground">{bloqueoPdf}</p>}
       {escritorio && talonarioDirecto && impresoras && (
         <div className="mt-2 flex flex-wrap items-end gap-2 rounded-md border p-3">

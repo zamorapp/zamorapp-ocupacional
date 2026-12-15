@@ -16,12 +16,15 @@ import { esRolEmpresa } from "@/lib/sesion-roles";
 import { crearClienteServidor } from "@/lib/supabase/server";
 import {
   consultaSegura,
+  chatTrabajador,
+  destinoConfirmado,
   DOCS_TRABAJADOR,
   esDocTrabajador,
   FRASES_POR_TANDA,
   inicioFrases,
   LISTA_FRASES,
   mensajeTrabajador,
+  mostrarTelefono,
   opcionesPorDocumento,
   recomendacionesLaborales,
   telefonoTrabajador,
@@ -67,7 +70,7 @@ async function cargar(consultaId: string) {
   const { data } = await supabase
     .from("consultas")
     .select("id, org_id, estado, revision, trabajador_id, trabajadores(id, nombres, apellidos, telefono)")
-    .eq("id", consultaId)
+    .eq("id", consultaId).eq("org_id", sesion.orgId)
     .maybeSingle();
   const consulta = data as unknown as Consulta | null;
   if (!consulta?.trabajadores) return { error: "Consulta no encontrada." } as const;
@@ -112,7 +115,7 @@ async function frasesQueTocan(supabase: Awaited<ReturnType<typeof crearClienteSe
 
 export type VersionParaEnvio = { revision: number; firmadaEn: string; anterior: boolean };
 export type DatosWhatsAppTrabajador =
-  | { telefono: string | null; nombre: string; firmada: boolean; revision: number | null; anterior: boolean; enCorreccion: boolean; fecha: string; versiones: VersionParaEnvio[]; noDisponibles: Partial<Record<DocTrabajador, string>>; opciones: Record<TipoSeleccion, DocumentoSeleccionable[]>; envios: EnvioTrabajador[]; frases: Frase[] }
+  | { consultaId: string; trabajadorId: string; telefono: string | null; nombre: string; firmada: boolean; revision: number | null; anterior: boolean; enCorreccion: boolean; fecha: string; versiones: VersionParaEnvio[]; noDisponibles: Partial<Record<DocTrabajador, string>>; opciones: Record<TipoSeleccion, DocumentoSeleccionable[]>; envios: EnvioTrabajador[]; frases: Frase[] }
   | { error: string };
 
 export async function datosWhatsAppTrabajador(consultaId: string, solicitada?: number | null): Promise<DatosWhatsAppTrabajador> {
@@ -163,6 +166,8 @@ export async function datosWhatsAppTrabajador(consultaId: string, solicitada?: n
     envios.set(k, e);
   }
   return {
+    consultaId: c.consulta.id,
+    trabajadorId: c.trabajador.id,
     telefono: telefonoTrabajador(c.trabajador.telefono),
     nombre: `${c.trabajador.nombres} ${c.trabajador.apellidos}`,
     firmada: base.datos.estado === "firmada",
@@ -180,6 +185,8 @@ export async function datosWhatsAppTrabajador(consultaId: string, solicitada?: n
 
 export type EntradaWhatsAppTrabajador = {
   consultaId: string;
+  trabajadorId: string;
+  telefonoConfirmado: string;
   revision?: number | null;
   documentos: { tipo: string; busqueda: string; seleccion?: number[]; temas?: string[]; dieta?: string }[];
   telefono: string;
@@ -187,16 +194,18 @@ export type EntradaWhatsAppTrabajador = {
   mensaje?: string;
   frase?: string;
 };
-export type ResultadoWhatsAppTrabajador = { ok: true; whatsapp: string; aviso?: string } | { ok: false; mensaje: string };
+export type ResultadoWhatsAppTrabajador = { ok: true; whatsapp: string; telefono: string; paquete: string; aviso?: string } | { ok: false; mensaje: string };
 
 export async function enviarAlTrabajador(e: EntradaWhatsAppTrabajador): Promise<ResultadoWhatsAppTrabajador> {
   const elegidos = [...new Map(e.documentos.filter((d) => esDocTrabajador(d.tipo)).map((d) => [d.tipo as DocTrabajador, d])).entries()];
   if (!elegidos.length) return { ok: false, mensaje: "Marca al menos un documento." };
-  const telefono = telefonoTrabajador(e.telefono);
-  if (!telefono) return { ok: false, mensaje: "Revisa el número. Ejemplos: 0414-1234567 o +57 300 1234567." };
+  const telefono = destinoConfirmado(e.telefono, e.telefonoConfirmado);
+  if (!telefono) return { ok: false, mensaje: "Confirma que el celular corresponde al trabajador." };
   const c = await cargar(e.consultaId);
   if ("error" in c) return { ok: false, mensaje: c.error! };
   const { sesion, supabase, consulta, trabajador } = c;
+  if (e.trabajadorId !== trabajador.id || consulta.trabajador_id !== trabajador.id)
+    return { ok: false, mensaje: "El trabajador cambió. Vuelve a abrir el envío y revisa el destinatario." };
   if (e.revision != null && (!Number.isInteger(e.revision) || e.revision < 1 || e.revision > 999999999))
     return { ok: false, mensaje: "Versión de consulta no válida." };
   const base = await obtenerDocumento(consulta.id, e.revision ?? undefined);
@@ -291,14 +300,18 @@ export async function enviarAlTrabajador(e: EntradaWhatsAppTrabajador): Promise<
 
   // El número queda en la ficha solo si el médico lo pide (no bloquea el envío si falla)
   let aviso: string | undefined;
-  if (e.guardarTelefono && telefonoTrabajador(trabajador.telefono) !== telefono) {
-    const { data: guardado, error } = await supabase.from("trabajadores").update({ telefono: e.telefono.trim() }).eq("id", trabajador.id).select("id");
-    if (error || !guardado?.length) aviso = `Enviado. El número no se guardó en la ficha${error ? `: ${error.message}` : " (sin permiso para editarla)."}`;
+  if (e.guardarTelefono === true && telefonoTrabajador(trabajador.telefono) !== telefono) {
+    const actualizacion = supabase.from("trabajadores").update({ telefono: mostrarTelefono(telefono) })
+      .eq("id", trabajador.id).eq("org_id", consulta.org_id);
+    const { data: guardado, error } = await (trabajador.telefono === null
+      ? actualizacion.is("telefono", null)
+      : actualizacion.eq("telefono", trabajador.telefono)).select("id");
+    if (error || !guardado?.length) aviso = "El enlace está listo. No se pudo actualizar el celular en la ficha. Revísala antes de un próximo envío.";
   }
 
   const saludo = e.mensaje?.trim().slice(0, 600) || mensajeTrabajador(trabajador.nombres, sesion.organizacion, elegidos.map(([t]) => t));
   const texto = textoWhatsApp(saludo, `${URL_PUBLICA}/t/${token}`, e.frase);
-  return { ok: true, whatsapp: `https://wa.me/${telefono}?text=${encodeURIComponent(texto)}`, aviso };
+  return { ok: true, telefono, paquete, whatsapp: chatTrabajador(telefono, texto), aviso };
 }
 
 // Anula un envío completo (todos sus documentos)

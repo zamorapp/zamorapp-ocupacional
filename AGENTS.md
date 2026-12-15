@@ -2,6 +2,10 @@
 
 Lee este archivo completo antes de tocar nada. Después lee, en este orden, lo que necesites de `docs/`.
 
+## Firma, próxima evaluación y teléfono de envío · 14 de diciembre de 2026
+
+Para el flujo local lee [la guía de cierre y seguimiento](docs/cierre-y-seguimiento.md). La firma nueva se limita a la selección revisada de una consulta. Nunca copies un trazo previo. Comprueba aparte la voluntad de compartir resultados, la copia de asistencia sin datos clínicos, la fecha del control y el número de envío. Distingue un enlace preparado de la entrega efectiva.
+
 ## Continuidad y control de entrega · 13 de diciembre de 2026
 
 Para alertas, protocolos de exposición, seguimiento laboral, mediciones y entrega al trabajador, consulta [Vigilancia preventiva](docs/vigilancia-preventiva.md). Conserva el alcance médico por empresa, la distinción entre envío y comunicación y el vínculo con la revisión firmada. Verifica 301–304 con datos sintéticos. Los umbrales del piloto siguen en evaluación.

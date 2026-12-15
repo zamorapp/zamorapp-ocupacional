@@ -7,6 +7,8 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { AlertaClinica, ParaclinicoPedido } from "@/lib/alertas-tipos";
+import { fechaConDia, leerEvaluacion, tituloAlerta } from "@/lib/proxima-evaluacion";
+import { ProgramarEvaluacion } from "../proxima-evaluacion";
 import type { Item } from "@/lib/listas";
 import { cn } from "@/lib/utils";
 import { confirmar } from "@/components/app/confirmar";
@@ -39,7 +41,7 @@ export function FranjaAlertas({ alertas, consultaId, hoy, puedeRevisar, conResul
         <p key={a.id} className="flex items-start gap-2 px-1 text-xs text-muted-foreground">
           <Check className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           <span className="min-w-0">
-            {a.estado === "descartada" ? "Descartada" : a.automatica ? "Cerrada sola" : "Revisada"} hoy · {a.texto || a.paraclinicos.map((p) => p.nombre).join(", ")}
+            {a.estado === "descartada" ? "Descartada" : a.automatica ? "Cerrada sola" : "Revisada"} hoy · {tituloAlerta(a.texto) || a.paraclinicos.map((p) => p.nombre).join(", ")}
             {a.respuesta && <> · <span className="text-foreground/80">{a.respuesta}</span></>}
           </span>
         </p>
@@ -58,6 +60,7 @@ function Alerta({ a, consultaId, hoy, puedeRevisar, conResultado, onCambio }: {
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
   const largo = a.texto.length > 180;
+  const plan = leerEvaluacion(a.texto, a.revisarAntes);
 
   async function guardar(descartar: boolean) {
     setGuardando(true);
@@ -74,7 +77,7 @@ function Alerta({ a, consultaId, hoy, puedeRevisar, conResultado, onCambio }: {
       <div className="min-w-0 flex-1 space-y-1">
         <p>
           <span className="font-medium text-aviso-texto">Nota del {fechaCorta(a.creadaEl)}{a.autor && ` · ${a.autor}`}:</span>{" "}
-          {a.texto && <span className={cn(!verTodo && "line-clamp-3")}>{a.texto}</span>}
+          {a.texto && <span className={cn(!verTodo && "line-clamp-3")}>{tituloAlerta(a.texto)}</span>}
           {largo && (
             <button type="button" className="ml-1 text-xs font-medium text-primary hover:underline" onClick={() => setVerTodo((v) => !v)}>
               {verTodo ? "Ver menos" : "Ver todo"}
@@ -97,7 +100,7 @@ function Alerta({ a, consultaId, hoy, puedeRevisar, conResultado, onCambio }: {
         )}
         {a.revisarAntes && (
           <p className={cn("text-xs", a.revisarAntes <= hoy ? "font-medium text-alerta-texto" : "text-muted-foreground")}>
-            {a.revisarAntes < hoy ? `Vencida: revisar antes del ${fechaCorta(a.revisarAntes)}` : a.revisarAntes === hoy ? "Vence hoy" : `Revisar antes del ${fechaCorta(a.revisarAntes)}`}
+            {plan ? fechaConDia(plan.fecha) : a.revisarAntes < hoy ? `Vencida: revisar antes del ${fechaCorta(a.revisarAntes)}` : a.revisarAntes === hoy ? "Vence hoy" : `Revisar antes del ${fechaCorta(a.revisarAntes)}`}
           </p>
         )}
         {abierta && (
@@ -116,7 +119,7 @@ function Alerta({ a, consultaId, hoy, puedeRevisar, conResultado, onCambio }: {
       </div>
       {!abierta && (
         <div className="flex shrink-0 items-center gap-1">
-          <Button type="button" size="icon" variant="ghost" className="size-7" aria-label="Corregir la alerta" title="Corregir texto o fecha" onClick={() => setCorrigiendo(true)}><Pencil /></Button>
+          {(!plan || puedeRevisar) && <Button type="button" size="icon" variant="ghost" className="size-7" aria-label="Corregir la alerta" title="Corregir alerta" onClick={() => setCorrigiendo(true)}><Pencil /></Button>}
           {puedeRevisar ? (
             <Button type="button" size="sm" variant="outline" className="h-7 bg-background" onClick={() => setAbierta(true)}><Check /> Revisado</Button>
           ) : (
@@ -142,10 +145,13 @@ export function AlertasDejadas({ alertas, consultaId, puedeDescartar, onCambio }
         <p key={a.id} className="flex items-start gap-2 px-1 text-xs text-muted-foreground">
           <BellRing className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           <span className="min-w-0 line-clamp-2">
-            Para la próxima evaluación: {[a.texto, a.paraclinicos.length ? `pedir ${a.paraclinicos.map((p) => p.nombre).join(", ")}` : ""].filter(Boolean).join(" · ")}
-            {a.revisarAntes && ` · antes del ${fechaCorta(a.revisarAntes)}`}
+            {a.revisarAntes && leerEvaluacion(a.texto, a.revisarAntes)
+              ? <strong className="text-primary">{tituloAlerta(a.texto)} · {fechaConDia(a.revisarAntes)}</strong>
+              : <>Para la próxima evaluación: {[a.texto, a.paraclinicos.length ? `pedir ${a.paraclinicos.map((p) => p.nombre).join(", ")}` : ""].filter(Boolean).join(" · ")}
+                  {a.revisarAntes && ` · antes del ${fechaCorta(a.revisarAntes)}`}</>}
           </span>
-          <button type="button" className="shrink-0 font-medium text-primary hover:underline" onClick={() => setCorrigiendo(a)}>Corregir</button>
+          {(puedeDescartar || !leerEvaluacion(a.texto, a.revisarAntes)) &&
+            <button type="button" className="shrink-0 font-medium text-primary hover:underline" onClick={() => setCorrigiendo(a)}>Corregir</button>}
         </p>
       ))}
       {corrigiendo && <CorregirAlerta alerta={corrigiendo} onCerrar={() => setCorrigiendo(null)} puedeDescartar={puedeDescartar} consultaId={null} onGuardada={onCambio} />}
@@ -190,7 +196,7 @@ export function NuevaAlerta({ abierta, onCerrar, consultaId, paraclinicos, hoy, 
     <Dialog open={abierta} onOpenChange={(v) => !v && onCerrar()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader className="text-left">
-          <DialogTitle className="flex items-center gap-2"><BellRing className="size-5 text-aviso-texto" aria-hidden /> Alerta para la próxima evaluación</DialogTitle>
+          <DialogTitle className="flex items-center gap-2"><BellRing className="size-5 text-aviso-texto" aria-hidden /> Alerta privada o paraclínicos</DialogTitle>
           <DialogDescription>Sale arriba de la próxima consulta de este trabajador hasta que el médico la marque revisada. Solo la ve el personal de salud.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
@@ -280,6 +286,11 @@ export function CorregirAlerta({ alerta, onCerrar, puedeDescartar, consultaId = 
     if (!r.ok) return setError(r.mensaje);
     onGuardada({ ...alerta, estado: "descartada", respuesta: "Descartada al corregir", revisadaEnConsulta: consultaId, automatica: false });
     onCerrar();
+  }
+
+  if (alerta.consultaId && puedeDescartar && leerEvaluacion(alerta.texto, alerta.revisarAntes)) {
+    return <ProgramarEvaluacion consultaId={alerta.consultaId} onCerrar={onCerrar} onGuardada={onGuardada}
+      descarte={{ descartar, guardando, error }} />;
   }
 
   return (

@@ -71,6 +71,8 @@ import { RegistrarAccidente } from "./registrar-accidente";
 import { DatosTrabajador } from "./datos-trabajador";
 import { aplicarPerfilNormal, aplicarPlantilla, resumenPlantilla, type Plantilla } from "@/lib/plantillas";
 import { AlertasDejadas, FranjaAlertas, NuevaAlerta } from "./alertas";
+import { ProgramarEvaluacion } from "../proxima-evaluacion";
+import { leerEvaluacion } from "@/lib/proxima-evaluacion";
 import { EVENTO_DISTANCIA } from "./distancia";
 import type { AlertaClinica } from "@/lib/alertas-tipos";
 import { BotonPerfilNormal, FranjaAplicada, OfertaCopia, evaluacionNormal, evaluacionParaCopiar } from "./perfil-normal";
@@ -351,6 +353,8 @@ export function EditorConsulta({ inicial, trabajador, medico, firmadaEnSame = nu
   // Alertas para la próxima evaluación: las pendientes del trabajador y las dejadas o revisadas en esta consulta
   const [alertas, setAlertas] = useState(alertasIniciales);
   const [nuevaAlerta, setNuevaAlerta] = useState(false);
+  const [programando, setProgramando] = useState(false);
+  const programada = alertas.some(a => a.consultaId === d.id && a.estado !== "descartada" && leerEvaluacion(a.texto, a.revisarAntes));
   const cambiarAlerta = (a: AlertaClinica) => setAlertas((x) => x.some((y) => y.id === a.id) ? x.map((y) => (y.id === a.id ? a : y)) : [...x, a]);
   const alertaAmbar = alertas.some((a) => a.estado === "pendiente" && a.consultaId !== inicial.id);
   // Avisos que el médico decidió ignorar en esta consulta (no bloquean nada)
@@ -632,6 +636,12 @@ export function EditorConsulta({ inicial, trabajador, medico, firmadaEnSame = nu
     if (r.ok) setGuardado(JSON.stringify(d));
     return r.ok;
   };
+  // El plazo se cuenta desde la fecha guardada, incluso después de cambiar la fecha de atención.
+  const programar = () => iniciar(async () => {
+    const anterior = JSON.parse(guardado) as DatosConsulta;
+    if (!bloqueado && d.fecha !== anterior.fecha && !(await guardarAntes())) return;
+    setProgramando(true);
+  });
   // Paraclínicos: con la consulta cerrada solo se escriben resultados (guardar_resultados); firmada, solo lectura
   const modoParaclinicos: ModoParaclinicos = d.estado === "borrador" ? "editar" : d.estado === "cerrada" ? "resultados" : "lectura";
   const resultadosSinGuardar = JSON.stringify(d.paraclinicos) !== JSON.stringify((JSON.parse(guardado) as DatosConsulta).paraclinicos);
@@ -1046,7 +1056,8 @@ export function EditorConsulta({ inicial, trabajador, medico, firmadaEnSame = nu
               )}
               <DropdownMenuItem onSelect={duplicar}><CopyPlus /> Duplicar consulta</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setAccidente(true)}><HardHat /> Registrar accidente o enfermedad</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setNuevaAlerta(true)}><BellRing /> Alerta para la próxima evaluación</DropdownMenuItem>
+              {puedeRevisarAlertas && <DropdownMenuItem onSelect={programar}><BellRing /> Próxima evaluación</DropdownMenuItem>}
+              <DropdownMenuItem onSelect={() => setNuevaAlerta(true)}><BellRing /> Alerta privada o paraclínicos</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => window.dispatchEvent(new Event(EVENTO_DISTANCIA))}><Phone /> Consulta a distancia</DropdownMenuItem>
               {puedeEliminar && (
                 <>
@@ -1064,6 +1075,8 @@ export function EditorConsulta({ inicial, trabajador, medico, firmadaEnSame = nu
         )}
         <NuevaAlerta abierta={nuevaAlerta} onCerrar={() => setNuevaAlerta(false)} consultaId={d.id} paraclinicos={listas.paraclinico ?? []} hoy={hoy}
           onCreada={cambiarAlerta} />
+        {programando && <ProgramarEvaluacion consultaId={d.id} paciente={trabajador.nombre} onCerrar={() => setProgramando(false)}
+          onGuardada={a => { cambiarAlerta(a); setAviso({ ok: true, mensaje: "Próxima evaluación guardada." }); }} />}
         <RegistrarAccidente
           abierto={accidente}
           onAbierto={setAccidente}
@@ -1155,6 +1168,8 @@ export function EditorConsulta({ inicial, trabajador, medico, firmadaEnSame = nu
         <FranjaAlertas alertas={alertas} consultaId={d.id} hoy={hoy} puedeRevisar={puedeRevisarAlertas} onCambio={cambiarAlerta}
           conResultado={new Set(d.paraclinicos.filter((p) => p.resultado?.trim() || p.estado).map((p) => p.nombre.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim()))} />
         <AlertasDejadas alertas={alertas} consultaId={d.id} puedeDescartar={puedeRevisarAlertas} onCambio={cambiarAlerta} />
+        {puedeRevisarAlertas && !programada && <Button type="button" size="sm" variant="outline" className="mt-2 max-sm:h-11"
+          disabled={guardando} onClick={programar}><BellRing /> Próxima evaluación</Button>}
         {/* Falta resultado: solo avisa, no impide cerrar ni firmar (nunca dos franjas ámbar juntas) */}
         {pendientesResultado > 0 && d.estado !== "firmada" && !ignorarPendientes && paso !== "paraclinicos" && (
           <div className={cn("mt-2 flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm", alertaAmbar ? "bg-muted" : "bg-aviso/15")}>

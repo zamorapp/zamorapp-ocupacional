@@ -9,6 +9,7 @@ import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { esSinAntecedentes, type DatosConsulta, type Habito } from "@/lib/consultas-tipos";
 import { completarHabitos } from "@/lib/habitos";
 import type { ParaclinicoPedido } from "@/lib/alertas-tipos";
+import { PREFIJO_EVALUACION } from "@/lib/proxima-evaluacion";
 import { opciones } from "@/lib/listas";
 import { obtenerSesion } from "@/lib/sesion";
 import { invalidarEmpresas } from "@/lib/empresas";
@@ -62,6 +63,7 @@ export async function crearAlerta(consultaId: string, texto: string, paraclinico
   const sesion = await obtenerSesion();
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "Conecta Supabase para dejar alertas." };
   const limpio = texto.trim().slice(0, 500);
+  if (limpio.startsWith(PREFIJO_EVALUACION)) return { ok: false, mensaje: "Usa Próxima evaluación para programar un control." };
   const pedidos = paraclinicos.filter((p) => p?.nombre?.trim()).slice(0, 30).map((p) => ({ id: String(p.id), nombre: p.nombre.trim().slice(0, 200) }));
   if (!limpio && !pedidos.length) return { ok: false, mensaje: "Escribe qué revisar o elige un paraclínico." };
   if (revisarAntes && !/^\d{4}-\d{2}-\d{2}$/.test(revisarAntes)) return { ok: false, mensaje: "Fecha no válida." };
@@ -93,11 +95,13 @@ export async function revisarAlerta(alertaId: string, consultaId: string | null,
 export async function corregirAlerta(alertaId: string, texto: string, revisarAntes: string | null): Promise<Resultado> {
   const sesion = await obtenerSesion();
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "Conecta Supabase." };
+  if (texto.trim().startsWith(PREFIJO_EVALUACION)) return { ok: false, mensaje: "Usa Próxima evaluación para programar un control." };
   if (revisarAntes && !/^\d{4}-\d{2}-\d{2}$/.test(revisarAntes)) return { ok: false, mensaje: "Fecha no válida." };
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.from("alertas_clinicas")
     .update({ texto: texto.trim().slice(0, 500), revisar_antes: revisarAntes })
-    .eq("id", alertaId).eq("estado", "pendiente").select("id").maybeSingle();
+    .eq("org_id", sesion.orgId).eq("id", alertaId).eq("estado", "pendiente")
+    .not("texto", "like", PREFIJO_EVALUACION + "%").select("id").maybeSingle();
   if (error) {
     if (error.code === "42501") return { ok: false, mensaje: "La alerta la corrige quien la dejó o el médico." };
     if (error.code === "23514") return { ok: false, mensaje: "Escribe qué revisar (o deja paraclínicos pedidos)." };

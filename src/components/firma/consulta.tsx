@@ -122,7 +122,7 @@ export function FirmasConsulta(p:Datos) {
   const contenido={
     asistencia:quien+"\nConfirmo que recibí atención en la fecha indicada. Esta firma acredita mi asistencia. No autoriza a divulgar información médica.",
     consentimiento:quien+"\n"+campos.map((t,i)=>t+"\n"+texto[i].trim()).join("\n")+
-      "\nPude hacer preguntas y recibí respuestas que comprendo. Entiendo que puedo negarme o retirar mi consentimiento. Acepto voluntariamente la consulta descrita."+
+      "\nPude preguntar y entendí las respuestas. Autorizo al profesional a cargo a examinarme para evaluar mi salud dentro del alcance explicado. Puedo negarme o retirar mi consentimiento."+
       "\nEsta autorización se limita a lo explicado. No incluye procedimientos adicionales ni la entrega de mi historia clínica a la empresa.",
   };
   const listo=texto.every(s=>s.trim().length>=4&&!s.split(/\s+/).some(v=>v.length>60));
@@ -144,7 +144,7 @@ export function FirmasConsulta(p:Datos) {
   const registrado=guardadas.includes("consentimiento")||p.originales.some(a=>a.consulta_id===p.consultaId&&a.nombre.startsWith("firma-presencial-consentimiento-"));
   return <section className="space-y-3 rounded-xl border bg-card p-4">
     <h3 className="flex items-center gap-2 font-semibold"><ShieldCheck className="size-5 text-primary"/>Firma del trabajador</h3>
-    <p className="text-sm text-muted-foreground">Para una sola firma, elige Imprimir → Consulta médica (informe) al terminar. Completa el consentimiento y revisen juntos la hoja. Si ya se firmó el consentimiento por separado, se conserva y la firma final corresponde al informe.</p>
+    <p className="text-sm text-muted-foreground">Antes de examinar al trabajador, explícale el alcance y solicita su consentimiento. Al terminar, abre el informe para firmar juntos los documentos que revise. Puedes usar tu celular o el del trabajador.</p>
     {(!p.cedula||!p.medico||!p.nombre)&&<p className="text-sm text-alerta-texto">Completa el nombre, la cédula y el profesional a cargo antes de activar la firma.</p>}
     {registrado?control("consentimiento"):<details className="group rounded-lg border p-3">
       <summary className="cursor-pointer font-medium">Consentimiento informado antes de la consulta</summary>
@@ -156,6 +156,10 @@ export function FirmasConsulta(p:Datos) {
         </label>)}</div>
       {control("consentimiento")}
     </details>}
-    {control("asistencia")}
+    <details className="rounded-lg border p-3">
+      <summary className="cursor-pointer font-medium">Solo asistencia</summary>
+      <p className="my-2 text-sm text-muted-foreground">Úsala solo para acreditar que acudió. Este trazo no se coloca en el informe, la constancia de atención ni el consentimiento.</p>
+      {control("asistencia")}
+    </details>
   </section>;
 }
