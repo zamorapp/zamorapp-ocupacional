@@ -1,5 +1,6 @@
 "use server";
 
+import { sinAdministracion } from "@/lib/sesion-roles";
 import { revalidatePath } from "next/cache";
 import { invalidarEmpresas } from "@/lib/empresas";
 import { olvidar } from "@/lib/memo";
@@ -10,7 +11,7 @@ import { type Actual, type CampoNomina, type FilaNomina, planNomina } from "@/li
 import { obtenerSesion } from "@/lib/sesion";
 import { crearClienteServidor } from "@/lib/supabase/server";
 
-// Actualizar la nómina con la plantilla de RR. HH. (Cesar, 04-nov-2026). Solo administrador y personal de salud;
+// Actualizar la nómina con la plantilla de RR. HH. (Cesar, 04-nov-2026). Requiere autorización para nómina;
 // la base lo vuelve a exigir (aplicar_nomina) y solo en las empresas que el usuario ve.
 
 type Supabase = Awaited<ReturnType<typeof crearClienteServidor>>;
@@ -36,7 +37,7 @@ const aActual = (t: FilaBD): Actual => ({
 async function permiso(): Promise<{ error: string } | { orgId: string }> {
   const sesion = await obtenerSesion();
   if (sesion.demo || !sesion.orgId) return { error: "Conecta Supabase para actualizar la nómina." };
-  if (!(sesion.clinico || sesion.rol === "administrador")) return { error: "Solo el administrador o el personal de salud actualizan la nómina." };
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo) || !(sesion.clinico || sesion.rol === "administrador")) return { error: "Sin permiso para actualizar la nómina." };
   return { orgId: sesion.orgId };
 }
 

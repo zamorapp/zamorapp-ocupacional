@@ -27,12 +27,12 @@ type Grupo = { titulo: string; opciones: Opcion[] };
 // «Atender» y las secciones clínicas solo aparecen para el personal de salud.
 // También encuentra pantallas, pestañas, configuraciones y funciones (lib/atajos): «precios», «membrete», «nueva cita»…,
 // y empresas por su nombre. Sin escribir nada muestra los últimos atendidos de todas las empresas (personal de salud).
-type Props = { portal?: boolean; clinico?: boolean; rol?: string | null; empresas?: { id: string; nombre: string }[]; empresaActiva?: string | null };
+type Props = { titularAdministrativo?: boolean; portal?: boolean; clinico?: boolean; rol?: string | null; empresas?: { id: string; nombre: string }[]; empresaActiva?: string | null };
 
 // Hay texto sin números y alguna pantalla coincide
 const seccionesPrimero = (texto: string, nSecciones: number) => nSecciones > 0 && /\p{L}/u.test(texto) && !/\d/.test(texto);
 
-export function BuscadorGlobal({ portal = false, clinico = false, rol = null, empresas = [], empresaActiva = null }: Props) {
+export function BuscadorGlobal({ titularAdministrativo = false, portal = false, clinico = false, rol = null, empresas = [], empresaActiva = null }: Props) {
   const router = useRouter();
   const ruta = usePathname();
   const [abierto, setAbierto] = useState(false);
@@ -99,7 +99,7 @@ export function BuscadorGlobal({ portal = false, clinico = false, rol = null, em
 
   const grupos = useMemo<Grupo[]>(() => {
     const q = texto.trim();
-    const secciones: Opcion[] = buscarSecciones(texto, { portal, clinico, rol }).map((d) => ({ tipo: "ir" as const, ...d }));
+    const secciones: Opcion[] = buscarSecciones(texto, { portal, clinico, rol, titularAdministrativo }).map((d) => ({ tipo: "ir" as const, ...d }));
     const trabajadores: Opcion[] = pacientes.map((p) => ({ tipo: "paciente" as const, p }));
     if (!q) {
       // Sin texto: lo último atendido (a un toque) y luego el menú
@@ -109,13 +109,13 @@ export function BuscadorGlobal({ portal = false, clinico = false, rol = null, em
       ];
     }
     const n = normalizar(q);
-    const empresasHalladas: Opcion[] = portal || n.length < 2 ? [] : empresas.filter((e) => normalizar(e.nombre).includes(n)).slice(0, 4).map((e) => ({ tipo: "empresa" as const, e }));
+    const empresasHalladas: Opcion[] = !titularAdministrativo || n.length < 2 ? [] : empresas.filter((e) => normalizar(e.nombre).includes(n)).slice(0, 4).map((e) => ({ tipo: "empresa" as const, e }));
     const pantallas = { titulo: "Pantallas, funciones y configuración", opciones: secciones };
     const personas = { titulo: "Trabajadores", opciones: trabajadores };
     const compania = { titulo: "Empresas", opciones: empresasHalladas };
     // Con palabras («precios», «nueva cita») van primero las pantallas; con cédula, los trabajadores
     return seccionesPrimero(texto, secciones.length) ? [pantallas, compania, personas] : [personas, compania, pantallas];
-  }, [pacientes, recientes, texto, portal, clinico, rol, empresas]);
+  }, [pacientes, recientes, texto, portal, clinico, rol, empresas, titularAdministrativo]);
   const visibles = useMemo(() => grupos.filter((g) => g.opciones.length > 0), [grupos]);
   const opciones = useMemo(() => visibles.flatMap((g) => g.opciones), [visibles]);
   // Índice de la primera opción de cada grupo: ahí va su encabezado
@@ -149,9 +149,10 @@ export function BuscadorGlobal({ portal = false, clinico = false, rol = null, em
     iniciarApertura(async () => {
       setError(null);
       setPasando(null);
+      if (rol === "enfermeria") return ir(`/enfermeria?trabajador=${p.id}#nueva`);
       const r = await iniciarConsulta(p.id);
       if (r && !r.ok) {
-        if (r.empresaInactiva) setPasando(p);
+        if (r.empresaInactiva && titularAdministrativo) setPasando(p);
         // Inactivo: se abre su ficha, donde está «Reingresar»
         else if (r.inactivo) ir(`/pacientes/${p.id}`);
         else setError(r.mensaje);
@@ -185,7 +186,7 @@ export function BuscadorGlobal({ portal = false, clinico = false, rol = null, em
               if (e.key === "ArrowUp") { e.preventDefault(); setActivo((i) => Math.max(i - 1, 0)); }
               if (e.key === "Enter" && opciones[activo]) { e.preventDefault(); elegir(opciones[activo], e.ctrlKey || e.metaKey); }
             }}
-            placeholder={portal ? "Buscar trabajador o sección…" : ancho ? "Paciente, empresa o función (ej.: nueva cita)…" : "Paciente, empresa o función"}
+            placeholder={!portal && !titularAdministrativo ? "Paciente o función…" : portal ? "Buscar trabajador o sección…" : ancho ? "Paciente, empresa o función (ej.: nueva cita)…" : "Paciente, empresa o función"}
             aria-label="Buscar"
             role="combobox"
             aria-expanded="true"
@@ -197,7 +198,7 @@ export function BuscadorGlobal({ portal = false, clinico = false, rol = null, em
           <kbd className="hidden rounded border bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground sm:block">Esc</kbd>
         </label>
         {error && <p className="border-b bg-destructive/10 px-4 py-2 text-sm text-destructive">{error}</p>}
-        {pasando && (
+        {titularAdministrativo && pasando && (
           <div className="border-b p-2">
             <p className="px-1 pb-1.5 text-sm font-medium">{pasando.nombre} · <span className="font-mono text-xs">{pasando.cedula}</span></p>
             <PasarAEmpresa trabajadorId={pasando.id} empresaActual={pasando.empresa} empresas={empresas} alPasar={() => atender({ ...pasando, inactiva: false })} />
@@ -253,7 +254,7 @@ export function BuscadorGlobal({ portal = false, clinico = false, rol = null, em
                 </button>
               </p>
               {!portal && (
-                <RegistroRapido texto={texto} empresas={empresas} empresaActiva={empresaActiva} clinico={clinico} alListo={(href) => (href ? ir(href) : cerrar())} />
+                <RegistroRapido texto={texto} empresas={empresas} empresaActiva={empresaActiva} clinico={clinico && rol !== "enfermeria"} alListo={(href) => (href ? ir(href) : cerrar())} />
               )}
             </li>
           )}

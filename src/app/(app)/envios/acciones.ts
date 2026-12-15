@@ -1,5 +1,6 @@
 "use server";
 
+import { sinAdministracion } from "@/lib/sesion-roles";
 import { revalidatePath } from "next/cache";
 import { enviarLote, reintentarEnvios, revocarEnlace } from "@/lib/envios";
 import type { EntradaEnvio, ResultadoEnvio } from "@/lib/envios-tipos";
@@ -9,19 +10,27 @@ import { crearClienteServidor } from "@/lib/supabase/server";
 
 export type Resultado = { ok: boolean; mensaje: string };
 
+const SIN_ENVIOS = { ok: false, mensaje: "Tu rol no permite administrar los envíos." } as const;
+
 export async function enviar(entrada: EntradaEnvio): Promise<ResultadoEnvio> {
+  const sesion = await obtenerSesion();
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return SIN_ENVIOS;
   const r = await enviarLote(entrada);
   revalidatePath("/envios");
   return r;
 }
 
 export async function reintentar(ids: string[]): Promise<ResultadoEnvio> {
+  const sesion = await obtenerSesion();
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return SIN_ENVIOS;
   const r = await reintentarEnvios(ids);
   revalidatePath("/envios", "layout");
   return r;
 }
 
 export async function anularEnlace(envioId: string): Promise<Resultado> {
+  const sesion = await obtenerSesion();
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return SIN_ENVIOS;
   const error = await revocarEnlace(envioId);
   revalidatePath("/envios");
   return error ? { ok: false, mensaje: error } : { ok: true, mensaje: "Enlace anulado: ya no abre." };
@@ -32,6 +41,7 @@ const texto = (d: FormData, k: string) => String(d.get(k) ?? "").trim() || null;
 // Alta o edición de un contacto de la empresa. «recibe_consulta» solo lo marca el gerente médico o el administrador (lo valida la base).
 export async function guardarContacto(_: Resultado | null, d: FormData): Promise<Resultado> {
   const sesion = await obtenerSesion();
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return SIN_ENVIOS;
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "No disponible en modo demo." };
   const correo = texto(d, "correo")?.toLowerCase() ?? null;
   const telefono = texto(d, "telefono");
@@ -56,6 +66,8 @@ export async function guardarContacto(_: Resultado | null, d: FormData): Promise
 }
 
 export async function quitarContacto(id: string): Promise<Resultado> {
+  const sesion = await obtenerSesion();
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return SIN_ENVIOS;
   const supabase = await crearClienteServidor();
   const { error } = await supabase.from("empresa_contactos").update({ activo: false }).eq("id", id);
   revalidatePath("/envios");
@@ -70,6 +82,7 @@ const clave = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(
 // No duplica (misma empresa y mismo correo o teléfono). «Personal de salud» solo lo aplica quien puede autorizar.
 export async function importarContactos(filas: FilaContacto[]): Promise<Resultado> {
   const sesion = await obtenerSesion();
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return SIN_ENVIOS;
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "No disponible en modo demo." };
   if (filas.length > 2000) return { ok: false, mensaje: "Máximo 2000 contactos por archivo." };
   const autoriza = sesion.rol === "administrador" || sesion.rol === "gerente_medico";
@@ -114,6 +127,7 @@ export async function importarContactos(filas: FilaContacto[]): Promise<Resultad
 // Plantillas de correo: la general la cambia el gerente médico o el administrador; la de cada empresa, quien envía (lo valida la base)
 export async function guardarPlantilla(_: Resultado | null, d: FormData): Promise<Resultado> {
   const sesion = await obtenerSesion();
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return SIN_ENVIOS;
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "No disponible en modo demo." };
   const fila = {
     nombre: texto(d, "nombre") ?? "",
@@ -146,6 +160,8 @@ export async function guardarPlantilla(_: Resultado | null, d: FormData): Promis
 }
 
 export async function quitarPlantilla(id: string): Promise<Resultado> {
+  const sesion = await obtenerSesion();
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return SIN_ENVIOS;
   const supabase = await crearClienteServidor();
   const { error } = await supabase.from("plantillas_correo").update({ activo: false, predeterminada: false }).eq("id", id);
   revalidatePath("/envios", "layout");
@@ -153,4 +169,4 @@ export async function quitarPlantilla(id: string): Promise<Resultado> {
 }
 
 const traducir = (m: string) =>
-  m.includes("plantillas generales") ? "Solo el gerente médico o el administrador cambia las plantillas para todas las empresas." : m.includes("row-level security") ? "No tienes permiso para esa empresa." : m;
+  m.includes("plantillas generales") ? "Solo la cuenta titular puede cambiar las plantillas generales." : m.includes("row-level security") ? "No tienes permiso para esa empresa." : m;

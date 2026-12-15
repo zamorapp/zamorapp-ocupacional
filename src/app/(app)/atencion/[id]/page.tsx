@@ -65,7 +65,7 @@ export default async function Consulta({ params, searchParams }: { params: Promi
     demo ? null : siguienteEnEspera(),
   ]);
   if (!consulta) notFound();
-  if (desde_actividad === "1" && sesion.clinico && ["administrador", "gerente_medico"].includes(sesion.rol ?? "")) {
+  if (desde_actividad === "1" && sesion.clinico && sesion.titularAdministrativo) {
     await (await crearClienteServidor()).rpc("registrar_acceso", { p_trabajador: consulta.trabajador.id, p_consulta: id });
   }
   const contratoExterno = consulta.proyectoExternoId
@@ -80,7 +80,7 @@ export default async function Consulta({ params, searchParams }: { params: Promi
         <CardDescription>Lo que anotó enfermería después de leerla. Queda en la historia del trabajador.</CardDescription>
       </CardHeader>
       <CardContent>
-        <ListaAtenciones atenciones={notas} puedeBorrarTodo={sesion.rol === "administrador" || sesion.rol === "gerente_medico"} conConsulta={false} vacio="Enfermería no ha anotado nada en esta consulta." />
+        <ListaAtenciones atenciones={notas} puedeBorrarTodo={sesion.titularAdministrativo} conConsulta={false} vacio="Enfermería no ha anotado nada en esta consulta." />
       </CardContent>
     </Card>
   );
@@ -125,11 +125,11 @@ export default async function Consulta({ params, searchParams }: { params: Promi
       )}
       {/* Con la caché de 30 s, volver a esta consulta nunca abre el editor con lo de antes de guardar */}
       <FrescoAlVolver generada={`${consulta.datos.id}-${ahora()}`} cargando={<Cargando />}>
-        <EditorConsulta inicial={consulta.datos} trabajador={consulta.trabajador} medico={consulta.medico} firmadaEnSame={consulta.firmadaEnSame} listas={listas} adjuntos={adjuntos} envio={envio} puedeFirmar={puedeFirmar}
+        <EditorConsulta puedeFacturar={sesion.titularAdministrativo} inicial={consulta.datos} trabajador={consulta.trabajador} medico={consulta.medico} firmadaEnSame={consulta.firmadaEnSame} listas={listas} adjuntos={adjuntos} envio={envio} puedeFirmar={puedeFirmar}
           puedeEnviarTratamiento={puedeFirmar && !sesion.demo && !!sesion.orgId} versiones={versiones} historial={historial} plantillas={plantillas} nueva={consulta.nueva} pasoInicial={paso} duplicada={duplicada === "1"} declaraciones={declaraciones} siguiente={siguiente} hoy={hoyCaracas()} registrada={consulta.registrada} especialistas={especialistas}
           puedeCambiarFecha={["medico", "gerente_medico", "administrador"].includes(sesion.rol ?? "")} diasAvisoFecha={org.ajustes.dias_aviso_fecha_futura ?? 90}
           alertas={sesion.clinico ? alertas : []} puedeRevisarAlertas={sesion.clinico && ["medico", "gerente_medico", "administrador"].includes(sesion.rol ?? "")}
-          puedeEliminar={!sesion.demo && sesion.clinico && sesion.rol === "administrador"}
+          puedeEliminar={!sesion.demo && sesion.clinico && sesion.titularAdministrativo}
           notaRiesgos={org.ajustes.nota_riesgos_puesto ?? NOTA_RIESGOS_PUESTO} />
       </FrescoAlVolver>
       {notas.length > 0 && tarjetaNotas}

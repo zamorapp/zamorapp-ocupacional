@@ -115,6 +115,7 @@ type Props = {
   siguiente?: SiguienteCita | null;
   hoy: string; // día de hoy en Caracas según el servidor (no el de Windows)
   registrada: string; // día real en que se registró la consulta
+  puedeFacturar?: boolean;
   puedeCambiarFecha: boolean; // médico, gerente médico o administrador (como guardar_consulta)
   diasAvisoFecha?: number;
   alertas?: AlertaClinica[];
@@ -309,7 +310,7 @@ const numeroSigno = (v?: string) => {
 // Atajo visible solo en pantallas grandes (en el celular no hay teclado)
 const ATAJO_FIRMAR = <kbd className="ml-1 hidden rounded border border-current/30 px-1 text-[11px] font-normal opacity-80 lg:inline">Ctrl + Enter</kbd>;
 
-export function EditorConsulta({ inicial, trabajador, medico, firmadaEnSame = null, listas, adjuntos, envio, puedeFirmar, puedeEnviarTratamiento, versiones, historial, plantillas, nueva, pasoInicial, duplicada = false, declaraciones, siguiente = null, hoy, registrada, puedeCambiarFecha, diasAvisoFecha, alertas: alertasIniciales = [], puedeRevisarAlertas = false, puedeEliminar = false, notaRiesgos, especialistas = [] }: Props) {
+export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, medico, firmadaEnSame = null, listas, adjuntos, envio, puedeFirmar, puedeEnviarTratamiento, versiones, historial, plantillas, nueva, pasoInicial, duplicada = false, declaraciones, siguiente = null, hoy, registrada, puedeCambiarFecha, diasAvisoFecha, alertas: alertasIniciales = [], puedeRevisarAlertas = false, puedeEliminar = false, notaRiesgos, especialistas = [] }: Props) {
   const router = useRouter();
   // Consulta nueva con motivo ya elegido (p. ej. desde la cita): se precarga la plantilla de ese motivo
   const plantillaInicial = nueva && inicial.estado === "borrador" ? plantillaPara(plantillas, listas, inicial.motivoId) : null;
@@ -1277,14 +1278,14 @@ export function EditorConsulta({ inicial, trabajador, medico, firmadaEnSame = nu
                     <option value="derivada">Derivada</option>
                   </select>
                 </div>
-                <label className="flex items-start gap-2 self-start rounded-lg border px-3 py-2 text-sm sm:col-span-2">
+                {puedeFacturar && <label className="flex items-start gap-2 self-start rounded-lg border px-3 py-2 text-sm sm:col-span-2">
                   <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={d.consultaRapida === true}
                     onChange={(e) => set("consultaRapida", e.target.checked)} />
                   <span>
                     <span className="block font-medium">Consulta rápida sin cobro</span>
                     <span className="block text-xs text-muted-foreground">Queda en la historia y en la vigilancia. Se excluye de la relación administrativa y la facturación.</span>
                   </span>
-                </label>
+                </label>}
                 {/* Consulta externa o especializada: la especialidad entra al informe de vigilancia, como en el SAME */}
                 {(["EXT", "ESP"].includes(motivo?.codigo ?? "") || d.especialidad) && (
                   <div>

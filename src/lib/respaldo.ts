@@ -41,9 +41,9 @@ async function relojYFuente(): Promise<{ ahora: number; enCopia: boolean }> {
 }
 const ahoraFiable = async () => (await relojYFuente()).ahora;
 
-// Solo administrador y gerente médico (la función de la base devuelve null a los demás)
+// Solo la cuenta titular (la función de la base devuelve null a los demás)
 export async function estadoRespaldo(sesion: Sesion): Promise<EstadoRespaldo | null> {
-  if (sesion.demo || (sesion.rol !== "administrador" && sesion.rol !== "gerente_medico")) return null;
+  if (sesion.demo || !sesion.titularAdministrativo) return null;
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc("estado_respaldo");
   if (error || !data) return null;
@@ -90,7 +90,7 @@ export type PruebaRestauracion = { estado: Estado; titulo: string; detalle: stri
 // Pantalla Configuración › Respaldos: la última prueba de que la copia se abre y se restaura (restauracion_probada)
 export async function pruebaRestauracion(sesion: Sesion): Promise<PruebaRestauracion | null> {
   if (sesion.demo) return { estado: "ok", titulo: "La copia se abre y se restaura", detalle: "Probado hace 3 días con la copia de Google Drive." };
-  if (sesion.rol !== "administrador" && sesion.rol !== "gerente_medico") return null;
+  if (!sesion.titularAdministrativo) return null;
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc("estado_respaldo");
   if (error || !data) return null;

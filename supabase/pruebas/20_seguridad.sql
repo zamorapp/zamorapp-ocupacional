@@ -11,7 +11,11 @@ select 'Medico-A ve aptitudes de B (debe 0): ' || count(*) from public.aptitudes
 select 'Medico-A ve consultas de B (debe 0): ' || count(*) from public.consultas where empresa_id='20000000-0000-0000-0000-00000000000b';
 select 'Medico-A ve su borrador A (debe 1): ' || count(*) from public.consultas where empresa_id='20000000-0000-0000-0000-00000000000a';
 do $$ begin perform public.depurar_nomina('20000000-0000-0000-0000-00000000000b', '2025-01-01', false); raise notice 'Medico-A depuró nómina de B: PERMITIDO (falla)'; exception when others then raise notice 'Medico-A depurar nómina de B: bloqueado (ok)'; end $$;
-select 'Medico-A cuenta depuración sin empresa (debe 0, A tiene consulta reciente): ' || public.depurar_nomina(null, '2025-01-01', false);
+do $$ begin
+  perform public.depurar_nomina(null, '2025-01-01', false);
+  raise notice 'FALLA: un médico depuró la nómina sin ser el titular';
+exception when raise_exception then if sqlerrm <> 'Sin permiso para depurar la nómina' then raise; end if; raise notice 'médico sin depuración (debe 1): 1';
+end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false) \g /dev/null
 select 'Admin ve diagnosticos (debe 1): ' || count(*) from public.diagnosticos;
 reset role;

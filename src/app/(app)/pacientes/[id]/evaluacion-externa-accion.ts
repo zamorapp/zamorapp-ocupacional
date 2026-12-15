@@ -14,6 +14,7 @@ export async function registrarEvaluacionExterna(trabajadorId: string, formulari
   if (sesion.demo || !sesion.clinico || !["administrador", "gerente_medico", "medico"].includes(sesion.rol ?? "")) {
     return { mensaje: "Tu cuenta no puede registrar evaluaciones externas." };
   }
+  if (importe && !sesion.titularAdministrativo) return { mensaje: "Solo el titular registra importes." };
   if (!uuid.test(trabajadorId) || !uuid.test(adjunto) || (proyecto && !uuid.test(proyecto))
     || !/^\d{4}-\d{2}-\d{2}$/.test(campo("fecha")) || (importe && !/^\d{1,8}(?:\.\d{1,2})?$/.test(importe))) {
     return { mensaje: "Revisa el PDF, la fecha, el contrato y el importe." };

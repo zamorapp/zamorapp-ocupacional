@@ -111,7 +111,7 @@ export default async function FichaPaciente({ params, searchParams }: Props) {
   const verSalud = sesion.demo || ["administrador", "gerente_medico", "medico", "enfermeria", "recepcion"].includes(sesion.rol ?? "");
   // Notificación de riesgos del puesto (LOPCYMAT art. 56.3)
   const conBase = !sesion.demo && Boolean(sesion.orgId);
-  const ambitos = conBase && sesion.rol === "administrador" && t.empresaId
+  const ambitos = conBase && sesion.titularAdministrativo && t.empresaId
     ? await crearClienteServidor().then(async db => {
         const empresaId = t.empresaId!;
         const [config, proyectos, sedes, asignaciones] = await Promise.all([
@@ -160,12 +160,12 @@ export default async function FichaPaciente({ params, searchParams }: Props) {
   // «Enviar enlace» (Cesar, 06-nov): al trabajador ya registrado, para que pida su consulta solo con su cédula y el motivo
   const enviaEnlace = conBase && verSalud && !fuera;
   const listasEnlace = enviaEnlace ? await opciones(sesion.orgId, ["motivo_consulta", "grupo_paraclinicos", "paraclinico", "recomendacion_paciente"]) : null;
-  const empresasActivas = conBase && !esRolEmpresa(sesion.rol) && (t.empresaInactiva || fuera)
+  const empresasActivas = conBase && sesion.titularAdministrativo && (t.empresaInactiva || fuera)
     ? (await listarEmpresas()).map((e) => ({ id: e.id, nombre: e.razonSocial }))
     : null;
   const pasarA = t.empresaInactiva && !fuera ? empresasActivas : null;
   // Inactivar: lo decide el servicio de salud (la base también lo exige)
-  const puedeInactivar = conBase && !fuera && (sesion.clinico || sesion.rol === "administrador");
+  const puedeInactivar = conBase && sesion.rol !== "enfermeria" && !fuera && (sesion.clinico || sesion.rol === "administrador");
   const periodos = conBase ? await periodosDeTrabajador(t.id) : [];
 
   return (
@@ -196,7 +196,7 @@ export default async function FichaPaciente({ params, searchParams }: Props) {
             </p>
             <p className="mt-1 truncate text-sm">
               {t.cargo}{t.cargo && t.empresa && " · "}
-              {t.empresaId && !sesion.demo && !esRolEmpresa(sesion.rol)
+              {t.empresaId && !sesion.demo && sesion.titularAdministrativo
                 ? <Link href={`/empresas/${t.empresaId}`} className="underline-offset-2 hover:underline">{t.empresa}</Link>
                 : t.empresa}
               {t.empresaInactiva && <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">Empresa inactiva</span>}
@@ -232,7 +232,7 @@ export default async function FichaPaciente({ params, searchParams }: Props) {
                   <BotonConsulta trabajadorId={t.id} habilitado={!sesion.demo && t.estado !== "inactivo"} distancia={emiteIndicacion} />
                 )}
                 {emiteIndicacion && <EvaluacionExterna trabajadorId={t.id} hoy={hoyCaracas()}
-                  puedeFacturar={sesion.rol === "administrador" || sesion.rol === "gerente_medico"}
+                  puedeFacturar={sesion.titularAdministrativo}
                   documentos={adjuntos.filter(a => a.tipo_mime === "application/pdf").map(({ id, nombre }) => ({ id, nombre }))}
                   proyectos={(proyectosExterna?.data ?? []).map(p => ({ id: p.id, nombre: `${p.contrato} · ${p.nombre}` }))}
                 />}
@@ -251,7 +251,7 @@ export default async function FichaPaciente({ params, searchParams }: Props) {
                     ? <EnvioPaciente consultas={consultasGuardadas.map((c) => ({ id: c.id, fecha: c.fecha, hora: c.hora, motivo: c.motivo ?? "Sin motivo", estado: ETIQUETA_ESTADO_CONSULTA[c.estado] }))}
                         consultarHistorial={consultasGuardadas.length === 100 ? t.id : undefined}
                         servicio={sesion.organizacion} preparacion={preparacion} />
-                    : preparacion && <EnlacePaciente {...preparacion} />;
+                    : preparacion && <EnlacePaciente sinGestion={!sesion.titularAdministrativo} {...preparacion} />;
                 })()}
                 {sesion.clinico && (
                   <Button variant="outline" asChild className="flex-1 xl:flex-none">
@@ -269,7 +269,7 @@ export default async function FichaPaciente({ params, searchParams }: Props) {
         </CardContent>
       </Card>
 
-      {(ambitos || fuera || pasarA || (!esRolEmpresa(sesion.rol) && (puedeInactivar || (!sesion.demo && sesion.clinico && sesion.rol === "administrador")))) && (
+      {sesion.titularAdministrativo && (ambitos || fuera || pasarA || (!esRolEmpresa(sesion.rol) && (puedeInactivar || (!sesion.demo && sesion.clinico && sesion.rol === "administrador")))) && (
         <PanelAdministracion>
           {ambitos && (ambitos.error ? <p role="alert" className="text-sm text-destructive">No se pudieron cargar los proyectos y las sucursales.</p> : <>
             <FormAmbito empresaId={ambitos.empresaId} trabajadorId={t.id} proyectos={ambitos.proyectos} sedes={ambitos.sedes} hoy={hoyCaracas()} />

@@ -35,11 +35,13 @@ do $$ begin insert into public.suscripciones_push (org_id, usuario_id, endpoint,
  raise notice 'RR. HH. inserta directo: FALLA'; exception when insufficient_privilege then raise notice 'sin insertar directo (ok)'; end $$;
 -- Con clave errada: nada; con la clave del servidor y su empresa: el celular del médico
 select 'clave errada: nadie (debe 0): ' || count(*) from public.suscripciones_para_aviso('20000000-0000-0000-0000-00000000000a', repeat('x', 40));
-select 'clave del servidor: administrador y médico (debe 2): ' || count(*) from public.suscripciones_para_aviso('20000000-0000-0000-0000-00000000000a', repeat('k', 40));
-select 'empresa ajena: nadie (debe 0): ' || count(*) from public.suscripciones_para_aviso('20000000-0000-0000-0000-00000000000b', repeat('k', 40));
+select 'sin ruta solo se avisa al titular (debe 1): ' || count(*) from public.suscripciones_para_aviso('20000000-0000-0000-0000-00000000000a', repeat('k', 40));
+select 'gestión solo para el titular (debe 1): ' || count(*) from public.suscripciones_para_aviso('20000000-0000-0000-0000-00000000000a', repeat('k', 40), '/solicitudes');
+select 'clave del servidor: administrador y médico (debe 2): ' || count(*) from public.suscripciones_para_aviso('20000000-0000-0000-0000-00000000000a', repeat('k', 40), '/atencion');
+select 'empresa ajena: nadie (debe 0): ' || count(*) from public.suscripciones_para_aviso('20000000-0000-0000-0000-00000000000b', repeat('k', 40), '/atencion');
 -- Suscripción vencida: se borra solo con la clave
 select public.quitar_suscripcion_vencida('20000000-0000-0000-0000-00000000000a', 'https://push.ejemplo/medico', repeat('x', 40)) \g /dev/null
-select 'sin clave no se borra (debe 2): ' || count(*) from public.suscripciones_para_aviso('20000000-0000-0000-0000-00000000000a', repeat('k', 40));
+select 'sin clave no se borra (debe 2): ' || count(*) from public.suscripciones_para_aviso('20000000-0000-0000-0000-00000000000a', repeat('k', 40), '/atencion');
 select public.quitar_suscripcion_vencida('20000000-0000-0000-0000-00000000000a', 'https://push.ejemplo/medico', repeat('k', 40)) \g /dev/null
 reset role;
 select 'vencida borrada (debe 1): ' || count(*) from public.suscripciones_push;

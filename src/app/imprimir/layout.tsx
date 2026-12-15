@@ -1,3 +1,7 @@
+import { rutaPermitidaPorRol } from "@/lib/acceso-enfermeria";
+import { headers } from "next/headers";
+import { notFound } from "next/navigation";
+import { obtenerSesion } from "@/lib/sesion";
 import localFont from "next/font/local";
 import { AjusteHojas } from "./ajuste-hojas";
 
@@ -11,7 +15,11 @@ const plexMono = localFont({
   ],
 });
 
-export default function LayoutImprimir({ children }: { children: React.ReactNode }) {
+export default async function LayoutImprimir({ children }: { children: React.ReactNode }) {
+  const ruta = (await headers()).get("x-ruta") ?? "";
+  const { demo, rol, titularAdministrativo } = await obtenerSesion();
+  const ensayo = demo && process.env.ZAMORAPP_PRUEBA_IMPRESION === "1" && /^\/imprimir\/prueba\/[a-z-]+$/.test(ruta);
+  if (!ensayo && !rutaPermitidaPorRol(rol, ruta, titularAdministrativo)) notFound();
   // tema-claro: las hojas son papel blanco; sus controles (Nº, fechas, casillas) se leen igual en tema oscuro
   return <div className={`tema-claro bg-background text-foreground ${publicSans.variable} ${plexMono.variable}`}>{children}<AjusteHojas /></div>;
 }

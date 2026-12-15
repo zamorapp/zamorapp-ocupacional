@@ -115,8 +115,10 @@ export class Replica {
 
   // Si cambia el rol o las empresas permitidas del usuario, lo visible cambia: se repite la copia completa.
   async #vigilarPermisos(uid) {
-    const filas = await this.nube.leer(uid, `miembros?usuario_id=eq.${uid}&select=org_id,rol,empresas_permitidas,acceso_clinico,activo`);
-    const huella = crypto.createHash("sha256").update(JSON.stringify(filas)).digest("hex");
+    const filas = await this.nube.leer(uid, `miembros?usuario_id=eq.${uid}&select=org_id,rol,empresas_permitidas,acceso_clinico,activo,permisos_portal`);
+    // El valor nulo conserva la huella anterior. Una lista vacía significa revocación y sí debe cambiarla.
+    const permisos = filas.map((m) => ({ ...m, permisos_portal: m.permisos_portal ?? undefined }));
+    const huella = crypto.createHash("sha256").update(JSON.stringify(permisos)).digest("hex");
     const anterior = this.estado.d.firmasPermisos[uid];
     if (anterior && anterior !== huella) {
       this.registro("[réplica] cambiaron los permisos: se repite la copia completa");
@@ -144,6 +146,36 @@ export class Replica {
     }
   }
 
+  // En una PC compartida la sesión que descarga puede ver solo su propia ficha.
+  // Las demás cuentas confirmadas recuperan cada una su fila con su propia
+  // sesión, sin ampliar la lectura de quien está sincronizando ni usar roles guardados.
+  async #otrasCuentas(uid, tabla, presentes) {
+    const org = this.estado.d.equipo.org_id;
+    const filas = [];
+    for (const [otro, u] of Object.entries(this.estado.d.usuarios)) {
+      if (otro === uid || presentes.has(otro) || !u.nube || u.bloqueado || u.requiereNube) continue;
+      const miembros = await this.nube.leer(otro, `miembros?usuario_id=eq.${otro}&org_id=eq.${org}&activo=is.true&select=*`);
+      const propia = miembros.find((m) => m.usuario_id === otro && m.org_id === org && m.activo);
+      if (!propia) continue;
+      if (tabla === "public.miembros") filas.push(propia);
+      // Los roles externos no están autorizados a pedir una instantánea del equipo.
+      else if (ROLES_ACCESO_AMPLIO.includes(propia.rol)) {
+        // La instantánea aplica las columnas permitidas y obtiene la firma a través
+        // de firma_sello. No se pueden consultar directamente todas las columnas.
+        const eq = this.estado.d.equipo;
+        let despues = null;
+        for (;;) {
+          const r = await this.nube.rpc(otro, "instantanea", { p_equipo: eq.id, p_secreto: eq.secreto, p_tabla: tabla, p_despues: despues, p_limite: 2000 });
+          const perfil = r.filas.find((p) => p.id === otro);
+          if (perfil) filas.push(perfil);
+          if (perfil || !r.ultimo || r.filas.length < 2000) break;
+          despues = r.ultimo;
+        }
+      }
+    }
+    return filas;
+  }
+
   async #copiaCompleta(c, uid) {
     const eq = this.estado.d.equipo;
     const tablas = [...await this.#tablasSync(c), ...CATALOGOS];
@@ -156,6 +188,7 @@ export class Replica {
       for (const tabla of tablas) {
         let despues = null;
         const conId = await this.#tieneId(c, tabla);
+        const presentes = ["public.miembros", "public.perfiles"].includes(tabla) ? new Set() : null;
         await c.query(`delete from ${this.#seguro(tabla)}`);
         // La copia completa es la verdad de la nube: las versiones anotadas se rehacen con lo que baja (si la nube volvió
         // a una versión anterior, la fila no queda congelada). Las filas con un cambio por subir conservan su base.
@@ -165,9 +198,15 @@ export class Replica {
           const r = await this.nube.rpc(uid, "instantanea", { p_equipo: eq.id, p_secreto: eq.secreto, p_tabla: tabla, p_despues: despues, p_limite: 2000 });
           if (seq === null) seq = r.seq;
           if (r.filas.length) await this.#insertar(c, tabla, r.filas);
+          if (presentes) for (const fila of r.filas) presentes.add(tabla === "public.miembros" ? fila.usuario_id : fila.id);
           this.progreso.filas += r.filas.length;
           if (!conId || !r.ultimo || r.filas.length < 2000) break;
           despues = r.ultimo;
+        }
+        if (presentes) {
+          const propias = await this.#otrasCuentas(uid, tabla, presentes);
+          if (propias.length) await this.#insertar(c, tabla, propias);
+          this.progreso.filas += propias.length;
         }
         this.progreso.hechas += 1;
       }
@@ -208,7 +247,10 @@ export class Replica {
     const antes = (this.estado.d.huellaCatalogos ??= {});
     let fallo = false;
     for (const [tabla, huella] of Object.entries(huellas || {})) {
-      if (!CATALOGOS.includes(tabla) || antes[tabla] === huella) continue;
+      // La versión anterior pudo guardar la huella sin tener la columna de titularidad
+      // o sin recuperar los perfiles de las otras sesiones de la PC. Releer una vez.
+      const vigente = tabla === "public.organizaciones" || tabla === "public.perfiles" ? `titular-v1:${huella}` : huella;
+      if (!CATALOGOS.includes(tabla) || antes[tabla] === vigente) continue;
       // Un catálogo que falla (corte, dato que la copia no acepta) no frena a los demás ni al ciclo: queda con su huella
       // vieja y se reintenta en el ciclo siguiente, sin esperar los 2 min (Analizar, #228)
       try {
@@ -220,6 +262,7 @@ export class Replica {
           if (!r.ultimo || r.filas.length < 2000) break;
           despues = r.ultimo;
         }
+        if (tabla === "public.perfiles") filas.push(...await this.#otrasCuentas(uid, tabla, new Set(filas.map((p) => p.id))));
         const t = this.#seguro(tabla);
         const conId = await this.#tieneId(c, t);
         await enTransaccion(c, async () => {
@@ -227,7 +270,7 @@ export class Replica {
           else await c.query(`delete from ${t}`);
           if (filas.length) await this.#insertar(c, t, filas);
         });
-        antes[tabla] = huella;
+        antes[tabla] = vigente;
         this.estado.guardar();
         this.registro(`[réplica] catálogo ${tabla} al día (${filas.length} filas)`);
       } catch (e) {

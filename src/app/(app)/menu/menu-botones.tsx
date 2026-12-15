@@ -12,17 +12,17 @@ import { normalizar } from "@/lib/atajos";
 import { CambiarVistaMenu } from "@/components/app/boton-vista-menu";
 import { cn } from "@/lib/utils";
 
-type Props = { nombre: string; portal: boolean; clinico: boolean; rol: string | null };
+type Props = { titularAdministrativo: boolean; nombre: string; portal: boolean; clinico: boolean; rol: string | null };
 
 // Solo en el programa de escritorio: la lista de conflictos vive en esa PC
 const CONFLICTOS = { href: "/conflictos", titulo: "Conflictos y rechazados", icono: GitCompareArrows, descripcion: "Lo que la nube no aceptó desde esta PC, para revisarlo" };
 
-export function MenuBotones({ nombre, portal, clinico, rol }: Props) {
+export function MenuBotones({ nombre, portal, clinico, rol, titularAdministrativo }: Props) {
   const router = useRouter();
   const [texto, setTexto] = useState("");
   const [aviso, setAviso] = useState("");
-  const casos = useCasosBandeja().length;
-  const grupos = useMemo(() => gruposDeBotones({ portal, clinico, rol }, ESCRITORIO && !portal ? [CONFLICTOS] : []), [portal, clinico, rol]);
+  const casos = useCasosBandeja(titularAdministrativo).length;
+  const grupos = useMemo(() => gruposDeBotones({ portal, clinico, rol, titularAdministrativo }, ESCRITORIO && titularAdministrativo ? [CONFLICTOS] : []), [portal, clinico, rol, titularAdministrativo]);
 
   // Filtro al escribir: título, descripción o cualquiera de sus atajos
   const q = normalizar(texto.trim());

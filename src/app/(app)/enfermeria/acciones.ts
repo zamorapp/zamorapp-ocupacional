@@ -135,7 +135,7 @@ export async function cumplirOrden(id: string, nota: string): Promise<Resultado>
 export async function guardarDecision(clave: ClaveDecisionEnfermeria, valor: boolean): Promise<Resultado> {
   const sesion = await obtenerSesion();
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "En modo demo no se guardan datos." };
-  if (sesion.rol !== "administrador" && sesion.rol !== "gerente_medico") return { ok: false, mensaje: "Solo el administrador o el gerente médico cambian esta decisión." };
+  if (!sesion.titularAdministrativo || (sesion.rol !== "administrador" && sesion.rol !== "gerente_medico")) return { ok: false, mensaje: "Solo el administrador o el gerente médico cambian esta decisión." };
   if (!CLAVES_DECISION_ENFERMERIA.includes(clave)) return { ok: false, mensaje: "Opción desconocida." };
   const supabase = await crearClienteServidor();
   // Solo cambia esa clave en la base (no reescribe los demás ajustes)

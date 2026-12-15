@@ -1,3 +1,4 @@
+import { obtenerSesion } from "@/lib/sesion";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -34,7 +35,8 @@ export default async function ReporteSame({ params, searchParams }: Props) {
   const [{ tipo }, q] = await Promise.all([params, searchParams]);
   // Aptitud: contactos y plantillas del envío no dependen del listado; se piden a la vez (un viaje menos)
   // (misma empresa que usa el listado: la de la URL o, si no hay, la activa)
-  const idPrevio = tipo === "aptitud" ? (q.empresa ?? (await empresaActivaId())) : null;
+  const { titularAdministrativo } = await obtenerSesion();
+  const idPrevio = titularAdministrativo && tipo === "aptitud" ? (q.empresa ?? (await empresaActivaId())) : null;
   const extras = idPrevio ? Promise.all([listarContactos(idPrevio), listarPlantillas()]) : null;
   extras?.catch(() => null);
   const l = await cargarListado(tipo, q);
@@ -42,7 +44,7 @@ export default async function ReporteSame({ params, searchParams }: Props) {
   const { def, periodo, empresa } = l;
   const enlace = parametrosListado(q, empresa?.id ?? null).toString();
   // Aptitud emitida de una empresa: lista para marcar y sacar las constancias en un solo PDF
-  const lote = def.clave === "aptitud" && empresa && l.listo && !l.sinAccesoClinico && l.filas.length > 0;
+  const lote = titularAdministrativo && def.clave === "aptitud" && empresa && l.listo && !l.sinAccesoClinico && l.filas.length > 0;
   const previos = lote && empresa && empresa.id === idPrevio ? await extras : null;
   const [estados, contactos, plantillas] = lote && empresa
     ? await Promise.all([estadosDeLote(l.filas.map((f) => String(f.id))), ...(previos ?? [listarContactos(empresa.id), listarPlantillas()])] as const)

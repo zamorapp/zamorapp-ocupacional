@@ -1,3 +1,5 @@
+import { rutaPermitidaPorRol } from "@/lib/acceso-enfermeria";
+import { obtenerSesion } from "@/lib/sesion";
 import writeXlsxFile, { type Row, type Sheet } from "write-excel-file/node";
 import { datosOrganizacion } from "@/lib/organizacion";
 import { cargarListado, type ConsultaReporte } from "@/lib/reportes-listados";
@@ -11,6 +13,11 @@ const nombreArchivo = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").
 // Excel del reporte: mismas filas y filtros que la pantalla, con fechas y números reales (se pueden sumar y filtrar)
 export async function GET(req: Request, { params }: { params: Promise<{ tipo: string }> }) {
   const { tipo } = await params;
+  const sesion = await obtenerSesion();
+  const ruta = `/reportes/${encodeURIComponent(tipo)}/excel`;
+  if (!rutaPermitidaPorRol(sesion.rol, ruta, sesion.titularAdministrativo)) {
+    return new Response("Sin permiso para exportar este reporte.", { status: 403 });
+  }
   const q = Object.fromEntries(new URL(req.url).searchParams) as ConsultaReporte;
   const [l, org] = await Promise.all([cargarListado(tipo, q), datosOrganizacion()]);
   if (!l) return new Response("Reporte no encontrado", { status: 404 });

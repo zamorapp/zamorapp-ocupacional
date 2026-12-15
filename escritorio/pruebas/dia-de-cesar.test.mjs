@@ -132,7 +132,7 @@ test("día 1 con internet: registrar la PC, copia completa, bloque de números, 
   assert.ok(estado.d.copiaCompleta, replicaObj.error || "sin copia completa");
   assert.equal(await bloquesObj.reponer(), true, bloquesObj.ultimoError || "");
   [bloque1] = await enLocal("select desde, hasta from local.bloques order by id desc limit 1");
-  assert.equal((await pedir("/zamorapp/estado")).json.numerosLibres, 100);
+  assert.equal((await pedir("/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } })).json.numerosLibres, 100);
   const [pv] = await enLocal("select has_table_privilege('authenticated','public.trabajadores','insert') as ins, has_table_privilege('authenticated','clinico.consultas','insert') as cons, (select count(*)::int from sync.tablas where subible) as subibles");
   assert.deepEqual(pv, { ins: true, cons: true, subibles: pv.subibles }, JSON.stringify(pv));
   externa = fs.mkdtempSync(path.join(os.tmpdir(), "drive-dia-"));
@@ -151,7 +151,7 @@ test("día 2 sin internet y con Windows un año atrás: la hora no retrocede y s
   nube.estado.caida = true;
   await nubeObj.comprobar();
   nubeObj.reloj.arranque(nubeObj.enLinea);
-  const e = (await pedir("/zamorapp/estado")).json;
+  const e = (await pedir("/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } })).json;
   assert.equal(e.enLinea, false);
   assert.equal(e.horaSinAncla, true);
   assert.ok(Date.parse(e.hora) >= piso - 1000, `la hora (${e.hora}) no retrocede al año pasado`);
@@ -190,7 +190,7 @@ test("día 2: tres pacientes nuevos con números del bloque, consultas cerradas 
     assert.ok([200, 201].includes(fila.status), JSON.stringify(fila.json));
     rutas.push(ruta);
   }
-  assert.equal((await pedir("/zamorapp/estado")).json.numerosLibres, 97);
+  assert.equal((await pedir("/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } })).json.numerosLibres, 97);
   const [b] = await enLocal("select count(*)::int as n from local.bandeja where estado = 'pendiente'");
   assert.ok(b.n >= 9, `bandeja con pacientes, consultas, diagnósticos, aptitudes y adjuntos: ${b.n}`);
   const [hv] = await enLocal("select count(*)::int as n from local.bandeja where estado = 'pendiente' and hora_verificada");
@@ -210,7 +210,7 @@ test("día 2: firmar y enviar esperan a internet (sin bloquear al médico)", { s
   anotar(`firmar sin internet y sin ancla → ${fi.status} «${fi.json?.message}»: la PC solo firma con la hora verificada (public.ahora, hora-anclada)`);
   const [c] = await enLocal("select estado from clinico.consultas where id = $1", [consultas[0]]);
   assert.equal(c.estado, "cerrada", "la consulta sigue cerrada, lista para firmar");
-  const env = await pedir("/rest/v1/envios", { metodo: "POST", token: tokenMed, cabeceras: { Prefer: "return=representation" }, cuerpo: {
+  const env = await pedir("/rest/v1/envios", { metodo: "POST", token: tokenAdmin, cabeceras: { Prefer: "return=representation" }, cuerpo: {
     org_id: ORG, empresa_id: EMPRESA, fecha_lote: "2026-10-29", canal: "correo", destinatario: "rrhh@empresa-a.com", consultas: [consultas[0]],
     documentos: ["constancia"], asunto: "Evaluaciones de hoy", mensaje: "Adjunto las evaluaciones realizadas el día de hoy", estado: "enviando" } });
   // Con la cola (#120) los envíos se guardan en la PC: la base local aplica las mismas reglas y una consulta sin firmar no sale
@@ -224,7 +224,7 @@ test("vuelve internet: sincroniza sin conflictos, firma, envía y respalda base 
   nubeObj.reloj.fecha = () => Date.now();
   const { sincronizar } = { sincronizar: respaldoObj.sincronizar };
   await sincronizar();
-  const e = (await pedir("/zamorapp/estado")).json;
+  const e = (await pedir("/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } })).json;
   assert.equal(e.enLinea, true); assert.equal(e.horaSinAncla, false); assert.equal(e.arranquesSinNube, 0);
   assert.equal(e.bandeja.pendientes, 0, JSON.stringify(e.bandeja));
   assert.equal(e.bandeja.conflictos, 0, JSON.stringify(await bandejaObj.lista()));
@@ -244,9 +244,12 @@ test("vuelve internet: sincroniza sin conflictos, firma, envía y respalda base 
   const [f] = await enLocal("select count(*)::int as n from clinico.consultas where id = any($1) and estado = 'firmada' and firmada_en is not null", [consultas]);
   assert.equal(f.n, 3, "las tres firmadas en la copia local");
   // Enviar por WhatsApp (estado «enlace»): se guarda en la PC y la bandeja lo sube con la próxima sincronía
-  const env = await pedir("/rest/v1/envios", { metodo: "POST", token: tokenMed, cabeceras: { Prefer: "return=representation" }, cuerpo: {
+  const enviarLote = (token) => pedir("/rest/v1/envios", { metodo: "POST", token, cabeceras: { Prefer: "return=representation" }, cuerpo: {
     org_id: ORG, empresa_id: EMPRESA, fecha_lote: "2026-10-29", canal: "whatsapp", destinatario: "+584141234567", consultas,
     documentos: ["constancia"], asunto: "Evaluaciones de hoy", mensaje: "Adjunto las evaluaciones realizadas el día de hoy", estado: "enlace" } });
+  const sinPermiso = await enviarLote(tokenMed);
+  assert.equal(sinPermiso.status, 403, "el médico firma las consultas, pero el envío de lotes a la empresa es del titular");
+  const env = await enviarLote(tokenAdmin);
   assert.ok([200, 201].includes(env.status), JSON.stringify(env.json));
   // Respaldar ahora
   const r = await fetch(`${urlPuerta}/zamorapp/respaldar`, { method: "POST", headers: { "X-Zamorapp-Control": CONTROL } });
@@ -294,7 +297,7 @@ test("sin internet: firmar, corregir y volver a firmar; al volver internet sube 
   assert.ok([200, 204].includes(fi.status), JSON.stringify(fi.json));
   nube.estado.caida = false;
   await respaldoObj.sincronizar();
-  const eb = (await pedir("/zamorapp/estado")).json.bandeja;
+  const eb = (await pedir("/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } })).json.bandeja;
   assert.deepEqual({ pendientes: eb.pendientes, conflictos: eb.conflictos, rechazados: eb.rechazados }, { pendientes: 0, conflictos: 0, rechazados: 0 }, JSON.stringify(await bandejaObj.lista()));
   const [n] = await enNube("select estado, revision, enfermedad_actual from clinico.consultas where id = $1", [id]);
   assert.deepEqual(n, { estado: "firmada", revision: 2, enfermedad_actual: "Versión corregida" });
@@ -316,7 +319,7 @@ test("corregir sin internet mientras la web toca la misma consulta: conflicto vi
   await enNube("update clinico.consultas set observacion_privada = 'Nota agregada en la web' where id = $1", [id]);
   nube.estado.caida = false;
   await respaldoObj.sincronizar();
-  const eb = (await pedir("/zamorapp/estado")).json.bandeja;
+  const eb = (await pedir("/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } })).json.bandeja;
   assert.ok(eb.conflictos + eb.rechazados >= 1, `la corrección queda por revisar: ${JSON.stringify(await bandejaObj.lista())}`);
   const [n] = await enNube("select estado, revision, observacion_privada, enfermedad_actual from clinico.consultas where id = $1", [id]);
   assert.deepEqual(n, { estado: "firmada", revision: 1, observacion_privada: "Nota agregada en la web", enfermedad_actual: "Firmada con internet" }, "la nube no pierde lo de la web");
@@ -341,7 +344,7 @@ test("sin internet y Windows 30 días adelante, con la hora anclada: firma en la
   nube.estado.caida = true;
   nubeObj.reloj.fecha = () => Date.now() + 30 * 864e5;
   await nubeObj.comprobar();
-  const e = (await pedir("/zamorapp/estado")).json;
+  const e = (await pedir("/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } })).json;
   assert.equal(e.enLinea, false);
   assert.equal(e.horaSinAncla, false, "el ancla sobrevive a la caída de internet mientras la PC no se reinicie");
   cuarta = crypto.randomUUID();
@@ -369,7 +372,7 @@ test("vuelve internet: la firma hecha en la PC conserva su hora y la nube la ano
   nube.estado.caida = false;
   nubeObj.reloj.fecha = () => Date.now();
   await respaldoObj.sincronizar();
-  const e = (await pedir("/zamorapp/estado")).json;
+  const e = (await pedir("/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } })).json;
   assert.equal(e.bandeja.pendientes, 0, JSON.stringify(e.bandeja));
   assert.equal(e.bandeja.conflictos, 0, JSON.stringify(await bandejaObj.lista()));
   // Abierta, cerrada y firmada sin internet sube como un solo alta ya firmada (migración 20261030380000)
@@ -403,7 +406,7 @@ test("corregir la consulta firmada después de reconectar: se reabre con rastro 
   const [lf] = await enLocal("select estado from clinico.consultas where id = $1", [cuarta]);
   assert.equal(lf.estado, "firmada", "la nueva firma quedó en la PC");
   await respaldoObj.sincronizar();
-  const eb = (await pedir("/zamorapp/estado")).json.bandeja;
+  const eb = (await pedir("/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } })).json.bandeja;
   assert.deepEqual({ pendientes: eb.pendientes, conflictos: eb.conflictos, rechazados: eb.rechazados }, { pendientes: 0, conflictos: 0, rechazados: 0 },
     JSON.stringify({ lista: await bandejaObj.lista(), registro: lineas.filter((l) => /bandeja|firmar|reabrir/.test(l)).slice(-15) }));
   const [n] = await enNube("select estado, revision, enfermedad_actual from clinico.consultas where id = $1", [cuarta]);
@@ -442,7 +445,7 @@ test("PC nueva: se registra, restaura la copia de Drive (base + adjuntos) y sigu
   // Sigue el día en la PC nueva: baja lo más nuevo, pide su bloque y da de alta sin repetir números
   await pc2.sincronizar();
   assert.ok(pc2.estado.d.copiaCompleta, pc2.replicaObj.error || "");
-  const e2 = (await pedirEn(pc2.urlPuerta, "/zamorapp/estado")).json;
+  const e2 = (await pedirEn(pc2.urlPuerta, "/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } })).json;
   assert.equal(e2.numerosLibres, 100, pc2.bloquesObj.ultimoError || JSON.stringify(e2));
   const [b2] = await local2("select desde, hasta, equipo_id from local.bloques");
   assert.ok(Number(b2.desde) > Number(bloque1.hasta), "el bloque de la PC nueva está por encima del de la PC 1");

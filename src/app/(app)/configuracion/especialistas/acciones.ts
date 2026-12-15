@@ -1,19 +1,19 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { sinAdministracion } from "@/lib/sesion-roles";
 import { obtenerSesion } from "@/lib/sesion";
 import { crearClienteServidor } from "@/lib/supabase/server";
 
-// Registro de especialistas (migración 20261030971000). Gestiona gerencia y recepción; la base lo refuerza con RLS.
+// Registro de especialistas (migración 20261030971000). Gestiona el titular; la base lo refuerza con RLS.
 export type Resultado = { ok: boolean; mensaje: string };
 
-const ROLES = new Set(["administrador", "gerente_medico", "recepcion"]);
 const texto = (d: FormData, k: string) => String(d.get(k) ?? "").trim().slice(0, 200) || null;
 
 async function servicio() {
   const sesion = await obtenerSesion();
   if (sesion.demo || !sesion.orgId) return { error: "No disponible en modo demo." } as const;
-  if (!sesion.rol || !ROLES.has(sesion.rol)) return { error: "Tu rol no permite gestionar especialistas." } as const;
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return { error: "Tu rol no permite gestionar especialistas." } as const;
   return { sesion, supabase: await crearClienteServidor() } as const;
 }
 

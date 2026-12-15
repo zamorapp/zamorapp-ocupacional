@@ -1,5 +1,6 @@
 "use server";
 
+import { empresaSoloLectura } from "@/lib/sesion-roles";
 import { revalidatePath } from "next/cache";
 import { invalidarEmpresas } from "@/lib/empresas";
 import { normalizarCedula } from "@/lib/importar";
@@ -15,6 +16,10 @@ import { crearOrdenes } from "@/lib/ordenes";
 
 export type Resultado = { ok: boolean; mensaje: string; envios?: { cita: string; nombre: string; telefono: string }[]; ordenes?: { id: string; numero: number }[] };
 
+function permiteCitas(sesion: Awaited<ReturnType<typeof obtenerSesion>>) {
+  return Boolean(sesion.rol && sesion.rol !== "enfermeria" && !empresaSoloLectura(sesion.rol) && puedePortal(sesion, "citas"));
+}
+
 const texto = (d: FormData, k: string) => String(d.get(k) ?? "").trim() || null;
 
 // La empresa pide la cita; el servicio médico la confirma o reprograma
@@ -24,8 +29,8 @@ const TOPE_LOTE = 200;
 // los que no aparecen (otra empresa o borrados) se informan como rechazados.
 export async function solicitarCita(_: Resultado | null, datos: FormData): Promise<Resultado> {
   const sesion = await obtenerSesion();
+  if (!permiteCitas(sesion)) return { ok: false, mensaje: "Sin permiso para gestionar citas desde el portal de la empresa." };
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "No disponible en modo demo." };
-  if (!puedePortal(sesion, "citas")) return { ok: false, mensaje: "Tu usuario no tiene permiso para solicitar consultas. Pídeselo al servicio médico." };
   const ids = [...new Set(datos.getAll("trabajador_id").map(String).filter(Boolean))];
   const nuevos = leerNuevos(datos);
   const telefonos = new Map<string, string>();
@@ -159,6 +164,10 @@ function leerNuevos(datos: FormData): Nuevo[] {
 }
 
 export async function cancelarSolicitud(id: string): Promise<Resultado> {
+  const sesion = await obtenerSesion();
+  if (!permiteCitas(sesion)) {
+    return { ok: false, mensaje: "Sin permiso para cancelar desde el portal de la empresa." };
+  }
   const supabase = await crearClienteServidor();
   const { error } = await supabase.from("citas").update({ estado: "cancelada" }).eq("id", id).eq("estado", "solicitada");
   if (error) return { ok: false, mensaje: error.message };
@@ -170,6 +179,7 @@ export async function cancelarSolicitud(id: string): Promise<Resultado> {
 // RR. HH. responde a la otra hora propuesta por el servicio: Aceptar (queda confirmada) o Pedir otra (vuelve al servicio)
 export async function responderPropuesta(ids: string[], r: { aceptar: boolean; hora?: string | null; fecha?: string | null; nota?: string | null }): Promise<Resultado> {
   const sesion = await obtenerSesion();
+  if (!permiteCitas(sesion)) return { ok: false, mensaje: "Sin permiso para gestionar citas desde el portal de la empresa." };
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "No disponible en modo demo." };
   if (!ids.length) return { ok: false, mensaje: "Nada que responder." };
   if (!r.aceptar && !r.fecha) return { ok: false, mensaje: "Indique el día que prefiere." };
@@ -203,7 +213,8 @@ export async function agendaPortal(empresaId: string, fecha: string) {
     const horas = ["08:00", "08:30", "09:00", "09:30", "10:00", "10:30", "11:00", "11:30"].map((hora, i) => ({ hora, libres: [0, 1, 2, 2, 0, 1, 2, 2][i] }));
     return { configurado: true, horas, dias: [0, 1, 2, 5, 6].map((d) => ({ fecha: sumarDias(fecha, d), libres: 8 })) };
   }
-  if (!empresaId || !fecha) return { configurado: false };
+  const sesion = await obtenerSesion();
+  if (!empresaId || !fecha || !permiteCitas(sesion)) return { configurado: false };
   const supabase = await crearClienteServidor();
   const { data } = await supabase.rpc("agenda_portal", { p_empresa: empresaId, p_fecha: fecha });
   return (data as { configurado: boolean; horas?: { hora: string; libres: number }[]; dias?: { fecha: string; libres: number }[] } | null) ?? { configurado: false };

@@ -1,5 +1,7 @@
 import { camposCompletos, destinoConsentimiento } from "@/lib/consentimiento-informe";
 import { decisionValida } from "@/lib/resultados-firma";
+import { rutaPermitidaPorRol } from "@/lib/acceso-enfermeria";
+import { obtenerSesion } from "@/lib/sesion";
 import { validarPies } from "@/lib/material-informe";
 import { cookies } from "next/headers";
 import { pdfConNavegador, pdfRegistroConNavegador, rutaImprimir } from "@/lib/pdf-navegador";
@@ -25,6 +27,14 @@ export async function POST(req: Request) {
   const { rutas, ejemplar } = await req.json().catch(() => ({ rutas: null }));
   if (!Array.isArray(rutas) || !rutas.length || rutas.length > 4 || rutas.some((r) => typeof r !== "string" || !rutaImprimir(r))) {
     return Response.json({ error: "Rutas no válidas" }, { status: 400 });
+  }
+  // Revisar todos los destinos normalizados antes de abrir el navegador o generar el primer PDF.
+  const sesion = await obtenerSesion();
+  if (!sesion.rol || rutas.some((ruta) => {
+    const destino = new URL(rutaImprimir(ruta)!);
+    return !rutaPermitidaPorRol(sesion.rol, destino.pathname + destino.search, sesion.titularAdministrativo);
+  })) {
+    return Response.json({ error: "Sin permiso para generar este documento." }, { status: 403 });
   }
   try {
     if (ejemplar && (rutas.length!==1 ||

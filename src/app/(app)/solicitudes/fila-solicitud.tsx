@@ -150,7 +150,10 @@ export function FilaSolicitud({ s, orgId, consultas, clinico, puedeEmitirServici
                     <Button type="button" variant="outline" disabled={leyendo} onClick={async()=>{
                       leer(true); avisarVista("");mostrarVista("");cambiarUrl("");
                       try {
-                        const {data}=await crearClienteNavegador().from("consultas").select("revision").eq("id",consulta).eq("estado","firmada").maybeSingle();
+                        if (!s.trabajadorId) throw Error();
+                        const { data } = await crearClienteNavegador().from("consultas").select("revision")
+                          .eq("id", consulta).eq("org_id", orgId).eq("empresa_id", s.empresaId)
+                          .eq("trabajador_id", s.trabajadorId).eq("estado", "firmada").maybeSingle();
                         if (!data) throw Error();
                         const r=await fetch("/api/pdf",{method:"POST",cache:"no-store",headers:{"content-type":"application/json"},
                           body:JSON.stringify({rutas:[`/imprimir/atencion/${consulta}?dx=0`]})});
@@ -161,7 +164,7 @@ export function FilaSolicitud({ s, orgId, consultas, clinico, puedeEmitirServici
                         cambiarUrl(URL.createObjectURL(new Blob([bytes],{type:"application/pdf"})));
                         mostrarVista(consulta+":"+String(data.revision??1));
                       } catch {avisarVista("No se pudo abrir la versión firmada.");} finally {leer(false);}
-                    }}>Revisar copia laboral</Button>
+                    }}>Revisar copia sin diagnóstico</Button>
                     {errorVista && <p role="alert">{errorVista}</p>}
                     {vista && <>
                       <iframe key={vista} title="Copia de atención para la empresa" className="h-96 w-full rounded-lg border" src={urlVista}/>

@@ -9,6 +9,8 @@ import { crearClienteServidor } from "@/lib/supabase/server";
 import { TRABAJADORES_DEMO } from "@/lib/pacientes";
 import { buscarPacientes } from "@/app/(app)/atencion/acciones";
 import { ultimosAtendidos, type Atendido } from "@/lib/ultimos-atendidos";
+import { obtenerSesion } from "@/lib/sesion";
+import { rutaPermitidaPorRol } from "@/lib/acceso-enfermeria";
 import { ahora } from "@/lib/fecha";
 
 export async function salir() {
@@ -34,15 +36,21 @@ export async function misNotificaciones(): Promise<Notificacion[]> {
   const supabase = await crearClienteServidor();
   // Empresa inactiva = avisos en pausa también en la campana: lo que ya estaba guardado de ella no se muestra
   // (no se borra; vuelve si se reactiva). Los plazos legales de accidentes siguen saliendo: la ley no se pausa.
-  const [{ data }, { data: inactivas }] = await Promise.all([
+  const [{ data }, { data: inactivas }, sesion] = await Promise.all([
     supabase.from("notificaciones")
       .select("id, titulo, texto, enlace, leida, creado_en, nivel, empresa_id")
       .order("creado_en", { ascending: false })
       .limit(60),
     supabase.from("empresas").select("id").eq("activa", false),
+    obtenerSesion(),
   ]);
   const pausadas = new Set((inactivas ?? []).map((e) => e.id as string));
-  const visibles = (data ?? []).filter((n) => !n.empresa_id || !pausadas.has(n.empresa_id) || (n.enlace ?? "").startsWith("/accidentes/"));
+  // Filtrar antes de devolver el texto y el contador, también para la tarjeta de Windows.
+  const admite = (href: string) => rutaPermitidaPorRol(sesion.rol, href, sesion.titularAdministrativo);
+  const visibles = (data ?? []).filter((n) => {
+    if (n.enlace ? !admite(n.enlace) : !sesion.titularAdministrativo) return false;
+    return !n.empresa_id || !pausadas.has(n.empresa_id) || (n.enlace ?? "").startsWith("/accidentes/");
+  });
   return visibles.slice(0, 30).map((n) => ({ id: n.id, titulo: n.titulo, texto: n.texto, enlace: n.enlace, leida: n.leida, creadoEn: n.creado_en, nivel: n.nivel ?? "info" }));
 }
 

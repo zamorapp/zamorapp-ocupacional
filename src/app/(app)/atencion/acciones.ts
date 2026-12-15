@@ -1,5 +1,6 @@
 "use server";
 
+import { sinAdministracion } from "@/lib/sesion-roles";
 import { revalidatePath } from "next/cache";
 import { prepararConstanciasLuego } from "@/lib/constancias-listas";
 // Los reportes recuerdan sus cálculos unos minutos: cada cambio clínico los borra
@@ -176,6 +177,7 @@ export type AntesDePasar = {
 
 export async function pasarAEmpresa(trabajadorId: string, empresaId: string): Promise<Resultado & { antes?: AntesDePasar }> {
   const sesion = await obtenerSesion();
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return { ok: false, mensaje: "Sin permiso para trasladar trabajadores entre empresas." };
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "En modo demo no se guardan datos." };
   if (!empresaId) return { ok: false, mensaje: "Elige la empresa a la que pasa." };
   const supabase = await crearClienteServidor();
@@ -209,6 +211,7 @@ const ESTADOS_TRABAJADOR = ["aspirante", "activo", "reposo", "egresado", "inacti
 
 export async function deshacerPaso(trabajadorId: string, destinoId: string, antes: AntesDePasar): Promise<Resultado> {
   const sesion = await obtenerSesion();
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return { ok: false, mensaje: "Sin permiso para trasladar trabajadores entre empresas." };
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "En modo demo no se guardan datos." };
   // «antes» viene del navegador: solo se aceptan estos 7 campos, el estado de la lista y una empresa de vuelta INACTIVA
   // (así Deshacer no sirve para mover a nadie entre empresas activas), con cargo, dependencia y sede de esa misma empresa
@@ -462,7 +465,7 @@ export async function guardarConsulta(d: DatosConsulta, cerrar: boolean): Promis
       // Sin la clave (guardados que no la traen) la base conserva lo elegido
       ...(d.riesgos !== undefined ? { riesgos: d.riesgos } : {}),
       ...(d.condicion !== undefined ? { condicion: limpiarCondicion(d.condicion) } : {}),
-      ...(d.consultaRapida !== undefined ? { consulta_rapida: d.consultaRapida } : {}),
+      ...(!sinAdministracion(sesion.rol, sesion.titularAdministrativo) && d.consultaRapida !== undefined ? { consulta_rapida: d.consultaRapida } : {}),
       reubicacion: d.reubicacion.activa
         ? { tipo: d.reubicacion.tipo, puesto_actual: d.reubicacion.puestoActual || null, puesto_propuesto: d.reubicacion.puestoPropuesto || null,
             desde: d.reubicacion.desde || null, hasta: d.reubicacion.tipo === "temporal" ? d.reubicacion.hasta || null : null,

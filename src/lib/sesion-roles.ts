@@ -16,6 +16,9 @@ export type Rol =
 // Roles de la empresa cliente: usan el portal (no el menú del servicio) y deben tener empresa asignada
 export const ROLES_EMPRESA: Rol[] = ["gerente_empresa", "trabajador", "supervisor", "delegado_prevencion", "auditor"];
 export const esRolEmpresa = (rol: Rol | null | undefined) => Boolean(rol && ROLES_EMPRESA.includes(rol));
+// El cargo por sí solo no confiere acceso. El servidor valida la titularidad en la organización activa.
+export const sinAdministracion = (rol: Rol | null | undefined, titularAdministrativo = false) =>
+  !titularAdministrativo || (rol !== "administrador" && rol !== "gerente_medico");
 // De los roles de empresa, solo RR. HH. (gerente_empresa) pide citas, carga nómina y hace solicitudes (la base exige es_empresa)
 export const empresaSoloLectura = (rol: Rol | null | undefined) => esRolEmpresa(rol) && rol !== "gerente_empresa";
 

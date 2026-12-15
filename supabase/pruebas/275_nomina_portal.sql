@@ -8,7 +8,7 @@ insert into auth.users (id, email) values
  ('27500000-0000-0000-0000-000000000003', 'auditor-a@prueba.invalid'),
  ('27500000-0000-0000-0000-000000000004', 'nomina-admin@prueba.invalid'),
  ('27500000-0000-0000-0000-000000000005', 'nomina-a@prueba.invalid');
-insert into public.organizaciones (id, nombre) values ('27500000-0000-0000-0000-000000000100', 'Servicio ficticio de nómina');
+insert into public.organizaciones (id, nombre,titular_administrativo_id) values ('27500000-0000-0000-0000-000000000100', 'Servicio ficticio de nómina','27500000-0000-0000-0000-000000000004');
 insert into public.empresas (id, org_id, razon_social, rif) values
  ('27500000-0000-0000-0000-00000000010a', '27500000-0000-0000-0000-000000000100', 'Nómina ficticia A', 'J-27501'),
  ('27500000-0000-0000-0000-00000000010b', '27500000-0000-0000-0000-000000000100', 'Nómina ficticia B', 'J-27502');

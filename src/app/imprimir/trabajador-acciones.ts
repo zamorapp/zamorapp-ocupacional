@@ -317,7 +317,7 @@ export async function enviarAlTrabajador(e: EntradaWhatsAppTrabajador): Promise<
 // Anula un envío completo (todos sus documentos)
 export async function anularEnvioTrabajador(paquete: string): Promise<{ ok: boolean; mensaje?: string }> {
   const sesion = await obtenerSesion();
-  if (sesion.demo || !sesion.clinico) return { ok: false, mensaje: "Solo el personal de salud anula enlaces." };
+  if (sesion.demo || !sesion.clinico || sesion.rol === "enfermeria" || esRolEmpresa(sesion.rol)) return { ok: false, mensaje: "Sin permiso para anular enlaces." };
   if (!/^[0-9a-f-]{36}$/i.test(paquete)) return { ok: false, mensaje: "Envío no válido." };
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase

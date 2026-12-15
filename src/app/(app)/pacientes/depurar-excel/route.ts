@@ -1,3 +1,5 @@
+import { sinAdministracion } from "@/lib/sesion-roles";
+import { obtenerSesion } from "@/lib/sesion";
 import writeXlsxFile, { type Row } from "write-excel-file/node";
 import { datosOrganizacion } from "@/lib/organizacion";
 import { candidatosInactivar } from "../acciones";
@@ -12,6 +14,8 @@ const nombreArchivo = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").
 // Excel para RR. HH. (Cesar, 31-oct): la lista de quienes no tienen consulta desde la fecha elegida. RR. HH. escribe NO
 // a los que ya no están; Cesar lo sube y confirma antes de inactivar. Solo datos laborales (nada clínico).
 export async function GET(req: Request) {
+  const sesion = await obtenerSesion();
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return new Response("Sin permiso para descargar este documento.", { status: 403 });
   const q = new URL(req.url).searchParams;
   const empresa = q.get("empresa") || null;
   const desde = q.get("desde") ?? "";

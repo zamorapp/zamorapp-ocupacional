@@ -30,7 +30,7 @@ begin
   exception when insufficient_privilege then null; end;
   a:=public.preparar_orden_individual(c,false)->>'token';
   perform set_config('prueba.enlace',a,true);
-  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2',true);
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',true);
   j:=public.preparar_orden_individual(c,true);
   if not coalesce(j->'contactos' @> '[{"telefono":"04141234567"}]'::jsonb,false) or j::text like '%04241234567%' then raise exception 'FALLA contacto RRHH'; end if;
   b:=j->>'token';

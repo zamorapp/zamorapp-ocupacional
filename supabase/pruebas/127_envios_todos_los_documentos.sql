@@ -13,7 +13,7 @@ insert into public.puestos (id,org_id,empresa_id,nombre) values
  ('c1270000-0000-0000-0000-0000000000f2','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-00000000000b','Puesto B 127');
 
 set role authenticated;
-select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2',false) \g /dev/null
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false) \g /dev/null
 -- Constancia de atención (sin diagnóstico): a RR. HH. por correo y por WhatsApp
 insert into public.envios (org_id,empresa_id,fecha_lote,canal,destinatario,contacto_id,consultas,documentos,asunto,mensaje,estado) values
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-00000000000a',public.hoy_caracas(),'correo','rrhh127@a.com','c1270000-0000-0000-0000-0000000000a1','{c1270000-0000-0000-0000-000000000001}','{constancia,atencion}','x','x','enviando'),

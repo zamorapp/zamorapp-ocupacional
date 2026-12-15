@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { supabaseConfigurado } from "@/lib/config";
 import type { ConsultaPeriodo } from "@/lib/periodos";
+import { notFound } from "next/navigation";
+import { esRolEmpresa } from "@/lib/sesion-roles";
 import { obtenerSesion } from "@/lib/sesion";
 import { crearClienteServidor } from "@/lib/supabase/server";
 import { cargarVigilancia } from "@/lib/vigilancia";
@@ -17,6 +19,7 @@ type Props = { searchParams: Promise<ConsultaPeriodo & { empresa?: string; para?
 export default async function Vigilancia({ searchParams }: Props) {
   const q = await searchParams;
   const sesion = await obtenerSesion();
+  if (esRolEmpresa(sesion.rol)) notFound();
   const empresaId = q.empresa || null;
   // «para=empresa»: la versión que se envía a RR. HH. (la pone el servidor al enviar): sin discapacidad (#41)
   // y sin cifras pequeñas que identifiquen a alguien en empresas chicas (umbral en Configuración › Organización)

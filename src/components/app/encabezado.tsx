@@ -35,6 +35,9 @@ type Props = {
   organizacion: string;
   titular?: string | null;
   portal?: boolean;
+  rol?: string | null;
+  titularAdministrativo?: boolean;
+  enfermeria?: boolean;
 };
 
 function iniciales(nombre: string) {
@@ -42,7 +45,7 @@ function iniciales(nombre: string) {
   return ((p[0]?.[0] ?? "") + (p.length > 2 ? p[2][0] : p[1]?.[0] ?? "")).toUpperCase();
 }
 
-export function Encabezado({ usuario, empresas, empresaActiva, organizacion, titular, portal = false }: Props) {
+export function Encabezado({ usuario, empresas, empresaActiva, organizacion, titular, portal = false, enfermeria = false, rol, titularAdministrativo = false }: Props) {
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [huellaAbierta, setHuellaAbierta] = useState(false);
   const [, iniciar] = useTransition();
@@ -63,7 +66,7 @@ export function Encabezado({ usuario, empresas, empresaActiva, organizacion, tit
         </SheetTrigger>
         <SheetContent side="left" className="w-64 p-0">
           <SheetTitle className="sr-only">Menú</SheetTitle>
-          <BarraLateral organizacion={organizacion} titular={titular} portal={portal} alNavegar={() => setMenuAbierto(false)} />
+          <BarraLateral organizacion={organizacion} titular={titular} portal={portal} enfermeria={enfermeria} titularAdministrativo={titularAdministrativo} rol={rol} alNavegar={() => setMenuAbierto(false)} />
         </SheetContent>
       </Sheet>
       <BotonMenu />
@@ -86,7 +89,7 @@ export function Encabezado({ usuario, empresas, empresaActiva, organizacion, tit
               <span className="ml-auto text-xs text-muted-foreground">{e.trabajadores}</span>
             </DropdownMenuItem>
           ))}
-          {empresas.length === 0 && (
+          {titularAdministrativo && empresas.length === 0 && (
             <DropdownMenuItem asChild>
               <Link href="/empresas" className="text-primary">Registrar la primera empresa</Link>
             </DropdownMenuItem>
@@ -109,8 +112,8 @@ export function Encabezado({ usuario, empresas, empresaActiva, organizacion, tit
 
       <InstalarApp />
       <AlternarTema />
-      <IndicadorSincronia />
-      <Notificaciones />
+      <IndicadorSincronia titular={titularAdministrativo} />
+      <Notificaciones key={usuario.rol + String(titularAdministrativo)} />
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -132,7 +135,7 @@ export function Encabezado({ usuario, empresas, empresaActiva, organizacion, tit
           </div>
           <DropdownMenuSeparator />
           <DropdownMenuItem asChild>
-            <Link href="/configuracion/perfil"><UserRound /> Mi perfil y firma</Link>
+            <Link href="/configuracion/perfil"><UserRound /> {portal ? "Mi cuenta" : "Mi perfil y firma"}</Link>
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
             <Link href="/configuracion/ingreso"><ShieldCheck /> Ingreso y seguridad</Link>

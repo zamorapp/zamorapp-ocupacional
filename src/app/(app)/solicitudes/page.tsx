@@ -7,6 +7,7 @@ import { empresaActivaId } from "@/lib/empresa-activa";
 import { listarEmpresas } from "@/lib/empresas";
 import { opciones } from "@/lib/listas";
 import { obtenerSesion } from "@/lib/sesion";
+import { sinAdministracion } from "@/lib/sesion-roles";
 import { consultasParaResponder, listarSolicitudes } from "@/lib/solicitudes";
 import type { EstadoSolicitud } from "@/lib/solicitudes-tipos";
 import { cn } from "@/lib/utils";
@@ -16,7 +17,6 @@ export const metadata: Metadata = { title: "Solicitudes de empresas" };
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const SERVICIO = ["administrador", "gerente_medico", "medico", "enfermeria", "recepcion"];
 const FILTROS: { clave: EstadoSolicitud | "abiertas" | "todas"; texto: string }[] = [
   { clave: "abiertas", texto: "Abiertas" },
   { clave: "respondida", texto: "Respondidas" },
@@ -27,7 +27,7 @@ const FILTROS: { clave: EstadoSolicitud | "abiertas" | "todas"; texto: string }[
 // Bandeja del servicio: lo que piden las empresas desde el portal (o se registró por teléfono), para responder con un documento
 export default async function Solicitudes({ searchParams }: { searchParams: Promise<{ ver?: string }> }) {
   const sesion = await obtenerSesion();
-  if (!sesion.rol || !SERVICIO.includes(sesion.rol)) notFound();
+  if (sesion.demo || !sesion.orgId || sinAdministracion(sesion.rol, sesion.titularAdministrativo)) notFound();
   const { ver = "abiertas" } = await searchParams;
   await barrerConstancias(); // constancias pedidas por RR. HH. que aún no tenían PDF: salen solas (después de responder)
   const filtro = FILTROS.find((f) => f.clave === ver)?.clave ?? "abiertas";
@@ -54,7 +54,7 @@ export default async function Solicitudes({ searchParams }: { searchParams: Prom
         <p className="rounded-xl border bg-card p-10 text-center text-sm text-muted-foreground">{filtro === "abiertas" ? "Nada pendiente. Las nuevas solicitudes llegan con aviso a la campanita." : "Sin solicitudes."}</p>
       ) : (
         <ul className="space-y-3">
-          {solicitudes.map((s) => <FilaSolicitud key={s.id} s={s} orgId={sesion.orgId ?? ""} consultas={s.trabajadorId ? consultas[s.trabajadorId] ?? [] : []} clinico={sesion.clinico} puedeEmitirServicios={["administrador", "gerente_medico"].includes(sesion.rol ?? "")} />)}
+          {solicitudes.map((s) => <FilaSolicitud key={s.id} s={s} orgId={sesion.orgId ?? ""} consultas={s.trabajadorId ? consultas[s.trabajadorId] ?? [] : []} clinico={sesion.clinico} puedeEmitirServicios={sesion.titularAdministrativo} />)}
         </ul>
       )}
     </div>

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, FileSpreadsheet, FileText, Printer, Receipt, Users } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, FileSpreadsheet, FileText, Printer, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { empresaActivaId } from "@/lib/empresa-activa";
@@ -10,7 +10,6 @@ import { listarOrdenes, rangoRelacion, relacionMensual, resumenRelacion, type Fi
 import { fecha } from "@/lib/pacientes";
 import { puedePortal } from "@/lib/permisos-portal";
 import { obtenerSesion } from "@/lib/sesion";
-import { cn } from "@/lib/utils";
 import { Refrescar } from "../refrescar";
 
 export const metadata: Metadata = { title: "Órdenes y relación de atendidos" };
@@ -18,8 +17,6 @@ export const dynamic = "force-dynamic";
 
 const nOrden = (n: number) => String(n).padStart(5, "0");
 
-// RR. HH.: sus órdenes de evaluación del período y la relación de lo realizado, para cotejar con la nota de cobro y la
-// factura. Sin datos médicos (la base solo entrega fecha, trabajador, tipo de evaluación, orden y cobro).
 export default async function OrdenesYRelacion({ searchParams }: { searchParams: Promise<{ empresa?: string } & FiltroRelacion> }) {
   const q = await searchParams;
   // RR. HH. sin el permiso «Ver relación de atendidos» (Usuarios y roles) no entra aquí
@@ -88,12 +85,11 @@ export default async function OrdenesYRelacion({ searchParams }: { searchParams:
         </form>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {[
           { t: "Órdenes emitidas", v: String(ordenes.length), d: `${trabajadores} ${trabajadores === 1 ? "trabajador" : "trabajadores"}`, i: ClipboardList },
           { t: "Evaluaciones realizadas", v: String(r.total), d: r.porTipo.slice(0, 2).map(([t, n]) => `${n} ${t.replace(/^Evaluación /i, "").toLowerCase()}`).join(" · "), i: CheckCircle2 },
           { t: "Con orden", v: `${r.conOrden}`, d: r.total - r.conOrden ? `${r.total - r.conOrden} sin orden` : "Todas con orden", i: FileText },
-          { t: "En nota de cobro", v: `${r.facturadas}/${r.total}`, d: r.total - r.facturadas ? `${r.total - r.facturadas} pendientes` : "Todo cobrado", i: Receipt },
         ].map(({ t, v, d, i: Icono }) => (
           <Card key={t} className="gap-1 py-4">
             <CardContent className="px-5">
@@ -134,13 +130,12 @@ export default async function OrdenesYRelacion({ searchParams }: { searchParams:
         <CardContent className="px-0">
           {filas.length === 0 ? <p className="px-6 py-6 text-center text-sm text-muted-foreground">No hay evaluaciones realizadas en este período.</p> : (
             <>
-              {/* Celular: tarjetas; computadora: tabla para cotejar renglón por renglón con la nota de cobro */}
               <ul className="divide-y md:hidden">
                 {filas.map((f) => (
                   <li key={f.consultaId} className="px-6 py-2.5 text-sm">
                     <div className="flex items-center justify-between gap-2"><span className="font-medium">{f.trabajador}</span><span className="font-mono text-xs text-muted-foreground">{fecha(f.fecha)}</span></div>
                     <div className="text-xs text-muted-foreground">{f.cedula} · {f.evaluacion ?? "Sin tipo"}</div>
-                    <div className="mt-1 flex flex-wrap gap-1.5 text-xs"><Orden f={f} /><Cobro f={f} /></div>
+                    <div className="mt-1 flex flex-wrap gap-1.5 text-xs"><Orden f={f} /></div>
                   </li>
                 ))}
               </ul>
@@ -148,7 +143,7 @@ export default async function OrdenesYRelacion({ searchParams }: { searchParams:
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b text-left text-xs text-muted-foreground">
-                      {["Fecha", "Trabajador", "Cédula", "Evaluación", "Orden", "Nota de cobro", "Factura"].map((h) => <th key={h} className="px-4 py-2 font-medium first:pl-6">{h}</th>)}
+                      {["Fecha", "Trabajador", "Cédula", "Evaluación", "Orden"].map((h) => <th key={h} className="px-4 py-2 font-medium first:pl-6">{h}</th>)}
                     </tr>
                   </thead>
                   <tbody className="divide-y">
@@ -159,8 +154,6 @@ export default async function OrdenesYRelacion({ searchParams }: { searchParams:
                         <td className="px-4 py-2 font-mono">{f.cedula}</td>
                         <td className="px-4 py-2 font-sans">{f.evaluacion ?? "—"}</td>
                         <td className="px-4 py-2"><Orden f={f} /></td>
-                        <td className="px-4 py-2"><Cobro f={f} /></td>
-                        <td className="px-4 py-2 font-mono">{f.factura ?? "—"}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -179,9 +172,4 @@ function Orden({ f }: { f: { orden: number | null; ordenId: string | null } }) {
   return f.orden && f.ordenId
     ? <a href={`/imprimir/orden/${f.ordenId}`} className="rounded-full bg-primary/10 px-2 py-0.5 font-mono text-xs font-medium text-primary hover:underline">Nº {nOrden(f.orden)}</a>
     : <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">Sin orden</span>;
-}
-
-function Cobro({ f }: { f: { notaCobro: number | null; estadoCobro: string | null } }) {
-  if (!f.notaCobro) return <span className="rounded-full bg-aviso/20 px-2 py-0.5 text-xs font-medium text-aviso-texto">Pendiente</span>;
-  return <span className={cn("rounded-full px-2 py-0.5 font-mono text-xs font-medium", f.estadoCobro === "pagada" ? "bg-ok/15 text-ok-texto" : "bg-primary/15 text-primary")}>Nota {f.notaCobro}{f.estadoCobro === "pagada" ? " · pagada" : ""}</span>;
 }

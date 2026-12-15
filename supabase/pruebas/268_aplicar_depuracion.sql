@@ -49,7 +49,8 @@ do $$ begin
   raise notice 'médico de A confirma la de B: FALLA';
 exception when insufficient_privilege then null; end $$;
 
--- El médico de A confirma la suya en una sola llamada: 3 de una vez (activo, activo y reposo), dos motivos
+-- El titular confirma la depuración de A con los dos motivos del mismo lote.
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false) \g /dev/null
 create temp table r268 as select public.aplicar_depuracion_nomina('26800000-0000-0000-0000-0000000000d1') as r;
 select 'inactivó a los 3 de una vez (debe 3): ' || (select r ->> 'inactivados' from r268);
 select 'devuelve el lote (debe 1): ' || ((select r ->> 'lote' from r268) is not null)::int;
@@ -75,7 +76,7 @@ select 'la depuración quedó cerrada con su lote (debe 1): ' || (select (aplica
   from public.depuraciones_nomina where id = '26800000-0000-0000-0000-0000000000d1');
 -- Confirmarla dos veces no hace nada: avisa que ya se cerró
 set role authenticated;
-select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2',false) \g /dev/null
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false) \g /dev/null
 do $$ begin
   perform public.aplicar_depuracion_nomina('26800000-0000-0000-0000-0000000000d1');
   raise notice 'segunda confirmación: FALLA';
@@ -87,7 +88,7 @@ select 'sin «no»: la depuración sigue abierta (debe 1): ' || (select (aplicad
   from public.depuraciones_nomina where id = '26800000-0000-0000-0000-0000000000d2');
 -- El desmarcado en la pantalla se queda (la base solo quita de su lista); al volver a llamar sin exclusión sí sale
 set role authenticated;
-select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2',false) \g /dev/null
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false) \g /dev/null
 select public.aplicar_depuracion_nomina('26800000-0000-0000-0000-0000000000d4', array['26800000-0000-0000-0000-000000000010'::uuid]) \g /dev/null
 reset role;
 select 'el desmarcado no salió (debe 1): ' || count(*) from public.trabajadores
@@ -95,7 +96,7 @@ select 'el desmarcado no salió (debe 1): ' || count(*) from public.trabajadores
 select 'sin nada que aplicar no cierra (debe 1): ' || (select (aplicado_en is null)::int
   from public.depuraciones_nomina where id = '26800000-0000-0000-0000-0000000000d4');
 set role authenticated;
-select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2',false) \g /dev/null
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false) \g /dev/null
 create temp table r268b as select public.aplicar_depuracion_nomina('26800000-0000-0000-0000-0000000000d4') as r;
 select 'al confirmar de verdad sí sale (debe 1): ' || (select r ->> 'inactivados' from r268b);
 reset role;

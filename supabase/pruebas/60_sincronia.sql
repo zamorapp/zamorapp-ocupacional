@@ -115,7 +115,10 @@ do $$ begin insert into sync.registro (org_id,tabla,fila_id,op) values ('1000000
   raise notice 'registro escrito a mano: FALLA'; exception when others then raise notice 'registro protegido (ok)'; end $$;
 -- auditoría de accesos
 select public.registrar_acceso('30000000-0000-0000-0000-0000000000c3', null, 'e0000000-0000-0000-0000-000000000001') \g /dev/null
+select 'el médico no puede consultar la auditoría (debe 0): ' || count(*) from public.accesos;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false) \g /dev/null
 select 'acceso del médico registrado (debe 1): ' || count(*) from public.accesos where usuario_id='00000000-0000-0000-0000-0000000000a2' and equipo_id is not null;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2',false) \g /dev/null
 do $$ begin update public.accesos set en = now() - interval '1 year';
   if found then raise notice 'acceso editado: FALLA'; end if; exception when others then null; end $$;
 -- RR. HH. de la empresa: no baja nada ni deja rastro de acceso

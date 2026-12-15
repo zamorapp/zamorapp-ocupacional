@@ -74,7 +74,7 @@ async function buscarAtenciones(f: Filtro): Promise<AtencionEnfermeria[]> {
   const { data, error } = await q;
   if (error) throw new Error(`No se pudieron leer las atenciones de enfermería: ${error.message}`);
   const ids = [...new Set((data ?? []).map((a) => a.registrado_por).filter(Boolean))] as string[];
-  const { data: perfiles } = ids.length ? await supabase.from("perfiles").select("id, nombre_completo").in("id", ids) : { data: [] };
+  const { data: perfiles } = ids.length ? await supabase.from("firmantes_consultas").select("id, nombre_completo").in("id", ids) : { data: [] };
   const nombre = new Map((perfiles ?? []).map((p) => [p.id, p.nombre_completo]));
   return (data ?? []).map((a) => {
     const t = a.trabajadores as unknown as { id: string; nombres: string; apellidos: string; cedula: string } | null;

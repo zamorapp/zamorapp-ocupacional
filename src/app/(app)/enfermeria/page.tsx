@@ -70,7 +70,7 @@ export default async function Enfermeria({ searchParams }: { searchParams: Promi
   ];
   const motivos = listas.motivo_enfermeria.filter((m) => m.activo).map((m) => ({ nombre: m.nombre, codigo: m.codigo }));
   // Las decisiones las ven y cambian el administrador y el gerente médico (también en Configuración › Enfermería)
-  const decide = sesion.rol === "administrador" || sesion.rol === "gerente_medico";
+  const decide = sesion.titularAdministrativo;
   const hojaTa = `/imprimir/enfermeria/control-ta${empresa ? `?empresa=${empresa.id}` : ""}`;
   const tarjetaOrdenes = (
     <Card>
@@ -123,7 +123,7 @@ export default async function Enfermeria({ searchParams }: { searchParams: Promi
               <CardTitle className="text-base">Atenciones del {fecha.split("-").reverse().join("/")}{fecha === hoy ? " (hoy)" : ""}</CardTitle>
               <CardDescription>{atenciones.length} {atenciones.length === 1 ? "atención" : "atenciones"}{empresa ? ` en ${empresa.razonSocial.replace(/\.$/, "")}` : ""}. La tensión de 140/90 o más dice «alta».</CardDescription>
             </CardHeader>
-            <CardContent><ListaAtenciones atenciones={atenciones} puedeBorrarTodo={sesion.rol === "administrador" || sesion.rol === "gerente_medico"} /></CardContent>
+            <CardContent><ListaAtenciones atenciones={atenciones} puedeBorrarTodo={sesion.titularAdministrativo} /></CardContent>
           </Card>
         </div>
       </div>

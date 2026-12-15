@@ -1,3 +1,5 @@
+import { sinAdministracion } from "@/lib/sesion-roles";
+import { obtenerSesion } from "@/lib/sesion";
 import writeXlsxFile, { type Cell, type Row } from "write-excel-file/node";
 import { datosOrganizacion } from "@/lib/organizacion";
 import { hoyCaracas } from "@/lib/fecha";
@@ -19,6 +21,8 @@ const CAMPOS: CampoNomina[] = ["apellidos", "nombres", "sexo", "fechaNacimiento"
 // que cambió, llena lo amarillo, agrega a los nuevos al final y escribe NO a quien ya no trabaja. Solo datos laborales y
 // personales: nada clínico (ni diagnósticos, ni grupo sanguíneo, ni discapacidad).
 export async function GET(req: Request) {
+  const sesion = await obtenerSesion();
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return new Response("Sin permiso para descargar este documento.", { status: 403 });
   const empresa = new URL(req.url).searchParams.get("empresa") ?? "";
   const [r, org] = await Promise.all([datosNomina(empresa, []), datosOrganizacion()]);
   if (!r.ok || !r.actuales) return new Response(r.mensaje, { status: 400 });

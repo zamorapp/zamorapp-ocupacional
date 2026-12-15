@@ -15,7 +15,7 @@ const COLUMNAS = "id, tipo, fecha, tratamiento, examenes, consulta_id, indicacio
 async function conNombres(filas: Fila[]): Promise<IndicacionSuelta[]> {
   const supabase = await crearClienteServidor();
   const ids = [...new Set(filas.flatMap((f) => [f.medico_id, f.cumplida_por]).filter((x): x is string => !!x))];
-  const { data: perfiles } = ids.length ? await supabase.from("perfiles").select("id, nombre_completo").in("id", ids) : { data: [] };
+  const { data: perfiles } = ids.length ? await supabase.from("firmantes_consultas").select("id, nombre_completo").in("id", ids) : { data: [] };
   const nombre = new Map((perfiles ?? []).map((p) => [p.id as string, p.nombre_completo as string]));
   // Fecha de la consulta a la que el médico la adjuntó (si la adjuntó)
   const cids = [...new Set(filas.map((f) => f.consulta_id).filter((x): x is string => !!x))];

@@ -30,10 +30,15 @@ do $$ begin
   raise notice 'médico de A crea enlace de B: FALLA';
 exception when insufficient_privilege then null; end $$;
 do $$ begin
+  perform public.crear_depuracion_nomina('20000000-0000-0000-0000-00000000000a', 'Daniela', '04141234567');
+  raise notice 'médico depura su empresa: FALLA';
+exception when insufficient_privilege then null; end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false) \g /dev/null
+do $$ begin
   perform public.crear_depuracion_nomina('20000000-0000-0000-0000-00000000000a', 'Daniela', '123');
   raise notice 'enlace sin teléfono: FALLA';
 exception when check_violation then null; end $$;
-select 'el médico crea el enlace de A (debe 32): ' || length(public.crear_depuracion_nomina('20000000-0000-0000-0000-00000000000a', 'Daniela Pérez', '0414-1234567'));
+select 'el titular crea el enlace de A (debe 32): ' || length(public.crear_depuracion_nomina('20000000-0000-0000-0000-00000000000a', 'Daniela Pérez', '0414-1234567'));
 select 'pedirlo otra vez da el mismo (debe 1): ' || (public.crear_depuracion_nomina('20000000-0000-0000-0000-00000000000a', 'Daniela Pérez', '0414-1234567') = public.crear_depuracion_nomina('20000000-0000-0000-0000-00000000000a', 'Daniela Pérez', '0414-1234567'))::int;
 reset role;
 create temp table t227 as select token from public.depuraciones_nomina where empresa_id='20000000-0000-0000-0000-00000000000a' and anulado_en is null;

@@ -29,7 +29,7 @@ const rutaParaRegistro = (url) => {
 };
 // Roles con verificación en dos pasos obligatoria (como public.requiere_dos_pasos en la nube)
 const CON_DOS_PASOS = ["administrador", "gerente_medico"];
-const ROLES_RESPALDO = ["administrador", "gerente_medico", "medico", "enfermeria"]; // ven el estado del respaldo
+const SIN_PERMISO = { message: "Solo la cuenta titular puede administrar este equipo." };
 // "aal" de una sesión de la nube (Supabase la pone siempre; el simulador de pruebas no)
 const aalDe = (token) => { try { return JSON.parse(Buffer.from(String(token).split(".")[1], "base64url")).aal; } catch { return undefined; } };
 
@@ -77,7 +77,9 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
   const VIGILANCIA_NUBE = new Set(["/rest/v1/entrega_resultados", "/rest/v1/restricciones_laborales",
     "/rest/v1/protocolos_puesto", RPC_VIGILANCIA]);
   const SIEMPRE_NUBE = ["/rest/v1/rpc/requiere_dos_pasos", "/rest/v1/rpc/falta_segundo_paso", "/rest/v1/rpc/miembros_con_correo",
-    "/rest/v1/rpc/estado_respaldo", "/rest/v1/rpc/limpieza_estado",
+    "/rest/v1/rpc/es_titular_administrativo", "/rest/v1/rpc/estado_respaldo", "/rest/v1/rpc/limpieza_estado",
+    // El firmante de otro equipo puede no tener perfil en esta PC.
+    "/rest/v1/firmantes_consultas", "/rest/v1/rpc/profesional_de_documento", "/rest/v1/rpc/firma_de_documento",
     // Puerta para agentes: las llaves y su registro viven solo en la nube (la copia no los trae). Sin internet la
     // copia responde vacío con «local: true» y la pantalla dice que requiere internet
     "/rest/v1/rpc/agentes_estado", "/rest/v1/seguimiento_riesgos", ...VIGILANCIA_NUBE, ...ACTIVIDAD_NUBE, ...NOMINA_NUBE, ...REMISIONES_NUBE, ...GESTIONES_NUBE, ...FACTURAS_FISCALES_NUBE];
@@ -190,6 +192,31 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
     const u = datos && d().usuarios[datos.sub];
     return u && !u.bloqueado && !u.requiereNube ? { uid: datos.sub, u, aal: datos.aal } : null;
   };
+
+  // El rol guardado por Windows no acredita la titularidad. Comprobar la identidad contra
+  // la organización que se registró en esta PC, sin aceptar un usuario o una empresa del navegador.
+  // Una copia sin sincronizar o una cuenta desactivada no adquieren permisos por defecto.
+  async function esTitular(quien, consultarNube = true) {
+    const org = d().equipo?.org_id;
+    if (!org || !quien || !CON_DOS_PASOS.includes(quien.u.rol) || faltaSegundoPaso(quien) || segundoPasoSinNube(quien.u, quien.aal)) return false;
+    try {
+      if (consultarNube && nube.enLinea) {
+        return await nube.rpc(quien.uid, "es_titular_administrativo", { p_org: org }) === true;
+      }
+      if (!d().copiaCompleta) return false;
+      const c = new pg.Client({ connectionString: motor.url() });
+      try {
+        await c.connect();
+        await c.query("begin read only");
+        await c.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: quien.uid, role: "authenticated", aal: quien.aal })]);
+        await c.query("set local role authenticated");
+        const { rows: [fila] } = await c.query("select public.es_titular_administrativo($1) as permiso", [org]);
+        return fila?.permiso === true;
+      } finally { await c.end().catch(() => {}); }
+    } catch {
+      return false;
+    }
+  }
 
   // Freno a quien prueba claves: por correo y en total. Vive en memoria (la puerta solo atiende a esta PC).
   // Con performance.now(): mover la fecha de Windows no levanta el freno.
@@ -582,10 +609,11 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
 
   async function registrarEquipo(req, res, cuerpo) {
     const quien = usuarioDe(req);
-    if (!quien) return errorAuth(res, 401, "Entra primero como administrador", "bad_jwt");
+    if (!quien) return errorAuth(res, 401, "Entra primero con la cuenta titular", "bad_jwt");
     if (!nube.enLinea) return responder(res, 503, { message: "Para registrar esta PC hace falta internet" });
-    const filas = await nube.leer(quien.uid, `miembros?usuario_id=eq.${quien.uid}&rol=eq.administrador&activo=is.true&select=org_id`);
-    if (!filas.length) return responder(res, 403, { message: "Solo el administrador registra la PC" });
+    const miembros = await nube.leer(quien.uid, `miembros?usuario_id=eq.${quien.uid}&activo=is.true&select=org_id,rol`);
+    const filas = miembros.filter((m) => CON_DOS_PASOS.includes(m.rol));
+    if (!filas.length) return responder(res, 403, SIN_PERMISO);
     // Registrar una PC le da copia de todos los datos: la nube exige la verificación en dos pasos (aal2)
     if (aalDe(await nube.token(quien.uid)) === "aal1") {
       const factor = (quien.u.user?.factors || []).find((f) => f.factor_type === "totp" && f.status === "verified");
@@ -594,6 +622,8 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
       const fallo = await verificarEnNube(quien.uid, factor.id, String(cuerpo.codigo));
       if (fallo) return responder(res, 401, { code: "dos_pasos", message: fallo });
     }
+    const titular = await nube.rpc(quien.uid, "es_titular_administrativo", { p_org: filas[0].org_id }).catch(() => false);
+    if (titular !== true) return responder(res, 403, SIN_PERMISO);
     // Serie de numeración: la primera libre (A, B, C… sin la W, que es de la web)
     const series = cuerpo?.serie ? [String(cuerpo.serie)] : [..."ABCDEFGHIJKLMNOPQRSTUVXYZ"];
     let r = null;
@@ -726,6 +756,15 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
         // control) lo recibe, y una sola vez, para lanzar el actualizador.
         const buscar = pedidaActualizacion && conControl();
         if (buscar) pedidaActualizacion = false;
+        // La pantalla de arranque y el reloj se usan antes de iniciar sesión. No publicar
+        // respaldos, conflictos ni diagnóstico en esas respuestas ni a otras cuentas.
+        if (!conControl() && !(await esTitular(usuarioDe(req), false))) {
+          return responder(res, 200, { enLinea: nube.enLinea, equipo: d().equipo ? {} : null,
+            ultimaSincronia: replica.ultima, copiaCompleta: d().copiaCompleta, copia: replica.progreso ?? null,
+            lecturaLocal: copiaAlDia(), hora: nube.reloj.iso(), horaSinAncla: !nube.reloj.verificada,
+            arranquesSinNube: nube.reloj.arranquesSinNube(), actualizar: Boolean(nube.incompatible),
+            buscarActualizacion: false });
+        }
         return responder(res, 200, { enLinea: nube.enLinea, equipo: d().equipo ? { nombre: d().equipo.nombre } : null,
           ultimaSincronia: replica.ultima, error: replica.error, motivo: replica.motivo, apartadas: replica.apartadas(), copiaCompleta: d().copiaCompleta, copia: replica.progreso ?? null, lecturaLocal: copiaAlDia(),
           bandeja: bandeja ? { ...(await bandeja.resumen()), error: bandeja.ultimoError } : null,
@@ -767,6 +806,9 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
         // Orden: comprobar → bandeja.subir() → replica.ciclo() → adjuntos (subir y bajarPendientes) → cola.barrer() → bloques
         if (cola) await cola.barrer();
         if (bloques) await bloques.reponer();
+        if (!conControl() && !(await esTitular(usuarioDe(req)))) {
+          return responder(res, 200, { enLinea: nube.enLinea, ultimaSincronia: replica.ultima });
+        }
         return responder(res, 200, { enLinea: nube.enLinea, ultimaSincronia: replica.ultima, error: replica.error, motivo: replica.motivo,
           apartadas: replica.apartadas(), adjuntos: await adjuntos.contar(),
           bandeja: bandeja ? { ...(await bandeja.resumen()), error: bandeja.ultimoError } : null });
@@ -776,21 +818,22 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
         if (!respaldo) return responder(res, 200, null);
         const quien = usuarioDe(req);
         if (!quien && !conControl()) return errorAuth(res, 401, "Sesión no válida", "bad_jwt");
-        // Solo el personal de salud y el administrador (Analizar): la lista de copias dice dónde está la base clínica
-        if (quien && !ROLES_RESPALDO.includes(quien.u.rol)) return responder(res, 403, { message: "Solo el personal de salud y el administrador" });
+        if (!conControl() && !(await esTitular(quien))) return responder(res, 403, SIN_PERMISO);
         return responder(res, 200, { ...respaldo.estadoActual(), copias: respaldo.copias(), sugeridas: respaldo.carpetasSugeridas() });
       }
       if (ruta === "/zamorapp/respaldar" && req.method === "POST") {
         if (!respaldo) return responder(res, 503, { message: "Respaldo no disponible" });
         if (!conControl() && !(desdeApp && usuarioDe(req))) return responder(res, 403, { message: "No autorizado" });
+        if (!conControl() && !(await esTitular(usuarioDe(req)))) return responder(res, 403, SIN_PERMISO);
         const r = await respaldo.hacer({ sincronizar: true });
         return responder(res, r.ok ? 200 : 500, r);
       }
       if ((ruta === "/zamorapp/respaldo/configurar" || ruta === "/zamorapp/restaurar" || ruta === "/zamorapp/restaurar/cancelar") && req.method === "POST") {
         if (!respaldo) return responder(res, 503, { message: "Respaldo no disponible" });
         const quien = usuarioDe(req);
-        if (!quien || !["administrador", "gerente_medico"].includes(quien.u.rol)) return responder(res, 403, { message: "Solo un administrador o el gerente médico" });
+        if (!quien) return responder(res, 403, SIN_PERMISO);
         if (faltaSegundoPaso(quien)) return responder(res, 403, { code: "dos_pasos", message: "Falta la verificación en dos pasos." });
+        if (!(await esTitular(quien))) return responder(res, 403, SIN_PERMISO);
         const b = json() || {};
         try {
           if (ruta === "/zamorapp/restaurar/cancelar") return responder(res, 200, respaldo.cancelarRestauracion());
@@ -803,22 +846,24 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
         if (!bandeja) return responder(res, 200, { pendientes: 0, revisar: [] });
         const quien = usuarioDe(req);
         if (!quien) return errorAuth(res, 401, "Sesión no válida", "bad_jwt");
-        return responder(res, 200, await bandeja.lista({ uid: quien.uid, rol: quien.u.rol }));
+        if (!(await esTitular(quien))) return responder(res, 403, SIN_PERMISO);
+        return responder(res, 200, await bandeja.lista({ uid: quien.uid, rol: quien.u.rol, aal: quien.aal }));
       }
       // Diagnóstico de la bandeja (solo lectura, solo el administrador): conteos por tabla y estado, sin datos
       if (ruta === "/zamorapp/bandeja/resumen" && req.method === "GET") {
         const quien = usuarioDe(req);
         if (!quien) return errorAuth(res, 401, "Sesión no válida", "bad_jwt");
-        if (quien.u.rol !== "administrador") return responder(res, 403, { message: "Solo el administrador ve el resumen de la bandeja" });
+        if (!(await esTitular(quien))) return responder(res, 403, SIN_PERMISO);
         if (!bandeja) return responder(res, 200, { tablas: [], constancias: [], adjuntos: [], ultimoError: null });
         return responder(res, 200, await bandeja.diagnostico());
       }
       if (ruta === "/zamorapp/bandeja/resolver" && req.method === "POST") {
         const quien = usuarioDe(req);
         if (!quien) return errorAuth(res, 401, "Sesión no válida", "bad_jwt");
+        if (!(await esTitular(quien))) return responder(res, 403, SIN_PERMISO);
         if (!bandeja) return responder(res, 400, { message: "Sin bandeja" });
         const b = json();
-        const r = await bandeja.resolver(String(b?.id || ""), String(b?.accion || ""), { uid: quien.uid, rol: quien.u.rol });
+        const r = await bandeja.resolver(String(b?.id || ""), String(b?.accion || ""), { uid: quien.uid, rol: quien.u.rol, aal: quien.aal });
         if (r.error) return responder(res, 400, { message: r.error });
         if (r.hecho === "pendiente" && nube.enLinea) bandeja.subir().catch(() => {});
         return responder(res, 200, r);
@@ -933,6 +978,13 @@ export function crearPuerta({ estado, nube, motor, replica, bandeja = null, cola
         const quien = usuarioDe(req);
         if (!quien) return responder(res, 401, { code: "PGRST301", message: "Sesión vencida o no válida" });
         if (segundoPasoSinNube(quien.u, quien.aal)) return responder(res, 401, { code: "PGRST301", message: "La verificación en dos pasos venció en la nube. Vuelve a entrar.", details: null, hint: null });
+        // La vista actualizable mantiene la RLS y oculta el importe en las lecturas
+        // de fila completa, incluido return=representation de clientes anteriores.
+        if (ruta === "/rest/v1/consultas") {
+          for (const perfil of ["accept-profile", "content-profile"]) {
+            if (req.headers[perfil] === "clinico") req.headers[perfil] = "public";
+          }
+        }
         // Las rutas de vigilancia se comparan completas y sin parámetros. No pasan por la bandeja ni el catálogo local.
         const vigilancia = VIGILANCIA_NUBE.has(ruta);
         const lectura = ruta.startsWith("/rest/v1/") && (ruta === RPC_VIGILANCIA || await soloLectura(req));

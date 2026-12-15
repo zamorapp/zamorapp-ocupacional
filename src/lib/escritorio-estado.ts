@@ -10,6 +10,7 @@ const PUERTA = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 
 export type EstadoEscritorio = {
   enLinea: boolean;
+  conDetalle: boolean; // la puerta autorizó el diagnóstico de la bandeja para esta sesión
   pendientes: number; // cambios guardados en la PC que aún no suben
   conflictos: number;
   rechazados: number;
@@ -21,7 +22,7 @@ export type EstadoEscritorio = {
   apartadas: number; // filas que bajaron de la nube y esta PC no aceptó: se reintentan solas
 };
 
-const INICIAL: EstadoEscritorio = { enLinea: true, pendientes: 0, conflictos: 0, rechazados: 0, horaSinAncla: false, conocido: false, ultimaSincronia: null, errorSincronia: false, motivo: null, apartadas: 0 };
+const INICIAL: EstadoEscritorio = { enLinea: true, conDetalle: false, pendientes: 0, conflictos: 0, rechazados: 0, horaSinAncla: false, conocido: false, ultimaSincronia: null, errorSincronia: false, motivo: null, apartadas: 0 };
 let estado = INICIAL;
 const oyentes = new Set<() => void>();
 let reloj: ReturnType<typeof setInterval> | null = null;
@@ -31,12 +32,16 @@ const n = (v: unknown) => (typeof v === "number" && v > 0 ? v : 0);
 export async function refrescarEstado(): Promise<EstadoEscritorio> {
   if (!ESCRITORIO || !PUERTA) return estado;
   try {
-    const r = await fetch(`${PUERTA}/zamorapp/estado`, { credentials: "include", cache: "no-store" });
+    const { data } = await crearClienteNavegador().auth.getSession();
+    const token = data.session?.access_token;
+    const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
+    const r = await fetch(`${PUERTA}/zamorapp/estado`, { credentials: "include", cache: "no-store", headers });
     if (!r.ok) return estado;
     const j = await r.json();
     const b = j?.bandeja ?? {};
     const nuevo: EstadoEscritorio = {
       enLinea: j?.enLinea !== false,
+      conDetalle: !!token && j?.bandeja != null,
       pendientes: n(b.pendientes),
       conflictos: n(b.conflictos),
       rechazados: n(b.rechazados),
@@ -65,7 +70,7 @@ function suscribir(o: () => void) {
   }
   return () => {
     oyentes.delete(o);
-    if (!oyentes.size && reloj) { clearInterval(reloj); reloj = null; }
+    if (!oyentes.size && reloj) { clearInterval(reloj); reloj = null; estado = INICIAL; }
   };
 }
 
@@ -82,8 +87,10 @@ export async function sincronizarAhora(): Promise<string> {
     if (!token) return "Tu sesión venció: vuelve a entrar para sincronizar. Tus cambios siguen guardados en esta PC.";
     const r = await fetch(`${PUERTA}/zamorapp/sincronizar`, { method: "POST", credentials: "include", headers: { Authorization: `Bearer ${token}` } });
     if (!r.ok) throw new Error();
+    const respuesta = await r.json();
     const e = await refrescarEstado();
     if (!e.enLinea) return "Sin internet: los cambios siguen guardados en esta PC y suben solos al volver la conexión.";
+    if (!e.conDetalle || !respuesta?.bandeja) return "Sincronización solicitada.";
     const porRevisar = e.conflictos + e.rechazados;
     const subida = [
       e.pendientes ? "Quedan " + e.pendientes + " por subir." : "",

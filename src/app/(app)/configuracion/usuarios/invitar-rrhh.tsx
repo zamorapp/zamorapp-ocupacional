@@ -29,13 +29,13 @@ const dia = (iso: string) => new Intl.DateTimeFormat("es-VE", { day: "2-digit", 
 const QUE_HACE: Partial<Record<Rol, string>> = {
   gerente_empresa: "Acceso para Recursos Humanos, Seguridad Laboral o Relaciones Laborales. Elige los permisos de la empresa, incluido solicitar evaluaciones presenciales o por telemedicina.",
   enfermeria: "Registra atenciones de enfermería de su empresa y lee las historias del médico. No firma ni cambia lo del médico.",
-  medico: "Atiende y firma consultas; ve las historias clínicas.",
-  gerente_medico: "Lo del médico, más reportes, auditoría y ajustes clínicos.",
+  medico: "Atiende, firma consultas y consulta historias clínicas.",
+  gerente_medico: "Atiende, firma y revisa los reportes clínicos. La administración está reservada al titular.",
   recepcion: "Registra trabajadores, citas y llegadas. No abre historias clínicas.",
   coordinador_sst: "Accidentes, puestos de trabajo e informes de SST. No abre historias clínicas.",
-  supervisor: "Consulta trabajadores y accidentes de su empresa. Solo lectura; sin datos clínicos.",
-  delegado_prevencion: "Consulta trabajadores y accidentes de su empresa. Solo lectura; sin datos clínicos.",
-  auditor: "Revisa la auditoría de su empresa. Solo lectura; sin datos clínicos.",
+  supervisor: "Consulta trabajadores y accidentes de su empresa. Consulta información laboral sin datos clínicos.",
+  delegado_prevencion: "Consulta trabajadores y accidentes de su empresa. Consulta información laboral sin datos clínicos.",
+  auditor: "Revisa la relación de atenciones de su empresa. Consulta información laboral sin datos clínicos.",
 };
 const SERVICIO = ROLES_INVITABLES.filter((r) => !esRolEmpresa(r));
 const CLIENTE = ROLES_INVITABLES.filter((r) => esRolEmpresa(r));

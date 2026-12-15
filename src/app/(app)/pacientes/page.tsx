@@ -13,7 +13,9 @@ import { DepurarTrabajadores } from "./depurar-trabajadores";
 export const metadata: Metadata = { title: "Pacientes" };
 
 export default async function Pacientes({ searchParams }: { searchParams: Promise<{ q?: string; nuevo?: string; empresa?: string; nomina?: string; nombres?: string; apellidos?: string; cargo?: string }> }) {
-  const { q, nuevo, empresa: empresaPedida, nomina, nombres, apellidos, cargo } = await searchParams;
+  const { q, nuevo, empresa: empresaPedida, nomina: solicitada, nombres, apellidos, cargo } = await searchParams;
+  const sinGestion = !(await obtenerSesion()).titularAdministrativo;
+  const nomina = sinGestion ? undefined : solicitada;
   const [sesion, trabajadores, empresas, tipos, activa, cargos] = await Promise.all([
     obtenerSesion(),
     listarTrabajadores(nomina),
@@ -33,8 +35,8 @@ export default async function Pacientes({ searchParams }: { searchParams: Promis
       trabajadores={trabajadores}
       busquedaInicial={q ?? ""}
       clinico={sesion.clinico}
-      depurar={!sesion.demo && (sesion.clinico || sesion.rol === "administrador") ? <DepurarTrabajadores empresas={empresas.map((e) => ({ id: e.id, nombre: e.razonSocial }))} empresaInicial={empresas.find((e) => e.id === activa)?.id ?? ""} /> : null}
-      importar={!empresaSoloLectura(sesion.rol)}
+      depurar={!sinGestion && !sesion.demo && (sesion.clinico || sesion.rol === "administrador") ? <DepurarTrabajadores empresas={empresas.map((e) => ({ id: e.id, nombre: e.razonSocial }))} empresaInicial={empresas.find((e) => e.id === activa)?.id ?? ""} /> : null}
+      importar={!sinGestion && !empresaSoloLectura(sesion.rol)}
       nuevo={empresaSoloLectura(sesion.rol) ? null : (
         <NuevoPaciente
           habilitado={!sesion.demo && empresas.length > 0}

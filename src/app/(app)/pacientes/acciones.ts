@@ -1,5 +1,6 @@
 "use server";
 
+import { sinAdministracion } from "@/lib/sesion-roles";
 import { revalidatePath } from "next/cache";
 import { MAXIMO_NOMINA_POR_AMBITO, type SeleccionAmbito } from "@/lib/ambito-laboral";
 import { invalidarEmpresas } from "@/lib/empresas";
@@ -67,7 +68,7 @@ export type AmbitoAltaPaciente = {
 /** Opciones del ámbito al dar de alta. Solo expone datos de la empresa seleccionada. */
 export async function opcionesAmbitoAltaPaciente(empresaId: string): Promise<AmbitoAltaPaciente | null> {
   const sesion = await obtenerSesion();
-  if (sesion.demo || !sesion.orgId || sesion.rol !== "administrador") return null;
+  if (sesion.demo || !sesion.orgId || !sesion.titularAdministrativo || sesion.rol !== "administrador") return null;
   const db = await crearClienteServidor();
   const empresa = await db.from("empresas").select("gestiona_proyectos, gestiona_sucursales")
     .eq("id", empresaId).eq("org_id", sesion.orgId).eq("activa", true).eq("es_particular", false).maybeSingle();
@@ -96,10 +97,13 @@ export async function crearPaciente(_: Resultado | null, datos: FormData): Promi
   if (!empresaId) return { ok: false, mensaje: "Elige la empresa." };
   if (!cedula) return { ok: false, mensaje: "Cédula inválida. Ejemplo: V-12345678" };
   if (!nombres || !apellidos) return { ok: false, mensaje: "Escribe nombres y apellidos." };
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo) && !["activo", "aspirante"].includes(texto(datos, "estado") ?? "activo")) {
+    return { ok: false, mensaje: "Solo se pueden registrar aspirantes o personas activas." };
+  }
   const proyecto = texto(datos, "alta_proyecto");
   const sede = texto(datos, "alta_sede");
   const desde = texto(datos, "alta_desde");
-  if ((proyecto || sede) && (sesion.rol !== "administrador" || !desde || !/^\d{4}-\d{2}-\d{2}$/.test(desde))) {
+  if ((proyecto || sede) && (!sesion.titularAdministrativo || sesion.rol !== "administrador" || !desde || !/^\d{4}-\d{2}-\d{2}$/.test(desde))) {
     return { ok: false, mensaje: "Verifica tu permiso y la fecha de inicio de la asignación." };
   }
   const nacimiento = texto(datos, "fecha_nacimiento");
@@ -146,6 +150,9 @@ export async function crearPaciente(_: Resultado | null, datos: FormData): Promi
       const { data: previo } = await supabase.from("trabajadores").select("id, nombres, apellidos, estado, empresas(razon_social, activa)").eq("cedula", cedula).maybeSingle();
       const e = previo?.empresas as unknown as { razon_social: string; activa: boolean } | null;
       if (!previo || !e) return { ok: false, mensaje: "Ya existe un paciente con esa cédula." };
+      if (sinAdministracion(sesion.rol, sesion.titularAdministrativo) && (previo.estado === "inactivo" || previo.estado === "egresado" || !e.activa)) {
+        return { ok: false, mensaje: "Ya existe una ficha con esa cédula. Pide a la persona encargada de la nómina que revise el registro." };
+      }
       // Inactivo o egresado que vuelve: se abre su ficha para «Reingresar» con sus datos (empieza de cero)
       if (previo.estado === "inactivo" || previo.estado === "egresado")
         return { ok: false, existente: previo.id, mensaje: `${previo.nombres} ${previo.apellidos} ya está registrado (${previo.estado === "inactivo" ? "inactivo" : "egresado"}, último en ${e.razon_social}). Abre su ficha y toca «Reingresar»: sus datos se conservan y empieza un período nuevo.` };
@@ -165,8 +172,11 @@ export async function crearPaciente(_: Resultado | null, datos: FormData): Promi
   }
 }
 
+const SIN_NOMINA = { ok: false, mensaje: "Sin permiso para administrar la nómina." } as const;
+
 export async function importarPacientes(empresaId: string, filas: FilaImportada[], ambito?: SeleccionAmbito): Promise<Resultado> {
   const sesion = await obtenerSesion();
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return SIN_NOMINA;
   if (sesion.demo) return { ok: true, mensaje: `${filas.length} pacientes listos. En modo demo no se guardan.` };
   if (!sesion.orgId) return { ok: false, mensaje: "Tu usuario no tiene organización asignada." };
 
@@ -256,6 +266,7 @@ function refrescarTrabajadores() {
 // Trabajadores activos, en reposo o aspirantes sin ninguna consulta desde «desde» (solo datos laborales)
 export async function candidatosInactivar(empresaId: string | null, desde: string): Promise<Resultado & { candidatos?: Candidato[] }> {
   const sesion = await obtenerSesion();
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return SIN_NOMINA;
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "Conecta Supabase para usar esta función." };
   if (!FECHA.test(desde)) return { ok: false, mensaje: "Elige una fecha válida." };
   const supabase = await crearClienteServidor();
@@ -272,6 +283,7 @@ export async function candidatosInactivar(empresaId: string | null, desde: strin
 // Inactiva uno (desde la ficha) o muchos (Depurar). Devuelve el estado anterior de cada uno para «Deshacer».
 export async function inactivarTrabajadores(ids: string[], fecha: string, motivo: string): Promise<Resultado & { hecho?: Inactivados }> {
   const sesion = await obtenerSesion();
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return SIN_NOMINA;
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "En modo demo no se guardan datos." };
   const validos = [...new Set(ids.filter((id) => /^[0-9a-f-]{36}$/i.test(id)))];
   if (!validos.length) return { ok: false, mensaje: "No elegiste a ningún trabajador." };
@@ -294,6 +306,7 @@ export async function inactivarTrabajadores(ids: string[], fecha: string, motivo
 
 export async function deshacerInactivar(hecho: Inactivados): Promise<Resultado> {
   const sesion = await obtenerSesion();
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return SIN_NOMINA;
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "En modo demo no se guardan datos." };
   if (!FECHA.test(hecho.fecha)) return { ok: false, mensaje: "No se pudo deshacer: datos no válidos." };
   // La base solo acepta estos estados y solo toca a quien sigue inactivo con esa misma fecha
@@ -311,6 +324,7 @@ export async function deshacerInactivar(hecho: Inactivados): Promise<Resultado> 
 // viejas siguen en su historia. El período anterior queda en el historial de empresas (lo anota la base).
 export async function reingresarTrabajador(trabajadorId: string, empresaId: string, fechaIngreso: string, cargo: string): Promise<Resultado> {
   const sesion = await obtenerSesion();
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return SIN_NOMINA;
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "En modo demo no se guardan datos." };
   if (!empresaId) return { ok: false, mensaje: "Elige la empresa a la que reingresa." };
   if (!FECHA.test(fechaIngreso)) return { ok: false, mensaje: "Elige la fecha de ingreso." };

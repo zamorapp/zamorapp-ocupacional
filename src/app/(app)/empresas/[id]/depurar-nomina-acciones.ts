@@ -1,5 +1,6 @@
 "use server";
 
+import { sinAdministracion } from "@/lib/sesion-roles";
 import { revalidatePath } from "next/cache";
 import { cedulaNomina, type FilaNomina } from "@/lib/nomina";
 import { dma, type RevisionDepuracion } from "@/lib/depurar-nomina";
@@ -18,7 +19,7 @@ const UUID = /^[0-9a-f-]{36}$/i;
 async function permiso() {
   const sesion = await obtenerSesion();
   if (sesion.demo || !sesion.orgId) return "Conecta Supabase para usar el enlace de RR. HH.";
-  if (!(sesion.clinico || sesion.rol === "administrador")) return "Solo el administrador o el personal de salud depuran la nómina.";
+  if (sinAdministracion(sesion.rol, sesion.titularAdministrativo) || !(sesion.clinico || sesion.rol === "administrador")) return "Sin permiso para depurar la nómina.";
   return null;
 }
 
@@ -179,6 +180,8 @@ export async function citarEgreso(empresaId: string, trabajadorId: string, fecha
 }
 
 export async function deshacerDepuracion(empresaId: string, lote: string): Promise<R<{ deshecho: Deshecho }>> {
+  const p = await permiso();
+  if (p) return { ok: false, mensaje: p };
   const r = await deshacerNomina(lote);
   revalidatePath(`/empresas/${empresaId}`);
   return r;

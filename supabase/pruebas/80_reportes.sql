@@ -36,7 +36,7 @@ do $$ begin perform public.reporte_listado('inventado',null,'2026-03-01','2026-0
 
 -- Médico limitado a la empresa A: nada de B
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2',false) \g /dev/null
-select 'Medico-A atendidos todas = solo A (debe 1): ' || jsonb_array_length(public.reporte_listado('atendidos',null,'2024-01-01','2026-03-31'));
+select 'Medico-A no recibe el listado administrativo (debe 0): ' || jsonb_array_length(public.reporte_listado('atendidos',null,'2024-01-01','2026-03-31'));
 select 'Medico-A pide B directamente (debe 0): ' || jsonb_array_length(public.reporte_listado('atendidos','20000000-0000-0000-0000-00000000000b','2024-01-01','2026-03-31'));
 select 'Medico-A reposos de B (debe 0): ' || jsonb_array_length(public.reporte_listado('reposos',null,'2026-03-01','2026-03-31'));
 select 'Medico-A morbilidad solo A (debe 1): ' || (x ->> 'casos') from jsonb_array_elements(public.reporte_listado('morbilidad',null,'2026-03-01','2026-03-31')) x where x ->> 'cie10' = 'M54.5';

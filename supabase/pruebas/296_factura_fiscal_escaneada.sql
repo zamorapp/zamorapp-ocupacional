@@ -16,21 +16,32 @@ select public.registrar_factura_fiscal('60000000-0000-4000-8000-0000000000fb',
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a3',true);
 select 'Respaldo fiscal privado (debe 0)',count(*) from public.facturas_fiscales;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',true);
+select 'Sin destinatarios fiscales en el portal (debe 0)',count(*)
+  from public.destinatarios_factura_fiscal('60000000-0000-4000-8000-0000000000fa');
 do $$
+declare
+  factura uuid;
 begin
-  begin
-    perform public.compartir_factura_fiscal('60000000-0000-4000-8000-0000000000fb', array['00000000-0000-0000-0000-0000000000a3'::uuid]);
-    raise exception 'FALLA: acceso de otra empresa permitido';
-  exception when raise_exception then
-    if sqlerrm <> 'Uno de los destinatarios no tiene una sesión activa en esta empresa.' then raise; end if;
-  end;
+  foreach factura in array array['60000000-0000-4000-8000-0000000000fa'::uuid,'60000000-0000-4000-8000-0000000000fb'::uuid] loop
+    begin
+      perform public.compartir_factura_fiscal(factura,array['00000000-0000-0000-0000-0000000000a3'::uuid]);
+      raise exception 'FALLA: se compartió una factura con el portal';
+    exception when insufficient_privilege then null;
+    end;
+  end loop;
 end $$;
-select public.compartir_factura_fiscal('60000000-0000-4000-8000-0000000000fa',array['00000000-0000-0000-0000-0000000000a3'::uuid]);
-select public.compartir_factura_fiscal('60000000-0000-4000-8000-0000000000fa',array['00000000-0000-0000-0000-0000000000a3'::uuid]);
+-- Simular un permiso y un aviso guardados antes de restringir las facturas al equipo interno.
+reset role;
+insert into fiscal_privado.destinatarios(cobro_id,usuario_id) values
+  ('60000000-0000-4000-8000-0000000000fa','00000000-0000-0000-0000-0000000000a3');
+insert into public.notificaciones(org_id,usuario_id,empresa_id,titulo,enlace) values
+  ('10000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-0000000000a3',
+    '20000000-0000-0000-0000-00000000000a','Aviso anterior','/portal/facturas');
+set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a3',true);
-select 'Solo factura compartida (debe 1)',count(*) from public.facturas_fiscales;
-select 'Solo archivo compartido (debe 1)',count(*) from storage.objects where bucket_id='facturas-fiscales';
-select 'Aviso único (debe 1)',count(*) from public.notificaciones where enlace='/portal/facturas';
+select 'Permiso histórico sin acceso al respaldo (debe 0)',count(*) from public.facturas_fiscales;
+select 'Permiso histórico sin acceso al archivo (debe 0)',count(*) from storage.objects where bucket_id='facturas-fiscales';
+select 'Aviso histórico no visible (debe 0)',count(*) from public.notificaciones where enlace='/portal/facturas';
 reset role;
 update fiscal_privado.destinatarios set autorizado_en=public.ahora()-interval '13 months';
 set local role authenticated;
