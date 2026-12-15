@@ -96,7 +96,8 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
       setGuardar(false);
       setConfirmado(null);
       setRevisar(false);
-      setFrase((f) => (f === null ? (d.frases[0] ? textoFrase(d.frases[0]) : "") : f));
+      setIFrase(0);
+      setFrase(d.frases[0] ? textoFrase(d.frases[0]) : "");
     });
   };
   const otraFrase = () => {
@@ -114,6 +115,8 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
     setGuardar(false);
     setMensaje("");
     setEditado(false);
+    setIFrase(0);
+    setFrase(null);
     if (v) {
       if (tipo === "bienestar") setTemas(temasBienestar(new URLSearchParams(window.location.search).get("tema") ?? undefined));
       if (tipo === "dieta") setDieta(dietaDe(new URLSearchParams(window.location.search).get("dieta") ?? undefined).clave);
@@ -135,6 +138,8 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
     setResultado(null);
     setEditado(false);
     setMensaje("");
+    setIFrase(0);
+    setFrase(null);
     setConfirmado(null);
     recargar(id, revision);
   };

@@ -27,7 +27,8 @@ async function ensayar(width, height, movil) {
   function simular(argumento) {
     if (typeof argumento === "string" && Object.hasOwn(fichas, argumento)) {
       return { ...fichas[argumento], consultaId:argumento, firmada:true, revision:1, anterior:false,
-        enCorreccion:false, versiones:[], noDisponibles:{}, opciones:{orden:[],referencia:[]}, envios:[], frases:[] };
+        enCorreccion:false, versiones:[], noDisponibles:{}, opciones:{orden:[],referencia:[]}, envios:[],
+        frases: argumento === "ensayo-a" ? [{texto:"Ejemplo de Alfa"}] : [] };
     }
     if (typeof argumento === "object" && argumento?.documentos) {
       preparados.push(argumento);
@@ -127,10 +128,14 @@ async function ensayar(width, height, movil) {
   const confirmar = "Confirmo que";
   await p.click("[data-accion=whatsapp-trabajador]");
   await comprobarFicha("Alfa","0414-0000000");
+  await p.waitForSelector("#frase-trabajador");
+  await p.type("#frase-trabajador"," anotación privada ficticia");
+  assert.match(await p.$eval("#frase-trabajador",e=>e.value), /privada ficticia/);
   await marcar(asistencia);
   await marcar(confirmar);
   await p.select('[role="dialog"] select',"ensayo-b");
   await comprobarFicha("Beta","");
+  assert.equal(await p.$("#frase-trabajador"), null, "Una frase privada quedó en otra consulta");
   await sinDesborde();
   await marcar(asistencia);
   await escribir("0414 000 0001");
@@ -160,6 +165,7 @@ async function ensayar(width, height, movil) {
     const datos = preparados.at(-1);
     assert.equal(datos.consultaId,"ensayo-b");
     assert.equal(datos.trabajadorId,"persona-b");
+    assert.equal(datos.frase,"");
     assert.equal(datos.telefono,"0414 000 0002");
     assert.equal(datos.telefonoConfirmado,"584140000002");
     assert.equal(datos.guardarTelefono,guardarTelefono);
