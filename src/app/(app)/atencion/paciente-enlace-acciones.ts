@@ -1,5 +1,6 @@
 "use server";
 
+import { admiteActividad } from "@/lib/candados";
 import { createHash, randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
@@ -28,6 +29,7 @@ const errorNube = (m: string) => (ESCRITORIO && /fetch|network|ECONN|internet|ti
 async function servicio() {
   const sesion = await obtenerSesion();
   if (sesion.demo || !sesion.orgId) return { error: "No disponible en modo demo." } as const;
+  if (!admiteActividad(sesion, "registro")) return { error: "Registro de trabajadores bloqueado." } as const;
   if (!sesion.rol || !ROLES_SERVICIO.has(sesion.rol)) return { error: "Solo el personal del servicio maneja estos enlaces." } as const;
   return { sesion, supabase: await crearClienteServidor() } as const;
 }
@@ -268,6 +270,7 @@ const MAX_HISTORIAL = 500;
 export async function historialEnlacesPaciente(desde: string, hasta: string): Promise<Historial> {
   const sesion = await obtenerSesion();
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "No disponible en modo demo." };
+  if (!admiteActividad(sesion, "registro")) return { ok: false, mensaje: "Registro de trabajadores bloqueado." };
   if (!sesion.rol || !ROLES_SERVICIO.has(sesion.rol)) return { ok: false, mensaje: "Solo el personal del servicio ve los enlaces." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(desde) || !/^\d{4}-\d{2}-\d{2}$/.test(hasta) || desde > hasta) return { ok: false, mensaje: "Revisa las fechas: «Desde» va antes que «Hasta»." };
   const supabase = await crearClienteServidor();

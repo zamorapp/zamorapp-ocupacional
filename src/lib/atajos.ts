@@ -180,11 +180,11 @@ const palabrasDe = (s: string) => normalizar(s).split(/[^a-z0-9ñ]+/).filter(Boo
 
 export type Destino = Pick<Atajo, "href" | "titulo" | "icono"> & { descripcion: string };
 
-type Opciones = { titularAdministrativo?: boolean; portal?: boolean; clinico?: boolean; rol?: string | null };
+type Opciones = { actividades?: readonly string[]; titularAdministrativo?: boolean; portal?: boolean; clinico?: boolean; rol?: string | null };
 
 export const visibleAtajo = (a: { href: string; clinico?: boolean; roles?: string[]; puede?: Atajo["puede"] }, o: Opciones) =>
-  rutaPermitidaPorRol(o.rol, a.href, o.titularAdministrativo) &&
-  (a.puede ? a.puede(o) : (o.clinico || !a.clinico) && (!a.roles || a.roles.includes(o.rol ?? "")));
+  rutaPermitidaPorRol(o.rol, a.href, o.titularAdministrativo, o.actividades) &&
+  (a.puede ? a.puede(o) : (o.clinico || !a.clinico || (o.rol === "enfermeria" && a.href === "/enfermeria" && o.actividades?.includes("signos") === true)) && (!a.roles || a.roles.includes(o.rol ?? "")));
 
 // Cada palabra buscada debe estar (como inicio de palabra) en el título, la ruta o los sinónimos.
 // Puntúa más lo que coincide en el título. Sin texto: las secciones del menú.

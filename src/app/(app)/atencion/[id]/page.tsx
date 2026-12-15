@@ -1,3 +1,4 @@
+import { admiteActividad } from "@/lib/candados";
 import type { Metadata } from "next";
 import { EnviarTrabajador } from "@/app/imprimir/enviar-trabajador";
 import Link from "next/link";
@@ -80,7 +81,7 @@ export default async function Consulta({ params, searchParams }: { params: Promi
         <CardDescription>Lo que anotó enfermería después de leerla. Queda en la historia del trabajador.</CardDescription>
       </CardHeader>
       <CardContent>
-        <ListaAtenciones atenciones={notas} puedeBorrarTodo={sesion.titularAdministrativo} conConsulta={false} vacio="Enfermería no ha anotado nada en esta consulta." />
+        <ListaAtenciones puedeRegistrar={admiteActividad(sesion, "signos")} atenciones={notas} puedeBorrarTodo={sesion.titularAdministrativo} conConsulta={false} vacio="Enfermería no ha anotado nada en esta consulta." />
       </CardContent>
     </Card>
   );

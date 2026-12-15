@@ -1,3 +1,4 @@
+import { actividadesRol, leerEstado } from "@/lib/candados";
 import { esRolEmpresa } from "@/lib/sesion-roles";
 import { esTitularDeOrganizacion, rutaPermitidaPorRol } from "@/lib/acceso-enfermeria";
 import { createServerClient } from "@supabase/ssr";
@@ -111,12 +112,15 @@ export async function middleware(request: NextRequest) {
   const ruta = request.nextUrl.pathname;
   // Next puede conservar el layout al cambiar de página. Comprobar antes de renderizar
   // las rutas internas restringidas, incluso al pedir una impresión o una precarga.
-  if (conSesion && /^\/(?:actividad-rrhh|atencion|borradores|configuracion|conflictos|documentos|empresas|envios|ergonomia|evaluaciones|facturacion|imprimir|inspeccion|movil|pacientes|portal|psicosocial|reportes|riesgos|solicitudes|supervision|vigilancia-preventiva)(?:\/|$)/.test(ruta)
+  if (conSesion && /^\/(?:actividad-rrhh|atencion|borradores|configuracion|conflictos|documentos|empresas|enfermeria|envios|ergonomia|evaluaciones|facturacion|imprimir|inspeccion|movil|pacientes|portal|psicosocial|reportes|riesgos|solicitudes|supervision|vigilancia-preventiva)(?:\/|$)/.test(ruta)
       && data?.claims?.sub) {
-    const { data: miembro, error } = await supabase.from("miembros").select("rol, organizaciones(titular_administrativo_id)")
+    const { data: miembro, error } = await supabase.from("miembros").select("org_id, rol, organizaciones(titular_administrativo_id)")
       .eq("usuario_id", data.claims.sub).eq("activo", true).limit(1).maybeSingle();
     const portal = esRolEmpresa(miembro?.rol);
-    if (error || !rutaPermitidaPorRol(miembro?.rol, ruta, esTitularDeOrganizacion(data.claims.sub, miembro))) {
+    const actividades = miembro && actividadesRol(miembro.rol).length
+      ? leerEstado(miembro.rol, (await supabase.rpc("estado_actividades", { p_org: miembro.org_id })).data)?.habilitadas ?? []
+      : undefined;
+    if (error || !rutaPermitidaPorRol(miembro?.rol, ruta, esTitularDeOrganizacion(data.claims.sub, miembro), actividades)) {
       if (request.method !== "GET" && request.method !== "HEAD") return conTiempo(new NextResponse(null, { status: 403 }));
       return irA(portal ? "/portal" : "/panel");
     }

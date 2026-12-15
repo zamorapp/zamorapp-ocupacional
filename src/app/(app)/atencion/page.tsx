@@ -1,3 +1,4 @@
+import { admiteActividad } from "@/lib/candados";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -58,6 +59,7 @@ export default async function Atencion({ searchParams }: { searchParams: Promise
   const desde = sumarDias(hoy, -30);
   // «Ver 30 días» desde Últimos atendidos (Inicio): las consultas de todas las empresas, sin la empresa activa
   const todas = verEmpresas === "todas";
+  const registro = admiteActividad(sesion, "registro");
   const rapidas = verParam === "rapidas" && sesion.clinico && sesion.titularAdministrativo;
   // «Consultas abiertas» y «Por firmar» del Inicio: la lista exacta que cuenta la tarjeta (misma regla que inicio_conteos)
   const ver = verParam && verParam in FILTROS_INICIO ? FILTROS_INICIO[verParam as keyof typeof FILTROS_INICIO] : null;
@@ -65,7 +67,7 @@ export default async function Atencion({ searchParams }: { searchParams: Promise
     ? listarConsultas({ estados: [ver.estado], sinImportadas: true, todas: true, limite: 500, medicoId: soloMias(sesion) ? sesion.usuarioId : undefined })
     : listarConsultas({ desde, todas, rapidas });
   const [consultas, citas, listas, solicitudes, org, , , empresas, activa] = await Promise.all([
-    sesion.demo ? [] : listaConsultas(),
+    sesion.demo || (sesion.rol === "enfermeria" && !sesion.clinico) ? [] : listaConsultas(),
     sesion.demo ? [] : listarCitas(dia),
     opciones(sesion.orgId, ["motivo_consulta", "grupo_paraclinicos", "paraclinico", "recomendacion_paciente"]),
     sesion.demo || !sesion.titularAdministrativo ? [] : listarSolicitudes(),
@@ -104,11 +106,11 @@ export default async function Atencion({ searchParams }: { searchParams: Promise
             {sesion.rol !== "enfermeria" && <DropdownMenuItem asChild><Link href="/atencion/citas-lote"><FileSpreadsheet /> Citas por lote</Link></DropdownMenuItem>}
             {sesion.clinico && sesion.rol !== "enfermeria" && !sesion.demo && <DropdownMenuItem asChild><Link href="/atencion/resultados-lote"><ScanText /> Resultados por lote</Link></DropdownMenuItem>}
             {sesion.titularAdministrativo && <DropdownMenuItem asChild><Link href="/atencion/hojas"><BookOpen /> Hojas para el paciente</Link></DropdownMenuItem>}
-            {!sesion.demo && <DropdownMenuItem asChild><Link href="/atencion/enlaces"><History /> Historial de enlaces</Link></DropdownMenuItem>}
+            {registro && !sesion.demo && <DropdownMenuItem asChild><Link href="/atencion/enlaces"><History /> Historial de enlaces</Link></DropdownMenuItem>}
           </MasAcciones>
-          <EnlacePaciente sinGestion={!sesion.titularAdministrativo} habilitado={!sesion.demo} empresas={opcionesEmpresa} motivos={listas.motivo_consulta.map((m) => ({ id: m.id, nombre: m.nombre }))}
+          {registro && <EnlacePaciente sinGestion={!sesion.titularAdministrativo} habilitado={!sesion.demo} empresas={opcionesEmpresa} motivos={listas.motivo_consulta.map((m) => ({ id: m.id, nombre: m.nombre }))}
             perfiles={resumenPerfiles(listas.grupo_paraclinicos, listas.paraclinico)} {...extrasEnlace(listas.paraclinico, listas.recomendacion_paciente)}
-            puedeFirmar={sesion.clinico && ["administrador", "gerente_medico", "medico"].includes(sesion.rol ?? "")} />
+            puedeFirmar={sesion.clinico && ["administrador", "gerente_medico", "medico"].includes(sesion.rol ?? "")} />}
           <NuevaCita abrirAlEntrar={nueva === "1" && !sesion.demo} principal={sesion.rol === "recepcion"} habilitado={!sesion.demo} fecha={dia} motivos={listas.motivo_consulta.map((m) => ({ id: m.id, nombre: m.nombre, grupo: m.grupo }))} empresas={opcionesEmpresa} empresaActiva={empresas.some((e) => e.id === activa) ? activa : null} />
           {sesion.rol !== "enfermeria" && <div className="max-sm:order-first max-sm:basis-full max-sm:[&_button]:w-full"><NuevaConsulta secundaria={sesion.rol === "recepcion"} habilitado={!sesion.demo} empresas={opcionesEmpresa} empresaActiva={empresas.some((e) => e.id === activa) ? activa : null} /></div>}
         </div>

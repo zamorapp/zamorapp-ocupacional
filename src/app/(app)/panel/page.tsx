@@ -296,7 +296,7 @@ async function Indicadores() {
 
 async function Alertas() {
   const [todas, sesion] = await Promise.all([alertasInicio(), obtenerSesion()]);
-  const alertas = todas.filter(a => !a.href || rutaPermitidaPorRol(sesion.rol, a.href, sesion.titularAdministrativo));
+  const alertas = todas.filter(a => !a.href || rutaPermitidaPorRol(sesion.rol, a.href, sesion.titularAdministrativo, sesion.estadoActividades?.habilitadas ?? []));
   // El engranaje de cada empresa solo para el administrador (quien puede cambiar la empresa); las líneas informativas
   // (estado «ok», p. ej. «Vencimientos silenciados») no cuentan como alerta
   const ajusta = sesion.titularAdministrativo && !sesion.demo;

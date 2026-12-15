@@ -1,5 +1,6 @@
 "use client";
 
+import { rutaPermitidaPorRol } from "@/lib/acceso-enfermeria";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Search } from "lucide-react";
@@ -11,7 +12,7 @@ import { abrirBuscador } from "./buscador-global";
 // Navegación al pulgar en teléfono y tablet: las tres áreas de uso diario y el buscador.
 const DIARIAS = ["/panel", "/pacientes", "/atencion"];
 
-export function BarraInferior({ portal = false }: { portal?: boolean }) {
+export function BarraInferior({ portal = false, rol, actividades }: { portal?: boolean; rol?: string | null; actividades?: readonly string[] }) {
   const ruta = usePathname();
   const secciones = portal ? SECCIONES_EMPRESA.slice(0, 3) : SECCIONES.filter((s) => DIARIAS.includes(s.href));
   return (
@@ -20,7 +21,7 @@ export function BarraInferior({ portal = false }: { portal?: boolean }) {
       data-barra-inferior
       className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t bg-sidebar pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
     >
-      {secciones.map(({ href, titulo, icono: Icono }) => {
+      {secciones.filter(s => !rol || rutaPermitidaPorRol(rol, s.href, false, actividades)).map(({ href, titulo, icono: Icono }) => {
         const activa = ruta === href || ruta.startsWith(href + "/");
         return (
           <Link

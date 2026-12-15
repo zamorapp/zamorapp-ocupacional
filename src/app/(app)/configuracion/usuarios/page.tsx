@@ -1,3 +1,4 @@
+import type { Reglas } from "@/lib/candados";
 import type { PermisoPortal } from "@/lib/permisos-portal";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
@@ -13,7 +14,7 @@ import { InvitarPorEnlace } from "./invitar-rrhh";
 
 export const metadata: Metadata = { title: "Usuarios" };
 
-export type Miembro = { id: string; usuario_id: string; correo: string; nombre: string | null; rol: Rol; activo: boolean; acceso_clinico: boolean; empresas: string[] | null; usuario?: string | null; permisos_portal?: PermisoPortal[] | null };
+export type Miembro = { id: string; usuario_id: string; correo: string; nombre: string | null; rol: Rol; activo: boolean; acceso_clinico: boolean; empresas: string[] | null; usuario?: string | null; permisos_portal?: PermisoPortal[] | null; reglas?: Reglas; revision?: number; ahora?: string };
 
 export default async function Usuarios({ searchParams }: { searchParams: Promise<{ empresa?: string; rol?: string }> }) {
   const { empresa: empresaInicial, rol: rolInicial } = await searchParams;
@@ -23,17 +24,22 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
   let miembros: Miembro[] = [];
   let invitaciones: Invitacion[] = [];
   let contactos: { empresa_id: string; nombre: string; telefono: string }[] = [];
-  if (supabaseConfigurado && !sesion.demo) {
+  if (supabaseConfigurado && !sesion.demo && sesion.orgId) {
     const supabase = await crearClienteServidor();
-    const [{ data }, { data: perms }, inv, { data: cts }] = await Promise.all([
+    const [{ data }, { data: perms }, inv, { data: cts }, { data: reloj }] = await Promise.all([
       supabase.rpc("miembros_con_correo"),
       // Permisos del portal de cada persona de empresa (miembros_con_correo devuelve columnas fijas)
-      supabase.from("miembros").select("id, permisos_portal").not("permisos_portal", "is", null),
+      supabase.from("miembros").select("id, permisos_portal, candados_actividad, revision_candados").eq("org_id", sesion.orgId),
       esAdmin ? listarInvitaciones() : Promise.resolve([]),
       esAdmin ? supabase.from("empresa_contactos").select("empresa_id, nombre, telefono").eq("activo", true).not("telefono", "is", null) : Promise.resolve({ data: [] }),
+      supabase.rpc("estado_actividades", { p_org: sesion.orgId }),
     ]);
-    const permisos = new Map((perms ?? []).map((p) => [p.id as string, p.permisos_portal as PermisoPortal[]]));
-    miembros = ((data ?? []) as Miembro[]).map((m) => ({ ...m, permisos_portal: permisos.get(m.id) ?? null }));
+    const permisos = new Map((perms ?? []).map((p) => [p.id as string, p]));
+    miembros = ((data ?? []) as Miembro[]).map((m) => {
+      const p = permisos.get(m.id);
+      return { ...m, permisos_portal: p?.permisos_portal, reglas: p?.candados_actividad,
+        revision: p?.revision_candados, ahora: reloj?.ahora };
+    });
     invitaciones = inv;
     contactos = (cts ?? []) as typeof contactos;
   }

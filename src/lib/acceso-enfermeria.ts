@@ -71,9 +71,36 @@ export function esTitularDeOrganizacion(usuarioId: string, miembro: {
   return org?.titular_administrativo_id === usuarioId;
 }
 
-export function rutaPermitidaPorRol(rol: string | null | undefined, href: string, titularAdministrativo = false): boolean {
+// El cuarto argumento llega desde el servidor para las cuentas gestionadas.
+// Sin él solo se evalúa el catálogo estático del rol (p. ej. al construir la ayuda).
+function rutaConActividad(rol: string, ruta: string, activas: readonly string[]) {
+  const [, area, hijo, opcion] = ruta.split("/");
+  const tiene = (a: string) => activas.includes(a);
+  if (rol === "enfermeria") {
+    switch (area) {
+      case "pacientes": return hijo === "nuevo" || opcion === "editar" ? tiene("registro") : !hijo || tiene("historia");
+      case "atencion": return !hijo ? tiene("citas") : hijo === "enlaces" ? tiene("registro") : tiene("historia");
+      case "enfermeria": return tiene("signos") || tiene("historia");
+      case "reportes": return tiene("historia") && (opcion !== "excel" || tiene("descargas"));
+      case "documentos": return tiene("descargas") && tiene("historia");
+      case "imprimir": return tiene("descargas") && tiene(hijo === "cita" ? "citas" : "historia");
+    }
+  }
+  if (["gerente_empresa", "supervisor", "delegado_prevencion", "auditor"].includes(rol)) {
+    if (area === "portal" && hijo === "ordenes") return tiene("relacion");
+    if (area === "portal" && hijo === "nomina") return tiene("nomina");
+    if (area === "imprimir") {
+      if (!tiene("descargas")) return false;
+      if (hijo === "relacion") return tiene("relacion");
+      if (hijo === "cita" || hijo === "orden") return tiene("citas") || tiene("relacion");
+    }
+  }
+  return true;
+}
+
+export function rutaPermitidaPorRol(rol: string | null | undefined, href: string, titularAdministrativo = false, activas?: readonly string[]): boolean {
   const ruta = normalizarRuta(href);
-  if (!rol || !ruta) return false;
+  if (!rol || !ruta || (activas && !rutaConActividad(rol, ruta, activas))) return false;
   if (esRolEmpresa(rol as Rol)) return rutaPermitidaPortal(ruta);
   if (rol === "enfermeria") return rutaPermitidaEnfermeria(ruta);
   if (titularAdministrativo && (rol === "administrador" || rol === "gerente_medico")) return ruta !== "/portal/facturas";

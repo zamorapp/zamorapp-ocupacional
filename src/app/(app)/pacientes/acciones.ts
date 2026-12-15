@@ -1,5 +1,6 @@
 "use server";
 
+import { admiteActividad } from "@/lib/candados";
 import { sinAdministracion } from "@/lib/sesion-roles";
 import { revalidatePath } from "next/cache";
 import { MAXIMO_NOMINA_POR_AMBITO, type SeleccionAmbito } from "@/lib/ambito-laboral";
@@ -21,6 +22,7 @@ export type Resultado = { ok: boolean; mensaje: string; id?: string; existente?:
 const texto = (d: FormData, k: string) => String(d.get(k) ?? "").trim() || null;
 
 export async function guardarFichaPersonal(id: string, version: number, datos: FormData): Promise<Resultado> {
+  if ((await obtenerSesion()).rol === "enfermeria" && !admiteActividad(await obtenerSesion(), "registro")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   const sesion = await obtenerSesion();
   if (sesion.demo || !sesion.orgId || !puedeEditarFichaPersonal(sesion.rol)) {
     return { ok: false, mensaje: "Tu cuenta no puede editar datos personales." };
@@ -86,6 +88,7 @@ export async function opcionesAmbitoAltaPaciente(empresaId: string): Promise<Amb
 }
 
 export async function crearPaciente(_: Resultado | null, datos: FormData): Promise<Resultado> {
+  if ((await obtenerSesion()).rol === "enfermeria" && !admiteActividad(await obtenerSesion(), "registro")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   const sesion = await obtenerSesion();
   if (sesion.demo) return { ok: false, mensaje: "En modo demo no se guardan datos." };
   if (!sesion.orgId) return { ok: false, mensaje: "Tu usuario no tiene organización asignada." };
@@ -323,6 +326,7 @@ export async function deshacerInactivar(hecho: Inactivados): Promise<Resultado> 
 // La aptitud, los vencimientos y las alertas del período anterior no cuentan (orden de Cesar, 31-oct); las consultas
 // viejas siguen en su historia. El período anterior queda en el historial de empresas (lo anota la base).
 export async function reingresarTrabajador(trabajadorId: string, empresaId: string, fechaIngreso: string, cargo: string): Promise<Resultado> {
+  if ((await obtenerSesion()).rol === "enfermeria" && !admiteActividad(await obtenerSesion(), "registro")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   const sesion = await obtenerSesion();
   if (sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return SIN_NOMINA;
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "En modo demo no se guardan datos." };
@@ -400,6 +404,7 @@ function fichaRechazada(e: { code?: string; message: string }): ResultadoFicha {
 export type ResultadoFicha = Resultado & { campo?: string };
 
 export async function actualizarDatosTrabajador(trabajadorId: string, consultaId: string | null, datos: FormData): Promise<ResultadoFicha> {
+  if ((await obtenerSesion()).rol === "enfermeria" && !admiteActividad(await obtenerSesion(), "registro")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   const sesion = await obtenerSesion();
   if (sesion.demo) return { ok: false, mensaje: "En modo demo no se guardan datos." };
   if (!sesion.orgId) return { ok: false, mensaje: "Tu usuario no tiene organización asignada." };

@@ -40,7 +40,7 @@ export async function AgendaSemanal({ semana, dia, sesion }: { semana?: string; 
   const fin = sumarDias(inicio, 6);
   const elegido = valida(dia) && dia >= inicio && dia <= fin ? dia : inicio === lunes(hoy) ? hoy : inicio;
   const [agenda, inicial] = await Promise.all([agendaInicio(inicio, fin), tareasInicio(sesion)]);
-  const enfoque = { ...inicial, tareas: inicial.tareas.filter(t => rutaPermitidaPorRol(sesion.rol, t.href, sesion.titularAdministrativo)) };
+  const enfoque = { ...inicial, tareas: inicial.tareas.filter(t => rutaPermitidaPorRol(sesion.rol, t.href, sesion.titularAdministrativo, sesion.estadoActividades?.habilitadas ?? [])) };
   const dias = nombres.map((nombre, i) => {
     const fecha = sumarDias(inicio, i);
     return { nombre, fecha, citas: agenda.filter(c => c.fecha === fecha) };

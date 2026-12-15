@@ -1,3 +1,4 @@
+import { admiteActividad } from "@/lib/candados";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { empresaActivaId } from "@/lib/empresa-activa";
@@ -37,7 +38,7 @@ export default async function Pacientes({ searchParams }: { searchParams: Promis
       clinico={sesion.clinico}
       depurar={!sinGestion && !sesion.demo && (sesion.clinico || sesion.rol === "administrador") ? <DepurarTrabajadores empresas={empresas.map((e) => ({ id: e.id, nombre: e.razonSocial }))} empresaInicial={empresas.find((e) => e.id === activa)?.id ?? ""} /> : null}
       importar={!sinGestion && !empresaSoloLectura(sesion.rol)}
-      nuevo={empresaSoloLectura(sesion.rol) ? null : (
+      nuevo={empresaSoloLectura(sesion.rol) || (sesion.rol === "enfermeria" && !admiteActividad(sesion, "registro")) ? null : (
         <NuevoPaciente
           habilitado={!sesion.demo && empresas.length > 0}
           empresas={empresas.filter(e => e.activa).map(e => ({ id: e.id, nombre: e.razonSocial, proyectos: sesion.rol === "administrador" && e.gestionaProyectos, sucursales: sesion.rol === "administrador" && e.gestionaSucursales }))}

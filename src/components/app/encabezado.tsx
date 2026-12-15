@@ -28,7 +28,7 @@ import { borrarBorradoresFicha } from "@/lib/borrador-ficha";
 
 const ESCRITORIO = process.env.NEXT_PUBLIC_ESCRITORIO === "1";
 
-type Props = {
+type Props = { actividades?: readonly string[];
   usuario: { nombre: string; rol: string; demo: boolean };
   empresas: { id: string; nombre: string; trabajadores: number }[];
   empresaActiva: string | null;
@@ -45,7 +45,7 @@ function iniciales(nombre: string) {
   return ((p[0]?.[0] ?? "") + (p.length > 2 ? p[2][0] : p[1]?.[0] ?? "")).toUpperCase();
 }
 
-export function Encabezado({ usuario, empresas, empresaActiva, organizacion, titular, portal = false, enfermeria = false, rol, titularAdministrativo = false }: Props) {
+export function Encabezado({ actividades, usuario, empresas, empresaActiva, organizacion, titular, portal = false, enfermeria = false, rol, titularAdministrativo = false }: Props) {
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [huellaAbierta, setHuellaAbierta] = useState(false);
   const [, iniciar] = useTransition();
@@ -66,7 +66,7 @@ export function Encabezado({ usuario, empresas, empresaActiva, organizacion, tit
         </SheetTrigger>
         <SheetContent side="left" className="w-64 p-0">
           <SheetTitle className="sr-only">Menú</SheetTitle>
-          <BarraLateral organizacion={organizacion} titular={titular} portal={portal} enfermeria={enfermeria} titularAdministrativo={titularAdministrativo} rol={rol} alNavegar={() => setMenuAbierto(false)} />
+          <BarraLateral actividades={actividades} organizacion={organizacion} titular={titular} portal={portal} enfermeria={enfermeria} titularAdministrativo={titularAdministrativo} rol={rol} alNavegar={() => setMenuAbierto(false)} />
         </SheetContent>
       </Sheet>
       <BotonMenu />

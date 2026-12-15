@@ -1,5 +1,6 @@
 "use server";
 
+import { admiteActividad } from "@/lib/candados";
 import { revalidatePath } from "next/cache";
 import type { EstadoCita } from "@/lib/citas";
 import { obtenerSesion } from "@/lib/sesion";
@@ -24,6 +25,7 @@ export async function crearCitaEnEmpresa(empresaId: string, _: Resultado | null,
 }
 
 async function guardarCita(datos: FormData, empresaId?: string): Promise<Resultado> {
+  if (!admiteActividad(await obtenerSesion(), "citas")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   const sesion = await obtenerSesion();
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "Conecta Supabase para registrar citas." };
   const trabajadorId = texto(datos, "trabajador_id");
@@ -56,6 +58,7 @@ async function guardarCita(datos: FormData, empresaId?: string): Promise<Resulta
 }
 
 export async function cambiarEstadoCita(id: string, estado: "en_espera" | "no_asistio" | "cancelada", fecha: string, hora: string | null): Promise<Resultado> {
+  if (!admiteActividad(await obtenerSesion(), "citas")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   if (!["en_espera", "no_asistio", "cancelada"].includes(estado)) return { ok: false, mensaje: "Elige una acción de la cola." };
   const supabase = await crearClienteServidor();
   const cambio = supabase
@@ -73,6 +76,7 @@ export type FilaCitaLote = { fila: number; trabajadorId: string; fecha: string; 
 export type ResultadoCitasLote = Resultado & { porFila?: Record<number, "Agendada" | "Ya registrada" | "Por verificar" | "Sin procesar"> };
 
 export async function importarCitas(filas: FilaCitaLote[], archivo: string): Promise<ResultadoCitasLote> {
+  if (!admiteActividad(await obtenerSesion(), "citas")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   const sesion = await obtenerSesion();
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "Conecta Supabase para registrar citas." };
   if (!filas.length) return { ok: false, mensaje: "No hay filas válidas." };
@@ -119,6 +123,7 @@ export async function importarCitas(filas: FilaCitaLote[], archivo: string): Pro
 
 // Busca trabajadores por cédula para validar la carga por lote
 export async function trabajadoresPorCedula(cedulas: string[]): Promise<{ pacientes: Record<string, { id: string; nombre: string }>; error?: string }> {
+  if (!admiteActividad(await obtenerSesion(), "citas")) return { pacientes: {}, error: "Sin permiso para citas." };
   if (!cedulas.length) return { pacientes: {} };
   const sesion = await obtenerSesion();
   if (!sesion.orgId || sesion.demo) return { pacientes: {}, error: "Conecta la organización para verificar los pacientes." };
@@ -139,6 +144,7 @@ export type PropuestaNueva = { fecha: string; modo: ModoPropuesta; desde: string
 // «Proponer otra hora»: queda en la misma solicitud; RR. HH. recibe el aviso en la campana, su celular y su correo.
 // Se escribe por la tabla: en el escritorio funciona sin internet y sube con la sincronía.
 export async function proponerHora(ids: string[], p: PropuestaNueva): Promise<Resultado> {
+  if (!admiteActividad(await obtenerSesion(), "citas")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   if (!ids.length) return { ok: false, mensaje: "Nada que proponer." };
   if (!p.fecha || !p.desde) return { ok: false, mensaje: "Indica el día y la hora." };
   if (p.fecha < hoyCaracas()) return { ok: false, mensaje: "Ese día ya pasó." };
@@ -157,6 +163,7 @@ export async function proponerHora(ids: string[], p: PropuestaNueva): Promise<Re
 }
 
 export async function anularPropuesta(id: string): Promise<Resultado> {
+  if (!admiteActividad(await obtenerSesion(), "citas")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.from("citas").update({ propuesta_fecha: null }).eq("id", id);
   if (error) return { ok: false, mensaje: error.message };
@@ -167,6 +174,7 @@ export async function anularPropuesta(id: string): Promise<Resultado> {
 // «Reintentar ahora» el correo de una propuesta que no salió: vuelve a quedar pendiente (3 intentos nuevos) y se
 // despierta la ruta de avisos para que salga ya, sin esperar el latido de 15 minutos.
 export async function reintentarCorreoPropuesta(ids: string[]): Promise<Resultado> {
+  if (!admiteActividad(await obtenerSesion(), "citas")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   if (!supabaseConfigurado) return { ok: true, mensaje: "" };
   if (!ids.length || ids.length > 200) return { ok: false, mensaje: "Nada que reintentar" };
   const supabase = await crearClienteServidor();
@@ -183,6 +191,7 @@ export async function reintentarCorreoPropuesta(ids: string[]): Promise<Resultad
 
 // Aviso de choque: solo informa (otras citas a esa hora, bloqueos, fuera del horario). Nunca impide confirmar.
 export async function choquesAgenda(fecha: string, hora: string | null, excluir: string | null): Promise<string[]> {
+  if (!admiteActividad(await obtenerSesion(), "citas")) return [];
   if (!fecha) return [];
   if (!supabaseConfigurado) return hora === "08:00" ? ["2 citas de Empresa demo a esa hora"] : [];
   const supabase = await crearClienteServidor();
@@ -194,6 +203,7 @@ export type Agenda = { configurado: boolean; horas?: { hora: string; libres: num
 
 // Horas libres de un día y próximos días con cupo (solo cifras): para RR. HH. al pedir y para el servicio al proponer
 export async function agendaDelDia(empresaId: string, fecha: string): Promise<Agenda> {
+  if (!admiteActividad(await obtenerSesion(), "citas")) return { configurado: false };
   if (!supabaseConfigurado) return { configurado: true, horas: ["08:00", "08:30", "09:00", "09:30", "10:00"].map((hora, i) => ({ hora, libres: [0, 1, 2, 2, 1][i] })) };
   if (!empresaId || !fecha) return { configurado: false };
   const supabase = await crearClienteServidor();
@@ -203,6 +213,7 @@ export async function agendaDelDia(empresaId: string, fecha: string): Promise<Ag
 
 // Confirmar o reprogramar de una vez todos los trabajadores de una misma solicitud
 export async function confirmarSolicitudes(ids: string[], fecha: string, hora: string | null): Promise<Resultado> {
+  if (!admiteActividad(await obtenerSesion(), "citas")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   if (!ids.length || !fecha) return { ok: false, mensaje: "Indica el día." };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.from("citas").update({ estado: "citado", fecha, hora: hora || null, propuesta_fecha: null }).in("id", ids).eq("estado", "solicitada");
@@ -212,6 +223,7 @@ export async function confirmarSolicitudes(ids: string[], fecha: string, hora: s
 }
 
 export async function rechazarSolicitudes(ids: string[]): Promise<Resultado> {
+  if (!admiteActividad(await obtenerSesion(), "citas")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   if (!ids.length) return { ok: false, mensaje: "Nada que rechazar." };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.from("citas").update({ estado: "cancelada", propuesta_fecha: null }).in("id", ids).eq("estado", "solicitada");
@@ -223,6 +235,7 @@ export async function rechazarSolicitudes(ids: string[]): Promise<Resultado> {
 // ─── Citas por confirmar (Inicio › «Citas por confirmar», 20261030940000) ───
 // Confirmar: la provisional pasa a la agenda normal; la pedida por la empresa queda citada en su día y hora.
 export async function confirmarCitaPendiente(id: string): Promise<Resultado> {
+  if (!admiteActividad(await obtenerSesion(), "citas")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.from("citas").select("estado").eq("id", id).maybeSingle();
   if (error || !data) return { ok: false, mensaje: error?.message ?? "La cita ya no existe." };
@@ -235,6 +248,7 @@ export async function confirmarCitaPendiente(id: string): Promise<Resultado> {
 
 // Eliminar = cancelar (queda en el historial de la agenda; «Deshacer» la devuelve tal como estaba)
 export async function eliminarCitaPendiente(id: string): Promise<Resultado & { antes?: "citado" | "solicitada" }> {
+  if (!admiteActividad(await obtenerSesion(), "citas")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   const supabase = await crearClienteServidor();
   const { data } = await supabase.from("citas").select("estado").eq("id", id).maybeSingle();
   if (!data || !["citado", "solicitada"].includes(data.estado)) return { ok: false, mensaje: "La cita ya cambió: recarga la página." };
@@ -245,6 +259,7 @@ export async function eliminarCitaPendiente(id: string): Promise<Resultado & { a
 }
 
 export async function deshacerEliminarCita(id: string, antes: "citado" | "solicitada"): Promise<Resultado> {
+  if (!admiteActividad(await obtenerSesion(), "citas")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   const supabase = await crearClienteServidor();
   const { error } = await supabase.from("citas").update({ estado: antes }).eq("id", id).eq("estado", "cancelada");
   if (error) return { ok: false, mensaje: error.message };
@@ -254,6 +269,7 @@ export async function deshacerEliminarCita(id: string, antes: "citado" | "solici
 
 // Cambiar fecha (sobre todo de las vencidas): sigue por confirmar hasta que la confirmes
 export async function cambiarFechaCitaPendiente(id: string, fecha: string, hora: string | null): Promise<Resultado> {
+  if (!admiteActividad(await obtenerSesion(), "citas")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { ok: false, mensaje: "Indica el día." };
   if (fecha < hoyCaracas()) return { ok: false, mensaje: "Elige hoy o un día que venga." };
   const supabase = await crearClienteServidor();
@@ -277,6 +293,7 @@ export type Pospuesta = {
 const SE_POSPONE: EstadoPospuesto[] = ["citado", "en_espera", "en_consulta", "no_asistio"];
 
 export async function posponerConsulta(p: { citaId?: string; consultaId?: string; fecha: string; hora: string | null }): Promise<Resultado & { pospuesta?: Pospuesta }> {
+  if (!admiteActividad(await obtenerSesion(), "citas")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   const sesion = await obtenerSesion();
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "Conecta Supabase para posponer consultas." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(p.fecha)) return { ok: false, mensaje: "Indica el día." };
@@ -340,6 +357,7 @@ export async function posponerConsulta(p: { citaId?: string; consultaId?: string
 
 // «Deshacer» (10 s): la cita vuelve tal como estaba; la que se creó al posponer se cancela
 export async function deshacerPosponer(p: Pospuesta): Promise<Resultado> {
+  if (!admiteActividad(await obtenerSesion(), "citas")) return { ok: false, mensaje: "Esta actividad está bloqueada. Solicita autorización al titular." };
   // Lo que llega del navegador no se cree a ciegas: solo se vuelve a un estado que se puede posponer
   if (!p.creada && (!p.antes || !SE_POSPONE.includes(p.antes.estado) || !/^\d{4}-\d{2}-\d{2}$/.test(p.antes.fecha))) {
     return { ok: false, mensaje: "No se pudo deshacer: recarga la página." };

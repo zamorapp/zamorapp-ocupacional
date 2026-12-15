@@ -27,12 +27,12 @@ type Grupo = { titulo: string; opciones: Opcion[] };
 // «Atender» y las secciones clínicas solo aparecen para el personal de salud.
 // También encuentra pantallas, pestañas, configuraciones y funciones (lib/atajos): «precios», «membrete», «nueva cita»…,
 // y empresas por su nombre. Sin escribir nada muestra los últimos atendidos de todas las empresas (personal de salud).
-type Props = { titularAdministrativo?: boolean; portal?: boolean; clinico?: boolean; rol?: string | null; empresas?: { id: string; nombre: string }[]; empresaActiva?: string | null };
+type Props = { actividades?: readonly string[]; titularAdministrativo?: boolean; portal?: boolean; clinico?: boolean; rol?: string | null; empresas?: { id: string; nombre: string }[]; empresaActiva?: string | null };
 
 // Hay texto sin números y alguna pantalla coincide
 const seccionesPrimero = (texto: string, nSecciones: number) => nSecciones > 0 && /\p{L}/u.test(texto) && !/\d/.test(texto);
 
-export function BuscadorGlobal({ titularAdministrativo = false, portal = false, clinico = false, rol = null, empresas = [], empresaActiva = null }: Props) {
+export function BuscadorGlobal({ actividades, titularAdministrativo = false, portal = false, clinico = false, rol = null, empresas = [], empresaActiva = null }: Props) {
   const router = useRouter();
   const ruta = usePathname();
   const [abierto, setAbierto] = useState(false);
@@ -99,7 +99,7 @@ export function BuscadorGlobal({ titularAdministrativo = false, portal = false, 
 
   const grupos = useMemo<Grupo[]>(() => {
     const q = texto.trim();
-    const secciones: Opcion[] = buscarSecciones(texto, { portal, clinico, rol, titularAdministrativo }).map((d) => ({ tipo: "ir" as const, ...d }));
+    const secciones: Opcion[] = buscarSecciones(texto, { portal, clinico, rol, titularAdministrativo, actividades }).map((d) => ({ tipo: "ir" as const, ...d }));
     const trabajadores: Opcion[] = pacientes.map((p) => ({ tipo: "paciente" as const, p }));
     if (!q) {
       // Sin texto: lo último atendido (a un toque) y luego el menú
@@ -115,7 +115,7 @@ export function BuscadorGlobal({ titularAdministrativo = false, portal = false, 
     const compania = { titulo: "Empresas", opciones: empresasHalladas };
     // Con palabras («precios», «nueva cita») van primero las pantallas; con cédula, los trabajadores
     return seccionesPrimero(texto, secciones.length) ? [pantallas, compania, personas] : [personas, compania, pantallas];
-  }, [pacientes, recientes, texto, portal, clinico, rol, empresas, titularAdministrativo]);
+  }, [pacientes, recientes, texto, portal, clinico, rol, empresas, titularAdministrativo, actividades]);
   const visibles = useMemo(() => grupos.filter((g) => g.opciones.length > 0), [grupos]);
   const opciones = useMemo(() => visibles.flatMap((g) => g.opciones), [visibles]);
   // Índice de la primera opción de cada grupo: ahí va su encabezado

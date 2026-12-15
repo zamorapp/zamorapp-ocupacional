@@ -24,8 +24,8 @@ export function Tension({ ta }: { ta: string }) {
   );
 }
 
-export function ListaAtenciones({ atenciones, puedeBorrarTodo, vacio = "Sin atenciones este día.", conConsulta = true }: {
-  atenciones: AtencionEnfermeria[]; puedeBorrarTodo: boolean; vacio?: string; conConsulta?: boolean;
+export function ListaAtenciones({ atenciones, puedeBorrarTodo, puedeRegistrar = true, vacio = "Sin atenciones este día.", conConsulta = true }: {
+  atenciones: AtencionEnfermeria[]; puedeBorrarTodo: boolean; puedeRegistrar?: boolean; vacio?: string; conConsulta?: boolean;
 }) {
   const [pendiente, iniciar] = useTransition();
   const [mensaje, setMensaje] = useState<{ ok: boolean; mensaje: string } | null>(null);
@@ -79,7 +79,7 @@ export function ListaAtenciones({ atenciones, puedeBorrarTodo, vacio = "Sin aten
                 )}
                 <p className="text-xs text-muted-foreground">{fechaCorta(a.fecha)}{a.trabajador ? ` · ${a.empresa}` : ""}{a.registradoPor ? ` · ${a.registradoPor}` : ""}</p>
               </div>
-              {(a.mia || puedeBorrarTodo) && (
+              {puedeRegistrar && (a.mia || puedeBorrarTodo) && (
                 <div className="flex items-start gap-0.5">
                 <EditarAtencion a={a} />
                 <Button size="icon" variant="ghost" className="text-muted-foreground hover:text-alerta-texto max-sm:size-11" aria-label="Borrar esta atención"

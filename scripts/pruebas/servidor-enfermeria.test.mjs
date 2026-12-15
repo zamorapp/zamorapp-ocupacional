@@ -21,8 +21,8 @@ function cargar(ruta, dependencias) {
 const id = "00000000-0000-4000-8000-000000000001";
 const params = Promise.resolve({ id });
 const origen = "https://prueba.invalid";
-function ensayo(rol = "enfermeria", titularAdministrativo = false) {
-  const sesion = { demo: false, orgId: "equipo", rol, clinico: true, titularAdministrativo };
+function ensayo(rol = "enfermeria", titularAdministrativo = false, habilitadas = cargar("lib/candados", {}).actividadesRol(rol)) {
+  const sesion = { demo: false, orgId: "equipo", rol, clinico: true, titularAdministrativo, estadoActividades: { habilitadas } };
   const consultas = [];
   const generados = [];
   const servidor = {
@@ -43,6 +43,7 @@ function ensayo(rol = "enfermeria", titularAdministrativo = false) {
     storage: { from: () => ({ download: async () => ({ data: new Blob(["muestra"]) }) }) },
   };
   const dependencias = {
+    "@/lib/candados": cargar("lib/candados", {}),
     "@/lib/sesion-roles": cargar("lib/sesion-roles", {}),
     "@/lib/config": { supabaseConfigurado: true },
     "@/lib/sesion": { obtenerSesion: async () => sesion },
@@ -294,4 +295,64 @@ test("Un impreso clínico solo pide los datos profesionales vinculados al docume
   assert.equal("rol" in data, false);
   assert.equal((await perfilDeDocumento("otra-persona", "consulta", "no-visible")).data, null);
   assert.deepEqual(consultas, []);
+});
+
+test("Los candados cierran acciones directas antes de acceder a la base y cubren también el PDF", async () => {
+  const { abrir, consultas, dependencias, generados } = ensayo("enfermeria", false, []);
+  dependencias["@/lib/acceso-enfermeria"] = cargar("lib/acceso-enfermeria", dependencias);
+  for (const [origen, nombre] of [
+    ["(app)/pacientes/acciones", "crearPaciente"], ["(app)/pacientes/acciones", "guardarFichaPersonal"],
+    ["(app)/enfermeria/acciones", "registrarAtencion"], ["(app)/enfermeria/acciones", "editarAtencion"],
+    ["(app)/enfermeria/acciones", "cumplirOrden"], ["(app)/atencion/citas-acciones", "crearCita"],
+    ["(app)/atencion/citas-acciones", "cambiarEstadoCita"],
+  ]) {
+    const r = await abrir(origen)[nombre](id, new FormData());
+    assert.equal(r.ok, false, nombre);
+    assert.match(r.mensaje, /bloqueada/i, nombre);
+  }
+  const req = new Request(origen + "/api/pdf", { method: "POST", body: JSON.stringify({ rutas: ["/imprimir/enfermeria/control-ta"] }) });
+  assert.equal((await abrir("api/pdf/route").POST(req)).status, 403);
+  assert.deepEqual(generados, []);
+  assert.deepEqual(consultas, []);
+});
+
+test("Solo el titular gestiona candados y su historial", async () => {
+  for (const rol of ["administrador", "medico", "gerente_empresa", "enfermeria", "supervisor"]) {
+    const { abrir, consultas } = ensayo(rol);
+    const a = abrir("(app)/configuracion/usuarios/candados-acciones");
+    assert.ok(await a.guardarCandado({ miembro: id, revision: 1, actividad: "citas", modo: "permitido", minutos: null, hasta: null }));
+    assert.equal(await a.movimientosCandados(id), null);
+    assert.deepEqual(consultas, []);
+  }
+});
+
+test("Un permiso temporal se limita al rol y al reloj de la organización", () => {
+  const { validarCambio, leerEstado, admiteActividad, vigencia, actividadesRol } = cargar("lib/candados", {});
+  const { rutaPermitidaPorRol: ruta } = cargar("lib/acceso-enfermeria", { "@/lib/sesion-roles": cargar("lib/sesion-roles", {}) });
+  const base = { miembro: id, revision: 1, actividad: "citas", modo: "temporal", minutos: 60, hasta: null };
+  const hasta = "2026-12-16T19:00:00.000Z";
+  for (const campos of [{ minutos: 0 }, { minutos: -1 }, { minutos: 2.5 }, { minutos: null }, { hasta }, { modo: "permitido" },
+    { revision: -1 }, { actividad: "facturacion" }, { actividad: "__proto__" }, { miembro: "sin-id" }]) {
+    assert.equal(validarCambio({ ...base, ...campos }), false);
+  }
+  assert.ok(validarCambio(base));
+  assert.ok(validarCambio({ ...base, minutos: null, hasta }));
+  assert.ok(validarCambio({ ...base, minutos: 1440 }));
+  const valor = { ahora: "2026-12-16T18:00:00Z", proximo_vencimiento: hasta, revision_candados: 3, habilitadas: ["historia", "signos", "citas", "facturacion"] };
+  const s = { rol: "gerente_empresa", estadoActividades: leerEstado("gerente_empresa", valor) };
+  assert.deepEqual(s.estadoActividades.habilitadas, ["citas"]);
+  assert.equal(vigencia(s).restante, 3600000);
+  assert.equal(admiteActividad(s, "historia"), false);
+  assert.equal(admiteActividad({ rol: "enfermeria" }, "signos"), false);
+  assert.equal(leerEstado("enfermeria", { ...valor, ahora: hasta }), null);
+  assert.deepEqual(actividadesRol("supervisor"), ["descargas"]);
+  assert.deepEqual(actividadesRol("auditor"), ["relacion","descargas"]);
+  for (const [url, requieren] of [["/enfermeria", ["signos"]], ["/pacientes/nuevo", ["registro"]],
+    ["/atencion", ["citas"]], ["/pacientes/" + id, ["historia"]], ["/reportes/enfermeria/excel", ["historia", "descargas"]]]) {
+    assert.equal(ruta("enfermeria", url, false, []), false);
+    assert.equal(ruta("enfermeria", url, false, requieren), true);
+  }
+  assert.equal(ruta("enfermeria", "/imprimir/enfermeria/control-ta", false, ["descargas"]), false);
+  assert.equal(ruta("gerente_empresa", "/portal/nomina", false, ["citas"]), false);
+  assert.equal(ruta("auditor", "/portal/ordenes", false, []), false);
 });

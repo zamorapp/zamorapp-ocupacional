@@ -1,3 +1,4 @@
+import { admiteActividad } from "@/lib/candados";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { textoLateralidad } from "@/lib/lateralidad";
@@ -470,7 +471,7 @@ export default async function FichaPaciente({ params, searchParams }: Props) {
                   <p className="text-sm text-muted-foreground">Tensión, tratamientos, curas, procedimientos y evolución de enfermería de este trabajador.</p>
                   <Button asChild size="sm" variant="outline"><Link href={`/enfermeria?trabajador=${t.id}#nueva`}><HeartPulse /> Nueva atención</Link></Button>
                 </div>
-                <ListaAtenciones atenciones={enfermeria} puedeBorrarTodo={sesion.rol === "administrador" || sesion.rol === "gerente_medico"} vacio="Sin atenciones de enfermería." />
+                <ListaAtenciones puedeRegistrar={admiteActividad(sesion, "signos")} atenciones={enfermeria} puedeBorrarTodo={sesion.rol === "administrador" || sesion.rol === "gerente_medico"} vacio="Sin atenciones de enfermería." />
               </CardContent>
             </Card>
           </TabsContent>

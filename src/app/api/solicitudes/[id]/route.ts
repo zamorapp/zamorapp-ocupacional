@@ -1,3 +1,4 @@
+import { admiteActividad } from "@/lib/candados";
 import { esRolEmpresa, sinAdministracion } from "@/lib/sesion-roles";
 import { obtenerSesion } from "@/lib/sesion";
 import { crearClienteServidor } from "@/lib/supabase/server";
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
 // la vista y el bucket dejan pasar al servicio y, si la respuesta no es solo para el personal de salud, a la empresa dueña.
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const sesion = await obtenerSesion();
-  if (!esRolEmpresa(sesion.rol) && sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return new Response("Sin permiso para descargar este documento.", { status: 403 });
+  if (!admiteActividad(sesion, "descargas") || (!esRolEmpresa(sesion.rol) && sinAdministracion(sesion.rol, sesion.titularAdministrativo))) return new Response("Sin permiso para descargar este documento.", { status: 403 });
   const { id } = await params;
   const supabase = await crearClienteServidor();
   const descarga = req.method === "GET" && new URL(req.url).searchParams.get("descargar") === "1";
