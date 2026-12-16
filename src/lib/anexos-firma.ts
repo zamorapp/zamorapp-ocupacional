@@ -10,7 +10,12 @@ const tipos = [
   "reubicacion", "recomendaciones-laborales", "certificado", "preoperatoria",
   "oam", "informe-trabajador", "libre",
 ] as const satisfies readonly DocTrabajador[];
-export type TipoAnexoFirma = (typeof tipos)[number];
+// La historia de una atención es de uso clínico. No se añade a DocTrabajador
+// ni a la lista de hojas que se pueden compartir por enlace o con la empresa.
+export const HISTORIA_CONSULTA = "historia-consulta";
+export type TipoAnexoFirma = (typeof tipos)[number] | typeof HISTORIA_CONSULTA;
+export const rutaCierreFirma = (consulta: string) =>
+  `/imprimir/informe/${consulta}?clinica=1&firmar=atencion,${HISTORIA_CONSULTA}`;
 
 // Ningún parámetro de diagnóstico adicional, copias de empresa, versiones,
 // borradores o enlaces de otros documentos se admite en la ruta conjunta.
@@ -27,6 +32,7 @@ export function anexosDisponibles(
   const laboral = !!empresa && !esParticular(empresa);
   const disponibles: Record<TipoAnexoFirma, boolean> = {
     atencion: true,
+    [HISTORIA_CONSULTA]: true,
     constancia: !!datos.aptitud.clasificacion,
     recipe: tieneTratamiento(datos) && recipeCompleto,
     orden: datos.paraclinicos.some(p => p.nombre.trim()),
@@ -40,7 +46,8 @@ export function anexosDisponibles(
     "informe-trabajador": true,
     libre: !!datos.informeLibre.cuerpo.trim(),
   };
-  return tipos.filter(t => disponibles[t]);
+  const orden: TipoAnexoFirma[] = [tipos[0], HISTORIA_CONSULTA, ...tipos.slice(1)];
+  return orden.filter(t => disponibles[t]);
 }
 
 // La URL solo indica qué hojas se solicitan. Las opciones presentes y sus

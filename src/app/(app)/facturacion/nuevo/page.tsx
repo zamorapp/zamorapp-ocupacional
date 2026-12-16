@@ -5,7 +5,8 @@ import { obtenerSesion } from "@/lib/sesion";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { listarEmpresas } from "@/lib/empresas";
-import { listarAtenciones, listarServicios, preciosEmpresa, sugerenciasCobro, tasaVigente } from "@/lib/facturacion";
+import { listarAtenciones, sugerenciasCobro, tasaVigente } from "@/lib/facturacion";
+import { prepararCobro } from "@/lib/honorarios-cura";
 import { ArmarCobro } from "./armar-cobro";
 
 export const metadata: Metadata = { title: "Nueva nota de cobro" };
@@ -17,16 +18,15 @@ export default async function NuevoCobro({ searchParams }: { searchParams: Promi
   const q = await searchParams;
   const dia = /^\d{4}-\d{2}-\d{2}$/;
   if (!q.empresa || !q.desde || !q.hasta || !dia.test(q.desde) || !dia.test(q.hasta) || (q.proyecto && !/^[a-f0-9-]{36}$/i.test(q.proyecto))) notFound();
-  const [empresas, atenciones, servicios, precios, tasa, sugerencias] = await Promise.all([
+  const [empresas, atenciones, tasa, sugerencias] = await Promise.all([
     listarEmpresas(),
     listarAtenciones(q.empresa, q.desde, q.hasta, q.proyecto),
-    listarServicios(true),
-    preciosEmpresa(q.empresa),
     tasaVigente(),
     q.proyecto ? [] : sugerenciasCobro(q.empresa, q.desde, q.hasta),
   ]);
   const empresa = empresas.find((e) => e.id === q.empresa);
-  if (!empresa) notFound();
+  if (!empresa || sesion.demo) notFound();
+  const { filas, servicios } = await prepararCobro(empresa.id, atenciones);
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <Link href="/facturacion?vista=atendidos" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
@@ -40,8 +40,8 @@ export default async function NuevoCobro({ searchParams }: { searchParams: Promi
         empresaId={empresa.id}
         desde={q.desde}
         hasta={q.hasta}
-        atenciones={atenciones.filter((a) => !a.cobroId)}
-        servicios={servicios.map((s) => ({ ...s, precioUsd: precios[s.id] ?? s.precioUsd }))}
+        atenciones={filas}
+        servicios={servicios}
         tasa={tasa?.tasa ?? null}
         aFactura={Boolean(q.factura)}
         sugerencias={sugerencias}

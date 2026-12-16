@@ -4,13 +4,18 @@ import type { Atencion, Cobro, PagoCobro, Servicio, SugerenciaCobro } from "@/li
 import { crearClienteServidor } from "@/lib/supabase/server";
 import { hoyCaracas } from "@/lib/fecha";
 import { tasaParaFecha } from "@/lib/tasa-bcv";
+import { obtenerSesion } from "@/lib/sesion";
+import { sinAdministracion } from "@/lib/sesion-roles";
 
 export async function listarServicios(soloActivos = false): Promise<Servicio[]> {
   if (!supabaseConfigurado) return [];
+  const sesion = await obtenerSesion();
+  if (!sesion.orgId || sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return [];
   const supabase = await crearClienteServidor();
-  let q = supabase.from("servicios").select("*").order("orden").order("nombre");
+  let q = supabase.from("servicios").select("*").eq("org_id", sesion.orgId).order("orden").order("nombre");
   if (soloActivos) q = q.eq("activo", true);
-  const { data } = await q;
+  const { data, error } = await q;
+  if (error) throw new Error("No se pudo comprobar el catálogo de servicios.");
   return (data ?? []).map((s) => ({
     id: s.id,
     codigo: s.codigo ?? "",
@@ -27,7 +32,11 @@ export async function listarServicios(soloActivos = false): Promise<Servicio[]> 
 export async function preciosEmpresa(empresaId: string): Promise<Record<string, number>> {
   if (!supabaseConfigurado) return {};
   const supabase = await crearClienteServidor();
-  const { data } = await supabase.from("precios_empresa").select("servicio_id, precio_usd").eq("empresa_id", empresaId);
+  const sesion = await obtenerSesion();
+  if (!sesion.orgId || sinAdministracion(sesion.rol, sesion.titularAdministrativo)) return {};
+  const { data, error } = await supabase.from("precios_empresa").select("servicio_id, precio_usd")
+    .eq("org_id", sesion.orgId).eq("empresa_id", empresaId);
+  if (error) throw new Error("No se pudieron comprobar los precios pactados para esta empresa.");
   return Object.fromEntries((data ?? []).map((p) => [p.servicio_id, Number(p.precio_usd)]));
 }
 

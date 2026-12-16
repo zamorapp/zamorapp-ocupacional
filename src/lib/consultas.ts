@@ -1,4 +1,5 @@
 import "server-only";
+import { autorizacionDeConsulta } from "./autorizacion-consulta";
 import { tieneTratamiento } from "@/lib/recipe";
 import { cache } from "react";
 import { supabaseConfigurado } from "@/lib/config";
@@ -236,7 +237,7 @@ export async function obtenerConsulta(id: string, revision?: number): Promise<Co
       recomendacionesEmpresa: c.recomendaciones_empresa ?? "",
       recomendacionesTrabajador: c.recomendaciones_trabajador ?? "",
       observacionPrivada: c.observacion_privada ?? "",
-      autorizaPaciente: c.autoriza_paciente,
+      autorizaPaciente: autorizacionDeConsulta(c),
       sano: c.sano ?? false,
       potencialDiscapacidad: c.potencial_discapacidad ?? false,
       discapacidadNota: c.discapacidad_nota ?? "",

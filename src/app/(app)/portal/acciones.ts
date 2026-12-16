@@ -13,6 +13,9 @@ import { avisarAlServicio } from "@/lib/aviso-servicio";
 import { hora12 } from "@/lib/propuesta";
 import { celularOrden } from "@/lib/orden-individual";
 import { crearOrdenes } from "@/lib/ordenes";
+import { codigoEvaluacion } from "@/lib/aptitud-contexto";
+import { diasHastaEvaluacion } from "@/lib/proxima-evaluacion";
+import { notaConRetorno, retornoPropuesto } from "@/lib/retorno-vacacional";
 
 export type Resultado = { ok: boolean; mensaje: string; envios?: { cita: string; nombre: string; telefono: string }[]; ordenes?: { id: string; numero: number }[] };
 
@@ -48,6 +51,14 @@ export async function solicitarCita(_: Resultado | null, datos: FormData): Promi
   if (fecha < hoy) return { ok: false, mensaje: "La fecha ya pasó." };
 
   const supabase = await crearClienteServidor();
+  const retorno = texto(datos, "fecha_postvacacional");
+  const motivoId = texto(datos, "motivo_id");
+  if (retorno) {
+    if (!motivoId || !diasHastaEvaluacion(fecha, retorno)) return { ok: false, mensaje: "La fecha postvacacional debe ser posterior a la evaluación." };
+    const { data: motivo, error } = await supabase.from("lista_items").select("codigo, nombre")
+      .eq("org_id", sesion.orgId).eq("lista", "motivo_consulta").eq("activo", true).eq("id", motivoId).maybeSingle();
+    if (error || !motivo || codigoEvaluacion(motivo) !== "PREV") return { ok: false, mensaje: "Revise el tipo de evaluación prevacacional." };
+  }
   // Con horario del servicio (20261030790000): solo horas con cupo. Varios trabajadores se reparten desde la hora elegida
   // en los turnos siguientes con cupo. Se revisa ANTES de registrar trabajadores nuevos para no dejar nada a medias.
   const hora = texto(datos, "hora");
@@ -97,8 +108,8 @@ export async function solicitarCita(_: Resultado | null, datos: FormData): Promi
     org_id: sesion.orgId,
     fecha,
     hora,
-    motivo_id: texto(datos, "motivo_id"),
-    nota_empresa: texto(datos, "nota"),
+    motivo_id: motivoId,
+    nota_empresa: notaConRetorno(texto(datos, "nota"), retorno),
     estado: "solicitada" as const,
     origen: "portal" as const,
     telemedicina: datos.get("modalidad") === "telemedicina",
@@ -137,7 +148,7 @@ export async function solicitarCita(_: Resultado | null, datos: FormData): Promi
   });
   return {
     ok: true,
-    mensaje: `${n === 1 ? "Solicitud enviada" : `${n} solicitudes enviadas`} al servicio médico.${reparto}${rechazados ? ` ${rechazados} no se enviaron: no pertenecen a tus empresas.` : ""}${sinOrden}`,
+    mensaje: `${n === 1 ? "Solicitud enviada" : `${n} solicitudes enviadas`} al servicio médico.${reparto}${rechazados ? ` ${rechazados} no se enviaron: no pertenecen a tus empresas.` : ""}${retorno ? " Fecha postvacacional propuesta para el " + retorno.split("-").reverse().join("/") + "." : ""}${sinOrden}`,
     ordenes: puedePortal(sesion, "descargas") ? ordenes : [],
     envios: puedePortal(sesion, "descargas") && ordenes.length ? filas.map((f, i) => ({ cita: f.id, nombre: validos[i].nombres + " " + validos[i].apellidos, telefono: telefonos.get(f.trabajador_id) || "" })) : [],
   };
@@ -196,9 +207,29 @@ export async function responderPropuesta(ids: string[], r: { aceptar: boolean; h
   if (cupos && cupos.length < ids.length) {
     return { ok: false, mensaje: `Desde las ${hora12(r.hora!)} de ese día solo quedan ${cupos.length} cupos para ${ids.length} trabajadores. Elija otra hora u otro día.` };
   }
+  // Una respuesta con nota reemplaza nota_empresa completa en la RPC.
+  // Conservar el regreso de cada solicitud, sin mezclar personas del lote.
+  const porCita = new Map<string, string | null>();
+  const nota = r.nota?.trim();
+  if (nota) {
+    if (ids.length > TOPE_LOTE) return { ok: false, mensaje: "Divida las solicitudes en lotes más pequeños." };
+    const tandas = await Promise.all(Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) =>
+      supabase.from("citas").select("id, nota_empresa, propuesta_fecha")
+        .eq("org_id", sesion.orgId).in("id", ids.slice(i * 100, (i + 1) * 100))));
+    const data = tandas.flatMap(t => t.data ?? []);
+    if (tandas.some(t => t.error) || data.length !== ids.length || new Set(ids).size !== ids.length) {
+      return { ok: false, mensaje: "No fue posible verificar las solicitudes. Actualice la página." };
+    }
+    for (const cita of data) {
+      const nuevaFecha = (r.aceptar ? cita.propuesta_fecha : r.fecha) ?? "";
+      const textoNota = notaConRetorno(nota, retornoPropuesto(cita.nota_empresa, nuevaFecha));
+      if (textoNota && textoNota.length > 300) return { ok: false, mensaje: "Reduzca la nota para conservar la fecha propuesta dentro del límite de 300 caracteres." };
+      porCita.set(cita.id, textoNota);
+    }
+  }
   for (const [i, id] of ids.entries()) {
     const { error } = await supabase.rpc("responder_propuesta", {
-      p_cita: id, p_aceptar: r.aceptar, p_hora: (cupos ? cupos[i] : r.hora) || null, p_fecha: r.fecha || null, p_nota: r.nota?.trim() || null,
+      p_cita: id, p_aceptar: r.aceptar, p_hora: (cupos ? cupos[i] : r.hora) || null, p_fecha: r.fecha || null, p_nota: porCita.get(id) ?? null,
     });
     if (error) return { ok: false, mensaje: i ? `${i} respondidas; las demás no: ${error.message}` : error.message };
   }

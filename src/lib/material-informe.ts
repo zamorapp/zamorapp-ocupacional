@@ -26,12 +26,51 @@ export function fotosEnOrden(fotos: FotoInforme[], elegidas: PieFoto[]) {
     .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora) || Number(a.actual) - Number(b.actual));
 }
 
+const TITULO_ORIGINAL = { informe: "Informe médico", atencion: "Constancia de atención médica" } as const;
+type TipoOriginal = keyof typeof TITULO_ORIGINAL;
+type Metadatos = Pick<Archivo, "nombre" | "tipo_mime" | "descripcion" | "consulta_id">;
+
+export function prefijoEjemplar(consulta: string, revision: number, tipo: TipoOriginal = "informe") {
+  return `ejemplar-${tipo}-${consulta}-r${revision}-`;
+}
+
+// Los ejemplares anteriores solo tenían un control de seis cifras. Los nuevos
+// identifican el acto exacto y enumeran las hojas, sin guardar el trazo suelto.
+export function alcanceEjemplar(archivo: Metadatos, consulta: string, revision: number, tipo: TipoOriginal = "informe") {
+  const inicio = prefijoEjemplar(consulta, revision, tipo);
+  const principal = TITULO_ORIGINAL[tipo];
+  const titulo = principal + " · Ejemplar firmado por el trabajador · Revisión " + revision;
+  if (archivo.consulta_id !== null || archivo.tipo_mime !== "application/pdf" ||
+      !archivo.nombre.startsWith(inicio) || !archivo.descripcion) return null;
+  const final = archivo.nombre.slice(inicio.length);
+  if (/^\d{6}\.pdf$/.test(final) && archivo.descripcion === titulo) return principal;
+  if (!/^[a-f0-9]{16}\.pdf$/.test(final) || !archivo.descripcion.startsWith(titulo + " · ")) return null;
+  const alcance = archivo.descripcion.slice(titulo.length + 3);
+  if (!alcance || alcance.length > 720 || /[\p{Cc}\p{Bidi_Control}]/u.test(alcance)) return null;
+  const hojas = alcance.split(" · ");
+  if (hojas[0] !== principal || hojas.some(h => !h || h !== h.trim()) || new Set(hojas).size !== hojas.length ||
+      (tipo === "atencion" && hojas.length !== 1)) return null;
+  return alcance;
+}
+
+// Un informe anterior sin relación de anexos no acredita que se firmó
+// la constancia. Nunca tratar una constancia de aptitud como una de atención.
+export function originalPara(archivo: Metadatos, consulta: string, revision: number, vista: TipoOriginal | "cierre") {
+  if (vista !== "informe") {
+    const individual = alcanceEjemplar(archivo, consulta, revision, "atencion");
+    if (individual) return { tipo: "atencion" as const, alcance: individual };
+  }
+  const alcance = alcanceEjemplar(archivo, consulta, revision);
+  if (!alcance || (vista === "atencion" && !alcance.split(" · ").includes(TITULO_ORIGINAL.atencion))) return null;
+  return { tipo: "informe" as const, alcance };
+}
+
 export type MaterialInforme = {
   fotos: FotoInforme[];
   comparar: boolean;
   consentimiento?: string;
   anteriores: boolean;
-  ejemplares: { id: string; url: string; fecha: string }[];
+  ejemplares: { id: string; url: string; fecha: string; alcance?: string }[];
   incompleto: boolean;
 };
 

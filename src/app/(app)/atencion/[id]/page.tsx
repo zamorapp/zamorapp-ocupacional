@@ -10,6 +10,8 @@ import { listarEspecialistas } from "@/lib/especialistas";
 import { opciones } from "@/lib/listas";
 import { obtenerSesion } from "@/lib/sesion";
 import { listarAdjuntos } from "@/lib/adjuntos";
+import { perfilDeDocumento } from "@/lib/documentos";
+import { profesionalExamen } from "@/lib/consentimiento-informe";
 import { alertasDeTrabajador } from "@/lib/alertas";
 import { datosOrganizacion } from "@/lib/organizacion";
 import { hoyCaracas } from "@/lib/fecha";
@@ -45,7 +47,12 @@ export default async function Consulta({ params, searchParams }: { params: Promi
   const demo = !supabaseConfigurado;
   // Todo en dos ramas paralelas: lo que depende de la organización (sesión → listas, plantillas, datos) y lo que
   // depende del trabajador (consulta → historial, adjuntos). Antes eran 6 esperas en fila; ahora la más larga es 3.
-  const porOrg = obtenerSesion().then((sesion) => Promise.all([sesion, opciones(sesion.orgId, LISTAS), plantillasDeOrg(sesion.orgId), datosOrganizacion(), listarEspecialistas()]));
+  const porOrg = obtenerSesion().then((sesion) => {
+    const local = process.env.NEXT_PUBLIC_ESCRITORIO === "1" && sesion.clinico && !sesion.demo &&
+      ["medico", "gerente_medico", "administrador"].includes(sesion.rol ?? "");
+    const listas = local ? [...LISTAS, "diagnostico"] : LISTAS;
+    return Promise.all([sesion, opciones(sesion.orgId, listas), plantillasDeOrg(sesion.orgId), datosOrganizacion(), listarEspecialistas()]);
+  });
   const porTrabajador = obtenerConsulta(id).then((consulta) => Promise.all([
     consulta,
     !consulta || demo ? { mediciones: [], reposos: [], discapacidadRegistrada: false } : historialConsulta(consulta.trabajador.id, id),
@@ -102,7 +109,12 @@ export default async function Consulta({ params, searchParams }: { params: Promi
   // Mismo criterio que validar_firma() en la base: el autor, el gerente médico o el administrador con acceso clínico; nunca enfermería
   const puedeFirmar = sesion.clinico &&
     (!consulta.medicoId || consulta.medicoId === sesion.usuarioId || sesion.rol === "gerente_medico" || sesion.rol === "administrador");
-  const adjuntos = sesion.demo || !sesion.orgId || !listaAdjuntos ? null : { orgId: sesion.orgId, lista: listaAdjuntos };
+  const profesional = !sesion.demo && sesion.orgId && puedeFirmar && consulta.datos.estado === "borrador" && consulta.medicoId
+    ? (await perfilDeDocumento(consulta.medicoId, "consulta", id)).data : null;
+  const adjuntos = sesion.demo || !sesion.orgId || !listaAdjuntos ? null : {
+    orgId: sesion.orgId, lista: listaAdjuntos,
+    profesional: profesionalExamen(profesional?.nombre_completo || consulta.medico, profesional?.cedula, profesional?.mpps),
+  };
   return (
     <div className="mx-auto max-w-6xl space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">

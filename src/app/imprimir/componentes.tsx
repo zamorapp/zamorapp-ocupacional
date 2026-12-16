@@ -236,7 +236,7 @@ export function CasillaSello({ className = "h-[84px] w-[150px]", imagen }: { cla
   return (
     <div className={`doc-casilla-sello relative grid shrink-0 place-items-end justify-center rounded-lg border border-dashed border-[#9aa7a4] pb-1 text-[9px] text-[#9aa7a4] ${className}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {imagen && <img src={imagen} alt="" className="absolute inset-1 m-auto max-h-[88%] max-w-[95%] object-contain" />}
+      {imagen && <img src={imagen} alt="" className="absolute inset-1 m-auto h-[92%] w-[94%] object-contain" />}
       {!imagen && "Sello"}
     </div>
   );
@@ -259,15 +259,15 @@ export function FirmaMedico({ d, etiqueta = "Médico evaluador", compacto }: { d
     : !img.firma && m.mostrar_firma !== false ? "Esta hoja sale sin firma digital: no está cargada en Configuración › Mi perfil."
     : !img.sello && m.mostrar_sello !== false ? "Esta hoja sale sin sello digital: no está cargado en Configuración › Mi perfil." : null;
   return (
-    <div data-prueba="firma-medico" className="flex flex-wrap items-end gap-3.5">
-      <div className="w-64 text-center text-[10px] leading-[1.35]">
+    <div data-prueba="firma-medico" className="relative flex max-w-full flex-wrap items-end gap-2">
+      <div className={`min-w-0 text-center text-[10px] leading-[1.35] ${compacto && separados ? "w-52" : "w-64"}`}>
         {/* Altura fija y la firma DENTRO del recuadro, apoyada en la línea: nunca tapa la línea, el nombre ni el MPPS
             (una firma escaneada con fondo blanco los borraba) ni el texto de arriba */}
-        <div className={`doc-area-firma relative mb-1 border-b border-[#15201e] ${compacto ? "h-11" : "h-14"}`}>
+        <div className={`doc-area-firma relative mb-1 flex items-end border-b border-[#15201e] ${img.firma || (!separados && img.sello) ? (compacto ? "h-[84px]" : "h-28") : (compacto ? "h-11" : "h-14")}`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {img.firma && <img src={img.firma} alt="" className="absolute inset-x-0 bottom-px mx-auto max-h-full max-w-[90%] object-contain" />}
+          {img.firma && <img src={img.firma} alt="" className="h-full min-w-0 flex-1 object-contain object-bottom" />}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {!separados && img.sello && <img src={img.sello} alt="" className="absolute -right-16 bottom-0 max-h-20 max-w-40 object-contain opacity-90" />}
+          {!separados && img.sello && <img src={img.sello} alt="" className="h-full min-w-0 flex-1 object-contain object-bottom" />}
         </div>
         <div className="text-[11.5px] font-bold">{m?.nombre_completo ?? d.medico ?? "—"}</div>
         <div className="text-doc-tenue">{m?.especialidad || etiqueta}</div>
@@ -284,7 +284,7 @@ export function FirmaMedico({ d, etiqueta = "Médico evaluador", compacto }: { d
           </div>
         )}
       </div>
-      {separados && <CasillaSello imagen={img.sello} className={compacto ? "h-[70px] w-[124px]" : undefined} />}
+      {separados && <CasillaSello imagen={img.sello} className={img.sello ? (compacto ? "h-[112px] w-[136px]" : "h-[144px] w-[156px]") : compacto ? "h-[70px] w-[124px]" : undefined} />}
       {/* Error visible (no sale en papel): sin imágenes la hoja sale para firmar a mano y la persona debe saber por qué */}
       {aviso && <p data-prueba="aviso-sin-firma" className="basis-full text-[10.5px] font-medium text-[#7a5300] print:hidden">{aviso}</p>}
     </div>

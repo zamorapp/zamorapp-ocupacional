@@ -50,15 +50,19 @@ import { Antecedentes } from "./antecedentes";
 import { Habitos } from "./habitos";
 import { aplicarPerfilExamen, aplicarPerfilParaclinicos, examenesDePerfil, indicacionPreestablecida } from "./perfiles";
 import { completarPerfil, tieneOpciones, tramosDePerfil } from "@/lib/perfil-opciones";
-import { BuscadorDiagnostico, BuscadorMedicina } from "./buscador-diagnostico";
+import { BuscadorDiagnostico, BuscadorMedicina, useCatalogoDiagnosticos, useCatalogoMedicinas } from "./buscador-diagnostico";
 import { AvisoDeclaracion } from "./aviso-declaracion";
 import { VistaRapida } from "./vista-rapida";
 import type { DeclaracionConsulta } from "../../accidentes/acciones";
 import { reglasDeListas } from "@/lib/declaracion";
 import { leerProcedimientos, guardarProcedimientos } from "@/lib/procedimientos-consulta";
 import { FirmasConsulta } from "@/components/firma/consulta";
+import { CierreFirma } from "@/components/firma/cierre";
+import { rutaCierreFirma } from "@/lib/anexos-firma";
+import { esParticular } from "@/lib/particulares";
 import { ProcedimientosConsulta } from "./procedimientos-consulta";
 import { TextosFrecuentes } from "./textos-frecuentes";
+import { BienestarTrabajador } from "./bienestar-trabajador";
 import { confirmar } from "@/components/app/confirmar";
 import { EliminarPapelera } from "@/components/app/eliminar-papelera";
 import { rutaConDeshacer } from "@/components/app/franja-deshacer";
@@ -72,8 +76,13 @@ import { DatosTrabajador } from "./datos-trabajador";
 import { aplicarPerfilNormal, aplicarPlantilla, resumenPlantilla, type Plantilla } from "@/lib/plantillas";
 import { AlertasDejadas, FranjaAlertas, NuevaAlerta } from "./alertas";
 import { ProgramarEvaluacion } from "../proxima-evaluacion";
+import { pasoPorTecla } from "@/lib/atajos-navegacion";
 import { leerEvaluacion } from "@/lib/proxima-evaluacion";
+import { rotuloAptitud } from "@/lib/aptitud-contexto";
 import { EVENTO_DISTANCIA } from "./distancia";
+import { codigoEvaluacion } from "@/lib/aptitud-contexto";
+import { diasHastaEvaluacion, fechaDeEvaluacion, TOPE_EVALUACION } from "@/lib/proxima-evaluacion";
+import { prepararProximaEvaluacion, programarRetorno } from "../proxima-evaluacion-acciones";
 import type { AlertaClinica } from "@/lib/alertas-tipos";
 import { BotonPerfilNormal, FranjaAplicada, OfertaCopia, evaluacionNormal, evaluacionParaCopiar } from "./perfil-normal";
 import { sumarDias } from "@/lib/fecha";
@@ -100,7 +109,7 @@ type Props = {
   // Firmada y emitida en el SAME (consulta importada): hora de esa firma; null = firmada aquí o sin firmar
   firmadaEnSame?: string | null;
   listas: Record<string, Item[]>;
-  adjuntos: { orgId: string; lista: Adjunto[] } | null;
+  adjuntos: { orgId: string; lista: Adjunto[]; profesional?: string } | null;
   envio: { servicio: string; plantilla: string; telefono: string | null; correo: string | null };
   puedeFirmar: boolean;
   puedeEnviarTratamiento: boolean;
@@ -268,13 +277,13 @@ function TablaExamen({ filas, onChange, bloqueado }: { filas: FilaExamen[]; onCh
         const alterado = f.valor.trim() !== f.normal.trim();
         return (
           <div key={f.clave} className={cn("grid grid-cols-[8.5rem_minmax(0,1fr)_auto] items-start gap-3 px-3 py-1.5", alterado && "bg-aviso/10")}>
-            <span className="pt-1.5 text-sm">{f.nombre}</span>
-            <textarea
+            <span className="pt-1.5 text-sm font-semibold text-foreground">{f.nombre}</span>
+            <textarea aria-label={f.nombre}
               rows={1}
               value={f.valor}
               disabled={bloqueado}
               onChange={(e) => onChange(filas.map((x, j) => (j === i ? { ...x, valor: e.target.value } : x)))}
-              className={cn("field-sizing-content min-h-8 w-full resize-none rounded border-0 bg-transparent px-2 py-1.5 text-sm leading-snug outline-none focus:bg-card focus:ring-1 focus:ring-primary", alterado && "font-medium")}
+              className={cn("field-sizing-content min-h-8 w-full resize-none rounded border-0 bg-transparent px-2 py-1.5 text-sm leading-snug text-foreground disabled:opacity-100 disabled:[-webkit-text-fill-color:currentColor] outline-none focus:bg-card focus:ring-1 focus:ring-primary", alterado ? "font-semibold" : "font-medium")}
             />
             {alterado ? (
               <button type="button" disabled={bloqueado} title="Volver a normal" className="pt-2 text-muted-foreground hover:text-foreground" onClick={() => onChange(filas.map((x, j) => (j === i ? { ...x, valor: x.normal } : x)))}>
@@ -370,7 +379,28 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
   // Al corregirla sube la revisión: la nueva firma ya es de zamorApp
   const enSame = d.estado === "firmada" && firmadaEnSame && d.revision === inicial.revision ? firmadaEnSame : null;
   const [fichaCambiada, setFichaCambiada] = useState(false); // Generales › Datos del trabajador con cambios sin guardar
-  const cambios = JSON.stringify(d) !== guardado || fichaCambiada;
+  const [retorno, setRetorno] = useState<{ modo: "dias" | "fecha" | "omitir"; valor: string } | null>(null);
+  const [propuesta, setPropuesta] = useState("");
+  const [retornoPendiente, setRetornoPendiente] = useState("");
+  const preVacacional = codigoEvaluacion(listas.motivo_consulta.find(m => m.id === d.motivoId)) === "PREV";
+  const ofrecerRetorno = puedeRevisarAlertas && preVacacional && !programada && !bloqueado &&
+    !alertas.some(a => a.consultaId === d.id && a.estado === "descartada" && leerEvaluacion(a.texto, a.revisarAntes));
+  const fechaRetorno = retorno?.modo === "dias" ? fechaDeEvaluacion(d.fecha, retorno.valor) : retorno?.valor ?? "";
+  const plazoRetorno = diasHastaEvaluacion(d.fecha, fechaRetorno);
+  const cambios = JSON.stringify(d) !== guardado || fichaCambiada || (ofrecerRetorno && !!retorno?.valor);
+  useEffect(() => {
+    let vigente = true;
+    setPropuesta("");
+    setRetorno(null);
+    if (ofrecerRetorno) setRetornoPendiente("");
+    if (ofrecerRetorno && inicial.motivoId === d.motivoId) {
+      prepararProximaEvaluacion(d.id).then(r => {
+        if (vigente && r.ok && r.datos.propuesta) setPropuesta(r.datos.propuesta);
+        if (vigente && !r.ok) setRetornoPendiente(r.mensaje);
+      }).catch(() => { if (vigente) setRetornoPendiente("No se pudo consultar la propuesta de la empresa. Verifica el plazo."); });
+    }
+    return () => { vigente = false; };
+  }, [d.id, d.motivoId, inicial.motivoId, ofrecerRetorno]);
   const set = <K extends keyof DatosConsulta>(k: K, v: DatosConsulta[K]) => setD((x) => ({ ...x, [k]: v }));
   // Cambiar la fecha de la evaluación corre con ella la vigencia de la aptitud y los valores por defecto del reposo
   // y la reubicación que aún no se usan (todo cuenta desde la evaluación)
@@ -477,6 +507,9 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
   // Medicinas agregadas en esta consulta («Agregar "…" a mis medicinas»): se suman a la lista sin recargar
   const [medicinasPropias, setMedicinasPropias] = useState<Item[]>([]);
   const medicinas = useMemo(() => [...medicinasPropias, ...listas.medicina], [medicinasPropias, listas.medicina]);
+  const catalogoMedicinas = useCatalogoMedicinas(medicinas);
+  const catalogoDiagnosticos = useCatalogoDiagnosticos(listas.diagnostico);
+  const [temasBienestar, setTemasBienestar] = useState<string[]>([]);
   const nombresAnterior = anterior ? anterior.tratamiento.filter((m) => m.medicina?.trim()).map((m) => m.medicina).join(" · ") : "";
   // Datos del récipe que faltan por medicina (índice → «concentración, vía»): aviso en la fila y antes de firmar e imprimir
   const faltaRecipe = useMemo(() => new Map(faltantesMedicinas(d.tratamiento).map((f) => [f.indice, f.campos])), [d.tratamiento]);
@@ -548,11 +581,24 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
     const f = await fichaPendiente.current?.();
     // La ficha rechazada no pasa en silencio: se va a «Generales», donde el aviso rojo dice qué campo corregir
     if (f && !f.ok) { setPaso("generales"); return { ...f, mensaje: `Datos del trabajador: ${f.mensaje}` }; }
-    return guardarConsulta(datos, cerrar);
+    const programarAhora = ofrecerRetorno && retorno?.modo !== "omitir" && !!(retorno?.valor || fechaRetorno);
+    if (programarAhora && !plazoRetorno) return { ok: false, mensaje: "Indica un plazo postvacacional válido o selecciona Ignorar." };
+    const resultado = await guardarConsulta(datos, cerrar);
+    if (!resultado.ok || !programarAhora) return resultado;
+    try {
+      const plan = await programarRetorno(datos.id, datos.fecha, fechaRetorno);
+      if (plan.ok) {
+        cambiarAlerta(plan.alerta);
+        return { ...resultado, mensaje: resultado.mensaje + " Alerta postvacacional guardada." };
+      }
+      setRetornoPendiente(plan.mensaje);
+    } catch { setRetornoPendiente("No se pudo verificar la alerta. Revisa Próxima evaluación antes de volver a intentarlo."); }
+    // No repetir el cierre si solo falló la segunda operación.
+    return { ...resultado, alertaPendiente: true, mensaje: resultado.mensaje + " No se confirmó la alerta postvacacional. Revisa Próxima evaluación." };
   };
 
   const duplicar = async () => {
-    if (!(await confirmar({ titulo: "¿Duplicar la consulta?", texto: "Se crea un borrador nuevo con fecha de hoy y los mismos datos, sin firma ni cierre. No se copian los signos vitales, los resultados de exámenes, la aptitud ni el reposo.", accion: "Duplicar" }))) return;
+    if (!(await confirmar({ titulo: "¿Duplicar la consulta?", texto: "Se crea un borrador nuevo con fecha de hoy y los mismos datos, sin firma ni cierre. No se copian los signos vitales, los resultados de exámenes, la aptitud, el reposo ni la autorización de entrega a la empresa.", accion: "Duplicar" }))) return;
     iniciar(async () => {
       if (cambios && !bloqueado) {
         const g = await guardarConTodo(d, false);
@@ -588,7 +634,7 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
       iniciar(async () => {
         if (cerrar && detenerSiFalta()) return;
         const r = await guardarConTodo(d, cerrar);
-        setAviso(r);
+        setAviso("alertaPendiente" in r ? { ...r, ok: false } : r);
         if (r.ok) {
           const nuevo = cerrar ? { ...d, estado: "cerrada" as const } : d;
           setD(nuevo);
@@ -596,11 +642,12 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
         }
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- detenerSiFalta solo lee d, que ya está en la lista
-    [d, setAviso],
+    [d, setAviso, ofrecerRetorno, retorno, fechaRetorno, plazoRetorno],
   );
 
   // Un clic: cierra (guardar_consulta con p_cerrar), firma y abre todos los documentos de la consulta en una sola impresión
-  const firmarEImprimir = async () => {
+  const firmarEImprimir = () => firmarYContinuar(false);
+  const firmarYContinuar = async (conTrabajador: boolean) => {
     if (detenerSiFalta()) return;
     // Antes de firmar: si el récipe no saldría por datos que faltan, se completa ahora (después habría que corregir la firmada)
     if (faltaRecipe.size > 0 && !(await confirmar({
@@ -615,32 +662,43 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
       irACampo(casillaMed(i, campos[0]));
       return;
     }
-    if (!(await confirmar(confirmarFirma("Firmar e imprimir")))) return;
+    if (!(await confirmar(confirmarFirma(conTrabajador ? "Firmar y revisar con el trabajador" : "Firmar e imprimir")))) return;
     iniciar(async () => {
       if (d.estado === "borrador") {
         const g = await guardarConTodo(d, true);
         if (!g.ok) return setAviso(g);
         setGuardado(JSON.stringify({ ...d, estado: "cerrada" }));
+        if ("alertaPendiente" in g) {
+          setD((x) => ({ ...x, estado: "cerrada" }));
+          setAviso({ ok: false, mensaje: g.mensaje });
+          return;
+        }
       }
       const r = await firmarConsulta(d.id);
       setAviso(r);
       if (!r.ok) return setD((x) => ({ ...x, estado: "cerrada" }));
       setD((x) => ({ ...x, estado: "firmada" }));
-      router.push(`/imprimir/paquete/${d.id}`);
+      router.push(conTrabajador ? rutaCierreFirma(d.id) : `/imprimir/paquete/${d.id}`);
     });
   };
 
   // Menú Imprimir: con cambios sin guardar, guarda primero para que el documento salga con lo que se ve en pantalla
   const guardarAntes = async () => {
     const r = await guardarConTodo(d, false);
-    setAviso(r);
+    setAviso("alertaPendiente" in r ? { ...r, ok: false } : r);
     if (r.ok) setGuardado(JSON.stringify(d));
-    return r.ok;
+    return r.ok && !("alertaPendiente" in r);
   };
+  const firmaIndependiente = (tipo: "consentimiento" | "asistencia") => adjuntos && puedeFirmar && !bloqueado &&
+    <FirmasConsulta key={d.id + tipo} tipo={tipo} orgId={adjuntos.orgId} consultaId={d.id}
+      trabajadorId={trabajador.id} nombre={trabajador.nombre} cedula={trabajador.cedula} fecha={d.fecha}
+      examen={{ profesional: adjuntos.profesional || medico || "", tipo: motivo?.nombre || "Consulta médica",
+        laboral: !!trabajador.empresaId && !esParticular({ razonSocial: trabajador.empresa }) }}
+      antes={async () => cambios ? guardarAntes() : true} originales={adjuntos.lista} ocupado={guardando} />;
   // El plazo se cuenta desde la fecha guardada, incluso después de cambiar la fecha de atención.
   const programar = () => iniciar(async () => {
     const anterior = JSON.parse(guardado) as DatosConsulta;
-    if (!bloqueado && d.fecha !== anterior.fecha && !(await guardarAntes())) return;
+    if (!bloqueado && (d.fecha !== anterior.fecha || d.motivoId !== anterior.motivoId) && !(await guardarAntes())) return;
     setProgramando(true);
   });
   // Paraclínicos: con la consulta cerrada solo se escriben resultados (guardar_resultados); firmada, solo lectura
@@ -680,8 +738,21 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
   atajos.current = { irA, total: pasos.length, indice: indicePaso, firmar: firmarEImprimir, puede: puedeFirmar && !guardando && d.estado !== "firmada" };
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
-      if (document.querySelector('[role="alertdialog"], [role="dialog"]')) return; // con un diálogo abierto, las teclas son suyas
+      if (e.defaultPrevented || e.isComposing) return;
+      // Evita que el navegador abandone un borrador al editar o mantener la tecla.
+      if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !pasoPorTecla(e)) {
+        e.preventDefault();
+        return;
+      }
+      if (document.querySelector('[role="alertdialog"], [role="dialog"]')) return;
       const a = atajos.current;
+      const direccion = pasoPorTecla(e);
+      if (direccion) {
+        e.preventDefault();
+        const siguiente = a.indice + direccion;
+        if (siguiente >= 0 && siguiente < a.total) a.irA(siguiente);
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         if (!bloqueado) guardar(false);
@@ -846,7 +917,7 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
               d.aptitud.clasificacion === a ? cn(ESTILO_APTITUD[a], "border-current") : "border-transparent bg-muted/50 hover:bg-muted",
             )}
           >
-            {etiquetaAptitud(a)}
+            {rotuloAptitud(etiquetaAptitud(a), a, motivo)}
           </button>
         ))}
       </div>
@@ -992,6 +1063,12 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
               modo={d.estado === "firmada" ? "firmada" : bloqueado ? "cerrada" : puedeCambiarFecha ? "editable" : "sin-permiso"} />
             {medico && <div>{medico}</div>}
           </div>
+          {bloqueado && puedeFirmar && adjuntos && !enSame && !corrigiendo && (
+            <Button type="button" variant="outline" disabled={guardando}
+              onClick={() => { setPaso("conclusiones"); irACampo("cierre-firma-trabajador"); }}>
+              Firma del trabajador
+            </Button>
+          )}
           {d.estado === "firmada" ? (
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-primary/10 px-3 py-1.5 text-sm font-medium text-primary"
@@ -1169,6 +1246,36 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
         <FranjaAlertas alertas={alertas} consultaId={d.id} hoy={hoy} puedeRevisar={puedeRevisarAlertas} onCambio={cambiarAlerta}
           conResultado={new Set(d.paraclinicos.filter((p) => p.resultado?.trim() || p.estado).map((p) => p.nombre.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim()))} />
         <AlertasDejadas alertas={alertas} consultaId={d.id} puedeDescartar={puedeRevisarAlertas} onCambio={cambiarAlerta} />
+        {ofrecerRetorno && retorno?.modo !== "omitir" && (
+          <section className="mt-3 flex flex-wrap items-end gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3 text-sm" aria-label="Seguimiento postvacacional">
+            <div className="min-w-0 flex-1 basis-52">
+              <h3 className="flex items-center gap-2 font-semibold"><BellRing className="size-4" /> Alerta postvacacional</h3>
+              <p className="mt-1 text-xs">Indica días o fecha. La alerta se crea al guardar la consulta.</p>
+              {propuesta && <div className="mt-1 flex flex-wrap items-center gap-1 text-xs">
+                <span>La empresa propuso el {fechaConDia(propuesta)}.</span>
+                {fechaRetorno !== propuesta && <Button type="button" variant="outline" size="sm"
+                  disabled={guardando || !diasHastaEvaluacion(d.fecha, propuesta)}
+                  onClick={() => setRetorno({ modo: "fecha", valor: propuesta })}>Usar fecha</Button>}
+              </div>}
+            </div>
+            <div className="grid max-w-full grid-cols-[minmax(4rem,6rem)_minmax(0,1fr)] gap-2">
+              <label>Días naturales
+                <Input className="mt-1" type="number" min={1} max={diasHastaEvaluacion(d.fecha, TOPE_EVALUACION) ?? 0} inputMode="numeric" disabled={guardando}
+                  value={retorno?.modo === "dias" ? retorno.valor : plazoRetorno ?? ""}
+                  onChange={e => setRetorno({ modo: "dias", valor: e.target.value })} />
+              </label>
+              <label className="min-w-0">Fecha de control
+                <Input className="mt-1 min-w-0" type="date" min={fechaDeEvaluacion(d.fecha, "1")} max={TOPE_EVALUACION} disabled={guardando}
+                  value={fechaRetorno} onChange={e => setRetorno({ modo: "fecha", valor: e.target.value })} />
+              </label>
+            </div>
+            <Button type="button" variant="ghost" size="sm" disabled={guardando} onClick={() => setRetorno({ modo: "omitir", valor: "" })}>Ignorar</Button>
+            {(retorno?.valor || fechaRetorno) && <p role="status" className={cn("basis-full text-xs", !plazoRetorno && "text-destructive")}>
+              {plazoRetorno ? "Próxima evaluación · " + fechaConDia(fechaRetorno) : "Indica una fecha posterior a la consulta."}
+            </p>}
+          </section>
+        )}
+        {retornoPendiente && !programada && <p role="alert" className="mt-2 text-sm text-destructive">{retornoPendiente}</p>}
         {puedeRevisarAlertas && !programada && <Button type="button" size="sm" variant="outline" className="mt-2 max-sm:h-11"
           disabled={guardando} onClick={programar}><BellRing /> Próxima evaluación</Button>}
         {/* Falta resultado: solo avisa, no impide cerrar ni firmar (nunca dos franjas ámbar juntas) */}
@@ -1328,9 +1435,6 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
                 onChange={(lista) => setD((x) => ({ ...x, observacionPrivada: guardarProcedimientos(leerProcedimientos(x.observacionPrivada).nota, lista) }))} />
             </Seccion>
 
-            {adjuntos && puedeFirmar && !bloqueado && <FirmasConsulta key={d.id} orgId={adjuntos.orgId} consultaId={d.id}
-              trabajadorId={trabajador.id} nombre={trabajador.nombre} cedula={trabajador.cedula} fecha={d.fecha} medico={medico ?? ""}
-              antes={async () => cambios ? guardarAntes() : true} originales={adjuntos.lista} ocupado={guardando} />}
 
             <Seccion titulo="Riesgos del puesto">
               <RiesgosPuesto valor={d.riesgos} cargo={trabajador.riesgosCargo ?? trabajador.riesgos} nombreCargo={trabajador.cargo}
@@ -1352,6 +1456,7 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
 
           {/* ── Examen ── */}
           <TabsContent value="examen" className="mt-4 space-y-4">
+            {firmaIndependiente("consentimiento")}
             {seccionSignos}
             <Evolucion previas={historial.mediciones} actual={d.signos} hoy={d.fecha} />
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -1516,6 +1621,7 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
               {d.diagnosticos.map((x, i) => (
                 <div key={i} className="grid grid-cols-1 gap-2 rounded-lg border p-3 sm:grid-cols-[minmax(0,3fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
                   <BuscadorDiagnostico
+                    catalogo={catalogoDiagnosticos}
                     cie10={x.cie10}
                     descripcion={x.descripcion}
                     autoFocus={!x.descripcion}
@@ -1645,6 +1751,7 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
                   <div key={i} className="grid grid-cols-1 gap-2 rounded-lg border p-3 sm:grid-cols-2 lg:grid-cols-[minmax(8rem,2fr)_minmax(7.75rem,1fr)_minmax(9.5rem,1.3fr)_repeat(3,minmax(7.5rem,1fr))_minmax(5.5rem,1fr)_auto]"
                     onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null) && !filasRecipeVistas.has(i)) setFilasRecipeVistas((x) => new Set(x).add(i)); }}>
                     <BuscadorMedicina
+                      indice={catalogoMedicinas}
                       valor={m.medicina}
                       medicinas={medicinas}
                       onAgregada={(it) => setMedicinasPropias((x) => [...x, it])}
@@ -1815,6 +1922,7 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
               />
               <TextosFrecuentes
                 etiqueta="Recomendaciones para la empresa"
+                empresa
                 items={listas.recomendacion_empresa}
                 motivoCodigo={motivo?.codigo ?? null}
                 motivoNombre={motivo?.nombre ?? null}
@@ -1831,10 +1939,12 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
                 categorias
                 onChange={(v) => set("recomendacionesTrabajador", v)}
               />
+              <BienestarTrabajador id={d.id} motivo={motivo} temas={temasBienestar} cambiar={setTemasBienestar}
+                ocupado={guardando} antes={cambios && !bloqueado ? guardarAntes : undefined} />
               <Texto etiqueta="Observación privada (solo personal de salud)" valor={procedimientos.nota} onChange={(v) => setD((x) => ({ ...x, observacionPrivada: guardarProcedimientos(v, leerProcedimientos(x.observacionPrivada).seleccion) }))} filas={2} />
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={d.autorizaPaciente} onChange={(e) => set("autorizaPaciente", e.target.checked)} className="size-4 accent-[var(--primary)]" />
-                El trabajador autoriza enviar el informe a la empresa (si no, la empresa solo recibe la constancia de aptitud)
+                Autorización independiente y documentada para el informe a la empresa. La firma de cierre no concede este permiso ni envía el informe.
               </label>
             </Seccion>
 
@@ -1917,6 +2027,14 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
             </Seccion>
           </TabsContent>
       </fieldset>
+
+      {paso === "conclusiones" && adjuntos && puedeFirmar && !enSame && (
+        <CierreFirma key={d.id + ":" + d.revision} org={adjuntos.orgId} consulta={d.id} revision={d.revision}
+          trabajador={trabajador.id} estado={d.estado} archivos={adjuntos.lista} ocupado={guardando}
+          continuar={() => d.estado === "firmada" ? router.push(rutaCierreFirma(d.id)) : void firmarYContinuar(true)}>
+          {firmaIndependiente("asistencia")}
+        </CierreFirma>
+      )}
 
       {/* Navegación entre pasos */}
       <div className="flex items-center justify-between gap-3 border-t pt-4">

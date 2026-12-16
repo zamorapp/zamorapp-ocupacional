@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { crearClienteServidor } from "@/lib/supabase/server";
-import { TIPOS_SOLICITUD_SEGURIDAD } from "@/lib/colaboracion";
+import { solicitudSeguridad } from "@/lib/colaboracion-vacaciones";
+import { hoyCaracas } from "@/lib/fecha";
 import { CAMPOS_RECIPE } from "@/lib/recipe";
 
 const valor = (form: FormData, clave: string) => String(form.get(clave) ?? "").trim();
@@ -50,9 +51,10 @@ export async function solicitarDesdeSeguridad(form: FormData) {
   const alcance = valor(form, "alcance");
   const tipo = valor(form, "tipo");
   const supabase = await crearClienteServidor();
-  const tipoValido = TIPOS_SOLICITUD_SEGURIDAD.some((opcion) => opcion === tipo);
-  const { error } = tipoValido
-    ? await supabase.rpc("solicitar_colaborador_seguridad", { p_alcance: alcance, p_tipo: tipo, p_detalle: valor(form, "detalle") })
+  const solicitud = solicitudSeguridad(tipo, valor(form, "detalle"), valor(form, "fecha_prevacacional"),
+    valor(form, "fecha_postvacacional"), hoyCaracas());
+  const { error } = solicitud
+    ? await supabase.rpc("solicitar_colaborador_seguridad", { p_alcance: alcance, p_tipo: solicitud.tipo, p_detalle: solicitud.detalle })
     : { error: true };
   revalidatePath("/colaboracion");
   redirect(`/colaboracion?${new URLSearchParams({ alcance, resultado: error ? "solicitud-error" : "solicitud-ok" })}`);

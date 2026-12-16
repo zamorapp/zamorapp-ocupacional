@@ -25,6 +25,7 @@ import { fechaCorta, periodoDeConsulta } from "@/lib/periodos";
 import { hoyCaracas, sumarDias } from "@/lib/fecha";
 import { normalizarMedicion } from "@/lib/mediciones";
 import { limpiarCondicion } from "@/lib/condicion";
+import { verificarDuplicado } from "@/lib/autorizacion-consulta";
 
 export type Resultado = { ok: boolean; mensaje: string };
 
@@ -562,15 +563,17 @@ export async function noRecordarResultados(id: string): Promise<Resultado> {
 }
 
 // Duplicar: borrador nuevo de hoy con el contenido clínico de la consulta (sin signos, resultados, aptitud,
-// reposo, reubicación ni firma). Lo hace duplicar_consulta en la base, en una sola transacción.
+// reposo, reubicación ni firma). Verificar aparte la autorización antes de abrir la nueva consulta.
 export async function duplicarConsulta(id: string): Promise<Resultado & { id?: string }> {
   const sesion = await obtenerSesion();
   if (sesion.demo || !sesion.orgId) return { ok: false, mensaje: "En modo demo no se guardan datos." };
   const supabase = await crearClienteServidor();
   const { data, error } = await supabase.rpc("duplicar_consulta", { p_id: id });
   if (error) return { ok: false, mensaje: error.code === "42501" ? "Tu usuario no tiene acceso clínico para crear consultas." : error.message };
+  const verificado = await verificarDuplicado(supabase, sesion.orgId, id, data as string).catch(() => false);
   revalidatePath("/atencion");
   olvidar("");
+  if (!verificado) return { ok: false, mensaje: "El borrador ya se creó. No lo dupliques otra vez. Revisa en Atención la autorización de ese borrador antes de continuar." };
   return { ok: true, mensaje: "Consulta duplicada.", id: data as string };
 }
 

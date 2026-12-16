@@ -3,6 +3,7 @@ import { EnviarTrabajador } from "../../enviar-trabajador";
 import { Informe } from "../../documentos";
 import { EnsayoEvolucion } from "./ensayo-evolucion";
 import { SelectorFirmas } from "../../selector-firmas";
+import { describirAnexo, AnexoClinico } from "../../anexos-clinicos";
 import { anexosDisponibles, seleccionFirma } from "@/lib/anexos-firma";
 import { notFound } from "next/navigation";
 import { documentoDePrueba, historiaDePrueba } from "@/lib/documentos-prueba";
@@ -106,16 +107,15 @@ export default async function PruebaImpresion({ params, searchParams }: Props) {
       const disponibles = anexosDisponibles(d, true);
       const elegidos = seleccionFirma((await searchParams).firmar, disponibles);
       if (!elegidos) notFound();
-      const anexos = elegidos.map(tipo => ({ tipo, titulo: TIPOS[tipo].titulo }));
+      const anexos = elegidos.map(describirAnexo);
       return <EnsayoEvolucion d={d} integrado anexos={anexos}>
-        <SelectorFirmas disponibles={disponibles.map(tipo => ({ tipo, titulo: TIPOS[tipo].titulo }))} elegidos={anexos} />
+        <SelectorFirmas disponibles={disponibles.map(describirAnexo)} elegidos={anexos} />
         <Informe d={d} firmaConjunto={!!anexos.length} identificar={!anexos.length}
           proxima={{ tipo: "Revaloración ocupacional", fecha: "2026-12-17" }}
           material={{ fotos, comparar: true, anteriores: false, ejemplares: [], incompleto: false }} />
         {anexos.map(({ tipo, titulo }) => {
-          const Anexo = TIPOS[tipo].Componente;
           return <section key={tipo} data-firma-anexo={tipo} data-titulo-firma={titulo} aria-label={titulo}>
-            <Anexo d={{ ...d, copia: false }} firmaConjunto />
+            <AnexoClinico d={d} tipo={tipo} proxima={{ tipo: "Revaloración ocupacional", fecha: "2026-12-17" }} />
           </section>;
         })}
       </EnsayoEvolucion>;

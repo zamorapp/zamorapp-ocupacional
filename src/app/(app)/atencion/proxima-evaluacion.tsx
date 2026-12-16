@@ -62,8 +62,9 @@ export function ProgramarEvaluacion({ consultaId, paciente, onCerrar, onGuardada
       if (!r.ok) return setError(r.mensaje);
       setDatos(r.datos);
       setMotivo(r.datos.motivoId);
-      setFecha(r.datos.fecha);
-      setDias(String(diasHastaEvaluacion(r.datos.base, r.datos.fecha) ?? ""));
+      const inicial = r.datos.fecha || r.datos.propuesta || "";
+      setFecha(inicial);
+      setDias(String(diasHastaEvaluacion(r.datos.base, inicial) ?? ""));
     }).catch(() => { if (activo) setError("No se pudo cargar la consulta. Vuelve a intentarlo."); });
     return () => { activo = false; };
   }, [consultaId]);
@@ -97,6 +98,7 @@ export function ProgramarEvaluacion({ consultaId, paciente, onCerrar, onGuardada
         {!datos && !error && <p role="status" className="flex items-center gap-2 text-sm"><Loader2 className="size-4 animate-spin" /> Consultando la alerta…</p>}
         {datos && (
           <div className="min-w-0 space-y-4 text-sm">
+            {datos.propuesta && <p className="rounded-lg bg-primary/10 p-2 text-sm">La empresa propuso el {fechaConDia(datos.propuesta)}. Puedes ajustar el plazo antes de guardar la alerta.</p>}
             <label className="block space-y-1">
               <span className="font-medium">Tipo de evaluación</span>
               <select className="h-11 w-full min-w-0 rounded-md border border-input bg-background px-3 text-base text-foreground sm:text-sm"

@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Cobro, ItemCobro, MetodoPago, PagoCobro, Servicio } from "@/lib/facturacion-tipos";
-import { ETIQUETA_METODO, limpiarNumeroFactura, METODO_EN_BS, saldo, totales } from "@/lib/facturacion-tipos";
+import { listarServicios } from "@/lib/facturacion";
+import { CODIGO_CURA, esServicioCura, ETIQUETA_METODO, limpiarNumeroFactura, METODO_EN_BS, saldo, totales } from "@/lib/facturacion-tipos";
 import { sinAdministracion } from "@/lib/sesion-roles";
 import { obtenerSesion } from "@/lib/sesion";
 import { crearClienteServidor } from "@/lib/supabase/server";
@@ -22,17 +23,25 @@ export async function guardarServicio(s: Servicio): Promise<Resultado> {
   const c = await contexto();
   if ("error" in c) return { ok: false, mensaje: c.error! };
   if (!s.nombre.trim()) return { ok: false, mensaje: "Escribe el nombre del servicio." };
+  const esCura = esServicioCura(s);
+  if (esCura) {
+    if (!Number.isFinite(s.precioUsd) || s.precioUsd < 0) return { ok: false, mensaje: "Indica un importe válido para la cura." };
+    const otros = await listarServicios();
+    if (otros.some(x => x.id !== s.id && esServicioCura(x))) {
+      return { ok: false, mensaje: "Ya hay una tarifa para curas. Cambia la existente en Servicios y precios." };
+    }
+  }
   const campos = {
-    codigo: s.codigo || null,
+    codigo: s.codigo || (esCura ? CODIGO_CURA : null),
     nombre: s.nombre.trim(),
     categoria: s.categoria,
     unidad: s.unidad,
     precio_usd: s.precioUsd || 0,
-    motivos: s.motivos.trim().toUpperCase() || null,
+    motivos: esCura ? null : s.motivos.trim().toUpperCase() || null,
     activo: s.activo,
   };
   const { error } = s.id
-    ? await c.supabase.from("servicios").update(campos).eq("id", s.id)
+    ? await c.supabase.from("servicios").update(campos).eq("id", s.id).eq("org_id", c.sesion.orgId!)
     : await c.supabase.from("servicios").insert({ ...campos, org_id: c.sesion.orgId!, orden: 100 });
   if (error) return { ok: false, mensaje: error.message };
   revalidatePath("/facturacion");

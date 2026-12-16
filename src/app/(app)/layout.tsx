@@ -1,5 +1,6 @@
 import { vigencia } from "@/lib/candados";
 import { VigilarCandados } from "@/components/app/vigilar-candados";
+import { AtajosNavegacion } from "@/components/app/atajos-navegacion";
 import { headers } from "next/headers";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
@@ -67,6 +68,7 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
     <div className="flex min-h-dvh">
       {/* Barra lateral o vista de botones (/menu): se decide antes de pintar, sin parpadeo */}
       <VigilarCandados inicial={vigencia(sesion)} />
+      <AtajosNavegacion />
       <script dangerouslySetInnerHTML={{ __html: scriptVistaMenu(sesion.vistaMenu) }} />
       <aside data-barra-lateral className="sticky top-0 hidden h-dvh w-64 shrink-0 border-r bg-sidebar lg:block">
         <BarraLateral actividades={actividades} enfermeria={enfermeria} rol={sesion.rol} titularAdministrativo={titularAdministrativo} organizacion={sesion.organizacion} titular={sesion.titular} portal={portal} />

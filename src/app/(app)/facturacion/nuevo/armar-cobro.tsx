@@ -6,11 +6,12 @@ import { ClipboardList, Loader2, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { type Atencion, bs, ETIQUETA_UNIDAD, type ItemCobro, type Servicio, servicioParaCategoria, servicioParaMotivo, type SugerenciaCobro, totales, usd } from "@/lib/facturacion-tipos";
+import { type AtencionPorCobrar, bs, CONCEPTO_CURA, renglonAtencion, ETIQUETA_UNIDAD, type ItemCobro, type Servicio, servicioParaCategoria, servicioParaMotivo, type SugerenciaCobro, totales, usd } from "@/lib/facturacion-tipos";
 import { crearCobro } from "../acciones";
 
-type Props = { empresaId: string; desde: string; hasta: string; atenciones: Atencion[]; servicios: Servicio[]; tasa: number | null; aFactura?: boolean; sugerencias?: SugerenciaCobro[] };
+type Props = { empresaId: string; desde: string; hasta: string; atenciones: AtencionPorCobrar[]; servicios: Servicio[]; tasa: number | null; aFactura?: boolean; sugerencias?: SugerenciaCobro[] };
 
+const COMBINADA = "cura-y-consulta";
 const fecha = (iso: string) => iso.split("-").reverse().join("/");
 
 // Renglón de «Otros servicios»; «clave» si viene de una sugerencia marcada arriba (al desmarcarla se quita)
@@ -20,6 +21,7 @@ export function ArmarCobro({ empresaId, desde, hasta, atenciones, servicios, tas
   // Cada atención propone el servicio de su motivo; se puede cambiar o excluir
   const [lineas, setLineas] = useState(() =>
     atenciones.map((a) => {
+      if (a.cura) return { atencion: a, incluir: true, servicioId: COMBINADA, precio: a.cura.totalUsd };
       const s = servicioParaMotivo(servicios, a.motivoCodigo);
       return { atencion: a, incluir: a.precioExternoUsd !== null || Boolean(s), servicioId: s?.id ?? "", precio: a.precioExternoUsd ?? s?.precioUsd ?? 0 };
     }),
@@ -34,14 +36,9 @@ export function ArmarCobro({ empresaId, desde, hasta, atenciones, servicios, tas
   const porId = useMemo(() => new Map(servicios.map((s) => [s.id, s])), [servicios]);
 
   const items: ItemCobro[] = [
-    ...lineas.filter((l) => l.incluir && (l.servicioId || l.atencion.precioExternoUsd !== null)).map((l) => ({
-      servicioId: l.atencion.precioExternoUsd !== null ? null : l.servicioId,
-      consultaId: l.atencion.id,
-      descripcion: l.atencion.precioExternoUsd !== null ? "Evaluación médica externa" : (porId.get(l.servicioId)?.nombre ?? ""),
-      detalle: `${l.atencion.paciente} · ${l.atencion.cedula} · ${fecha(l.atencion.fecha)}${l.atencion.contrato ? ` · Contrato ${l.atencion.contrato}` : ""}`,
-      cantidad: 1,
-      precioUsd: l.precio,
-    })),
+    ...lineas.filter((l) => l.incluir && (l.servicioId || l.atencion.precioExternoUsd !== null)).map((l) =>
+      renglonAtencion(l.atencion, porId.get(l.servicioId) ?? null, l.precio, l.servicioId === COMBINADA),
+    ),
     ...extras.map((x) => ({ servicioId: x.servicioId, consultaId: x.consultaId, descripcion: x.descripcion, detalle: x.detalle, cantidad: x.cantidad, precioUsd: x.precioUsd })),
   ];
   const t = totales({ items, ivaPct: 0, igtfPct: 0, tasaBcv: tasa });
@@ -92,14 +89,22 @@ export function ArmarCobro({ empresaId, desde, hasta, atenciones, servicios, tas
                 <div>
                   <div className="font-medium">{l.atencion.paciente}</div>
                   <div className="text-xs text-muted-foreground">{fecha(l.atencion.fecha)} · {l.atencion.cedula} · {l.atencion.motivo ?? "Sin motivo"}{l.atencion.contrato && ` · Contrato ${l.atencion.contrato}`}</div>
+                  {l.atencion.cura && l.servicioId === COMBINADA && (
+                    <div className="mt-1 text-xs font-medium text-primary">
+                      Consulta {usd(l.atencion.cura.consultaUsd)} + cura {usd(l.atencion.cura.curaUsd)}
+                      {l.precio !== l.atencion.cura.totalUsd && " · Importe ajustado"}
+                    </div>
+                  )}
                 </div>
                 {l.atencion.precioExternoUsd !== null ? <span>Evaluación médica externa</span> : <select
                   value={l.servicioId}
+                  aria-label={`Servicio de ${l.atencion.paciente}`}
                   disabled={!l.incluir}
-                  onChange={(e) => setLineas(lineas.map((x, j) => (j === i ? { ...x, servicioId: e.target.value, precio: porId.get(e.target.value)?.precioUsd ?? 0 } : x)))}
+                  onChange={(e) => setLineas(lineas.map((x, j) => (j === i ? { ...x, servicioId: e.target.value, precio: e.target.value === COMBINADA && l.atencion.cura ? l.atencion.cura.totalUsd : porId.get(e.target.value)?.precioUsd ?? 0 } : x)))}
                   className={`h-9 rounded-md border bg-transparent px-2 text-sm ${l.incluir && !l.servicioId ? "border-alerta" : ""}`}
                 >
                   <option value="">Elegir servicio…</option>
+                  {l.atencion.cura && <option value={COMBINADA}>{CONCEPTO_CURA}</option>}
                   {servicios.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
                 </select>}
                 <Input aria-label="Importe en dólares" type="number" min={0} step="0.01" disabled={!l.incluir || l.atencion.precioExternoUsd !== null} value={l.precio} className="h-9" onChange={(e) => setLineas(lineas.map((x, j) => (j === i ? { ...x, precio: Number(e.target.value) } : x)))} />
