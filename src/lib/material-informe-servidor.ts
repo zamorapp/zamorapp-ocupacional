@@ -3,7 +3,7 @@ import { crearClienteServidor } from "@/lib/supabase/server";
 import { puedeFirmarRegistro } from "@/lib/registro-documentos-servidor";
 import type { Sesion } from "@/lib/sesion";
 import type { DatosDocumento } from "./documentos";
-import { alcanceEjemplar, originalPara, prefijoEjemplar, clasificarMaterial, esFotoClinica, esRevaloracion, MAX_PIE, type MaterialInforme } from "./material-informe";
+import { asistenciaDeConsulta, alcanceEjemplar, originalPara, prefijoEjemplar, clasificarMaterial, esFotoClinica, esRevaloracion, MAX_PIE, type MaterialInforme } from "./material-informe";
 
 export function accesoInformePrivado(sesion: Sesion, d: Pick<DatosDocumento, "medicoId" | "firmadaEnSame">) {
   return !!sesion.orgId && !sesion.demo && puedeFirmarRegistro(sesion) && !d.firmadaEnSame &&
@@ -47,7 +47,7 @@ export async function originalesDeHistoria(sesion: Sesion, trabajador: string,
   });
 }
 
-export async function materialClinico(org: string, d: DatosDocumento): Promise<MaterialInforme> {
+export async function materialClinico(org: string, d: DatosDocumento, conAsistencia = false): Promise<MaterialInforme> {
   const { id: consulta, revision, fecha } = d.datos;
   const { id: trabajador, empresaId } = d.trabajador;
   const comparar = esRevaloracion(d.motivo);
@@ -59,6 +59,9 @@ export async function materialClinico(org: string, d: DatosDocumento): Promise<M
   // Un listado parcial podría ocultar un consentimiento ya firmado.
   const { data, error, count } = await archivosDePersona(true).eq("consulta_id", consulta);
   if (error || !data || count === null || data.length !== count) return vacio;
+  const asistencia = d.datos.estado === "firmada" && !d.impreso.historica
+    ? asistenciaDeConsulta(data, org, trabajador, consulta) : null;
+  const acta = conAsistencia ? asistencia : null;
   const { fotos, bloque, ejemplares, anteriores, ambiguo } = clasificarMaterial(data, consulta, revision);
   if (ambiguo) return vacio;
 
@@ -90,8 +93,8 @@ export async function materialClinico(org: string, d: DatosDocumento): Promise<M
       fotos.push(...(previas.data ?? []).filter(a => a.consulta_id && fechas.has(a.consulta_id) && esFotoClinica(a)));
     }
   }
-  const archivos = [...fotos, ...(bloque ? [bloque] : []), ...ejemplares];
-  if (!archivos.length) return { ...vacio, anteriores, incompleto: false };
+  const archivos = [...fotos, ...(bloque ? [bloque] : []), ...ejemplares, ...(acta ? [acta] : [])];
+  if (!archivos.length) return { ...vacio, asistenciaDisponible: !!asistencia, anteriores, incompleto: false };
   if (archivos.some(a => !a.ruta.startsWith(org + "/" + trabajador + "/"))) return vacio;
   const { data: enlaces, error: fallo } = await sb.storage.from("adjuntos").createSignedUrls(archivos.map(a => a.ruta), 1800);
   if (fallo || !enlaces) return vacio;
@@ -100,6 +103,7 @@ export async function materialClinico(org: string, d: DatosDocumento): Promise<M
   return {
     comparar, fotos: fotos.map(a => ({ id: a.id, url: urls.get(a.ruta)!, consulta: a.consulta_id!,
       ...fechas.get(a.consulta_id!)!, actual: a.consulta_id === consulta, nota: (a.descripcion ?? "").trim().slice(0, MAX_PIE) })),
+    asistenciaDisponible: !!asistencia, actaAsistencia: acta ? urls.get(acta.ruta)! : undefined,
     consentimiento: bloque ? urls.get(bloque.ruta)! : undefined,
     anteriores, incompleto: false,
     ejemplares: ejemplares.reverse().map(a => ({ id: a.id, url: urls.get(a.ruta)!, fecha: a.creado_en,

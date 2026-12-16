@@ -21,11 +21,24 @@ const ANCHO_APAISADA = 251;
 function ajustar() {
   for (const el of Array.from(document.querySelectorAll<HTMLElement>("section.hoja[data-ajustar]"))) {
     const apaisada = el.dataset.ajustar === "apaisada";
+    // El reposo comparte una carta entre dos mitades. Medirlas con el
+    // relleno de pantalla duplicaría los márgenes y distorsionaría el ajuste.
+    const reposo = el.dataset.ajustar === "reposo";
     const antes = { zoom: el.style.zoom, minHeight: el.style.minHeight, width: el.style.width, maxWidth: el.style.maxWidth, padding: el.style.padding };
     Object.assign(el.style, { zoom: "", minHeight: "0px", width: `${apaisada ? ANCHO_APAISADA : ANCHO_VERTICAL}mm`, maxWidth: "none", padding: "0px" });
-    const alto = el.scrollHeight / MM;
+    let alto = el.scrollHeight / MM;
+    if (reposo) {
+      const mitades = Array.from(el.querySelectorAll<HTMLElement>(":scope > section"));
+      alto = 6; // línea de corte y márgenes
+      for (const mitad of mitades) {
+        const previo = mitad.style.cssText;
+        Object.assign(mitad.style, { minHeight: "0px", margin: "0px", padding: "0px" });
+        alto += Math.max(117, mitad.scrollHeight / MM);
+        mitad.style.cssText = previo;
+      }
+    }
     Object.assign(el.style, { minHeight: antes.minHeight, width: antes.width, maxWidth: antes.maxWidth, padding: antes.padding });
-    const limite = apaisada ? ALTO_APAISADA : ALTO_VERTICAL;
+    const limite = apaisada ? ALTO_APAISADA : reposo ? 244 : ALTO_VERTICAL;
     const z = alto > limite ? Math.floor((limite / alto) * 1000) / 1000 : 1;
     el.style.zoom = z < 1 && z >= MINIMO ? String(z) : "";
     el.dataset.zoom = el.style.zoom || "1";

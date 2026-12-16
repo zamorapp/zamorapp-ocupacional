@@ -176,13 +176,13 @@ export function Reposo({ d, firmaConjunto }: HojaDeConsulta) {
   const a = d.org.ajustes;
   // Original y copia en la misma hoja carta, con línea de corte
   return (
-    <div className="hoja print:break-after-page">
+    <section data-ajustar="reposo" className="hoja print:break-after-page print:[&>section]:min-h-[117mm]">
       <CuerpoReposo d={d} firmaConjunto={firmaConjunto} original copia={a.reposo_pie_original ?? "Original · RR. HH."} />
-      <div className="mx-auto -mt-4 mb-4 flex max-w-[216mm] items-center gap-2 text-[10px] text-neutral-400 before:flex-1 before:border-t before:border-dashed before:border-neutral-400 after:flex-1 after:border-t after:border-dashed after:border-neutral-400 print:my-[2mm]">
+      <div className="mx-auto -mt-4 mb-4 flex max-w-[216mm] items-center gap-2 text-[10px] text-neutral-400 before:flex-1 before:border-t before:border-dashed before:border-neutral-400 after:flex-1 after:border-t after:border-dashed after:border-neutral-400 print:my-[1mm]">
         cortar aquí
       </div>
       <CuerpoReposo d={d} firmaConjunto={firmaConjunto} copia={a.reposo_pie_copia ?? "Copia · Servicio médico"} />
-    </div>
+    </section>
   );
 }
 
@@ -335,7 +335,7 @@ export function IdentHojas({ texto }: { texto: string }) {
 export function Informe({ d, variante = "completo", identificar = true, material, firmaConjunto, proxima, historiaConsulta, consentimientoHistoria }: HojaDeConsulta & { historiaConsulta?: boolean; consentimientoHistoria?: string; material?: MaterialInforme | null; variante?: VarianteInforme; identificar?: boolean; proxima?: { tipo: string; fecha: string } | null }) {
   const laboral = variante === "completo";
   const recibo = historiaConsulta ? `Revisé la historia clínica de mi atención del ${fechaCorta(d.datos.fecha)}. Mi firma se limita a esta consulta y no autoriza su envío a terceros.` : `Confirmo que acudí a la evaluación del ${fechaCorta(d.datos.fecha)} y recibí este informe${firmaConjunto ? " y los documentos indicados" : ""}. La comunicación de resultados requiere mi autorización expresa y separada.`;
-  const certificacion = !laboral ? null : !d.impreso.historica || material || firmaConjunto ? recibo
+  const certificacion = !laboral || material?.actaAsistencia ? null : !d.impreso.historica || material || firmaConjunto ? recibo
     : esParticular(d.empresa) ? CERTIFICACION_PARTICULAR : d.org.ajustes.certificacion_trabajador ?? CERTIFICACION_TRABAJADOR;
   const [prefijo, titulo] = historiaConsulta ? ["HC", "Historia clínica de esta atención"] : TITULO_INFORME[variante];
   return (
@@ -354,7 +354,10 @@ export function Informe({ d, variante = "completo", identificar = true, material
       {/* Los consentimientos ya firmados se conservan íntegros, sin reutilizar su trazo. */}
       <div className="doc-cierre mt-auto break-inside-avoid">
         <Firmas compacto>
-          {laboral || firmaConjunto ? <FirmaTrabajador d={d} informe={laboral} recibido={!laboral} /> : <span />}
+          {material?.actaAsistencia ? <div data-acredita-asistencia="" className="max-w-[78mm] text-[9pt] leading-snug">
+            <b>Asistencia acreditada en anexo.</b> La firma del comprobante adjunto se limita a la asistencia.
+            No acredita recepción de este informe ni autoriza compartirlo.
+          </div> : laboral || firmaConjunto ? <FirmaTrabajador d={d} informe={laboral} recibido={!laboral} /> : <span />}
           <FirmaMedico d={d} compacto />
         </Firmas>
         {certificacion && <p className="mt-1 border-l-[3px] border-doc-linea py-0.5 pl-2.5 text-[8.5pt] leading-snug text-doc-tenue"><b className="text-[#15201e]">Certificación del {esParticular(d.empresa) ? "paciente" : "trabajador"}.</b> {certificacion}</p>}

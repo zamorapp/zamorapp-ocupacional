@@ -5,7 +5,8 @@ import { FileCheck2, PenLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Adjunto } from "@/lib/adjuntos-tipos";
 import type { DatosConsulta } from "@/lib/consultas-tipos";
-import { originalPara } from "@/lib/material-informe";
+import Link from "next/link";
+import { asistenciaDeConsulta, rutaConAsistencia, originalPara } from "@/lib/material-informe";
 import { crearClienteNavegador } from "@/lib/supabase/client";
 import { abrirEnVentana } from "@/lib/escritorio";
 import { ZONA } from "@/lib/fecha";
@@ -49,6 +50,10 @@ export function CierreFirma({ org, trabajador, consulta, revision, estado, archi
       </button>)}
       {error && <p role="alert" className="text-alerta-texto">{error}</p>}
     </div>}
+    {firmada && asistenciaDeConsulta(archivos, org, trabajador, consulta) && <Link href={rutaConAsistencia(consulta)} prefetch={false}
+      className="inline-flex min-h-11 items-center rounded-lg border border-primary px-3 py-2 text-sm font-semibold text-primary">
+      Ver informe con constancia original de asistencia adjunta
+    </Link>}
     <p className="text-sm">El trabajador puede firmar una sola vez en tu celular o en el suyo. Revisen el informe, la historia de esta atención y la constancia de asistencia. Puedes añadir o quitar hojas antes de firmar.</p>
     <p className="text-sm text-muted-foreground">Confirmen el consentimiento previo solo si corresponde. Comunicar resultados a la empresa requiere una decisión aparte.</p>
     <Button type="button" disabled={ocupado || abriendo} className="h-auto min-h-11 max-w-full whitespace-normal" onClick={continuar}>

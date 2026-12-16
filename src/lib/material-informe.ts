@@ -65,7 +65,34 @@ export function originalPara(archivo: Metadatos, consulta: string, revision: num
   return { tipo: "informe" as const, alcance };
 }
 
+// El acta de asistencia se conserva entera y separada. Solo se reconoce el
+// formato que genera constanciaPrivada, nunca un archivo clínico por parecido.
+export function asistenciaDeConsulta(archivos: Archivo[], org: string, trabajador: string, consulta: string) {
+  if (!org || !trabajador || !consulta) return null;
+  const candidatas = archivos.filter(a => a.consulta_id === consulta && /^firma-presencial-asistencia-/i.test(a.nombre.trimStart()));
+  if (candidatas.length !== 1) return null;
+  const a = candidatas[0];
+  const control = /^firma-presencial-asistencia-(\d{6})\.pdf$/.exec(a.nombre)?.[1];
+  const inicio = org + "/" + trabajador + "/";
+  if (!control || a.tipo_mime !== "application/pdf" || !a.ruta.startsWith(inicio) ||
+      a.descripcion !== "Constancia de asistencia · Firma presencial · " + control) return null;
+  const archivo = a.ruta.slice(inicio.length);
+  if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}-/i.test(archivo) || archivo.slice(37) !== a.nombre) return null;
+  return a;
+}
+
+export function rutaConAsistencia(consulta: string) {
+  return `/imprimir/informe/${encodeURIComponent(consulta)}?clinica=1&asistencia=original`;
+}
+
+export function permiteOriginal(tipo: string, parametros: Record<string, unknown>) {
+  return tipo === "informe" && parametros.clinica === "1" && parametros.asistencia === "original" &&
+    Object.keys(parametros).every(k => k === "clinica" || k === "asistencia");
+}
+
 export type MaterialInforme = {
+  asistenciaDisponible?: boolean;
+  actaAsistencia?: string;
   fotos: FotoInforme[];
   comparar: boolean;
   consentimiento?: string;

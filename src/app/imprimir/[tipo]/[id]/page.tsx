@@ -9,6 +9,8 @@ import { FirmaEnDocumento } from "@/components/firma/documento";
 import { anexosDisponibles, rutaFirmaConjunta, seleccionFirma, rutaCierreFirma } from "@/lib/anexos-firma";
 import { SelectorFirmas } from "../../selector-firmas";
 import { BarraImpresion } from "../../barra";
+import { permiteOriginal, rutaConAsistencia } from "@/lib/material-informe";
+import { ConAsistencia } from "../../asistencia-original";
 import { accesoInformePrivado, materialClinico, originalesDeHistoria } from "@/lib/material-informe-servidor";
 import { proximaEvaluacionDeConsulta } from "@/lib/alertas";
 import { AvisosInforme, OriginalesClinicos } from "../../material-consulta";
@@ -29,7 +31,7 @@ import { describirAnexo, AnexoClinico } from "../../anexos-clinicos";
 import { examenDeDocumento } from "@/lib/consentimiento-informe";
 
 
-type Props = { params: Promise<{ tipo: string; id: string }>; searchParams: Promise<{ dx?: string; sin?: string; copia?: string; dias?: string; plan?: string; tema?: string; dieta?: string; c?: string; rev?: string; borrador?: string; version?: string; items?: string; clinica?: string; firmar?: string }> };
+type Props = { params: Promise<{ tipo: string; id: string }>; searchParams: Promise<{ dx?: string; sin?: string; copia?: string; dias?: string; plan?: string; tema?: string; dieta?: string; c?: string; rev?: string; borrador?: string; version?: string; items?: string; clinica?: string; firmar?: string; asistencia?: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { tipo } = await params;
@@ -49,6 +51,8 @@ export default async function Imprimir({ params, searchParams }: Props) {
   const consulta = await searchParams;
   const { dx, sin, copia, dias, plan, tema, dieta, c, rev } = consulta;
   const rutaConjunta = rutaFirmaConjunta(tipo, consulta);
+  const conActa = permiteOriginal(tipo, consulta);
+  if (consulta.asistencia !== undefined && !conActa) notFound();
   if (consulta.firmar !== undefined && !rutaConjunta) notFound();
   const t = TIPOS[tipo as keyof typeof TIPOS];
   if (!t) notFound();
@@ -86,8 +90,16 @@ export default async function Imprimir({ params, searchParams }: Props) {
     ? await proximaEvaluacionDeConsulta(sesion.orgId, d.trabajador.id, id)
     : null;
   const material = tipo === "informe" && consulta.clinica === "1" && privada && sesion.orgId
-    ? await materialClinico(sesion.orgId, d)
+    ? await materialClinico(sesion.orgId, d, conActa)
     : null;
+  if (conActa) {
+    if (!puedeFirmar || !material?.actaAsistencia || material.incompleto || d.impreso.historica) notFound();
+    return <ConAsistencia key={JSON.stringify([id, datos.revision, material.actaAsistencia])} volver={`/atencion/${id}`}
+      titulo={`Informe y comprobante de asistencia · ${d.trabajador.nombre}`} url={material.actaAsistencia}>
+      <div id="panel-fotos" className="mx-auto max-w-[216mm] print:hidden" />
+      <Informe d={d} material={material} identificar={false} proxima={proxima} />
+    </ConAsistencia>;
+  }
   const originales = puedeFirmar && !material && !d.impreso.historica && (tipo === "informe" || tipo === "atencion")
     ? await originalesDeHistoria(sesion, d.trabajador.id, [d], tipo) : [];
   const faltan = tipo === "recipe" ? faltantesRecipe(d) : [];
@@ -112,6 +124,10 @@ export default async function Imprimir({ params, searchParams }: Props) {
       </p>}
       <OriginalesClinicos originales={originales} paraConstancia={tipo === "atencion"} />
       {material && <AvisosInforme material={material} />}
+      {material?.asistenciaDisponible && !anexos.length && <Link href={rutaConAsistencia(id)} prefetch={false}
+        className="mx-auto mb-3 block max-w-[216mm] rounded-lg bg-white p-3 text-sm font-semibold text-teal-900 underline print:hidden">
+        Ver informe con constancia original de asistencia adjunta
+      </Link>}
       {disponibles.length > 0 && <SelectorFirmas key={JSON.stringify([id, consulta, datos.revision])} disponibles={disponibles.map(describirAnexo)} elegidos={anexos} />}
       {material && <div id="panel-fotos" className="mx-auto max-w-[216mm] print:hidden" />}
       {faltan.length > 0 ? (

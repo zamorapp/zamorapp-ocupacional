@@ -1,4 +1,5 @@
 import { AccionesTrasFirma } from "../../material-consulta";
+import { ConAsistencia } from "../../asistencia-original";
 import { EnviarTrabajador } from "../../enviar-trabajador";
 import { Informe } from "../../documentos";
 import { EnsayoEvolucion } from "./ensayo-evolucion";
@@ -78,7 +79,7 @@ export default async function PruebaImpresion({ params, searchParams }: Props) {
     d.datos.indicaciones = "Texto de ensayo sin medicamentos.";
     return <TIPOS.recipe.Componente d={d} />;
   }
-  if (tipo === "evolucion" || tipo === "integrado" || tipo === "conjunto") {
+  if (tipo === "asistencia-original" || tipo === "evolucion" || tipo === "integrado" || tipo === "conjunto") {
     const d = documentoDePrueba(caso === "largo" ? "largo" : "normal");
     d.motivo = { nombre: "Revaloración ocupacional", codigo:"RVO", grupo:"preventivo" };
     d.datos.tipo = "sucesiva";
@@ -93,6 +94,12 @@ export default async function PruebaImpresion({ params, searchParams }: Props) {
       aptitud:{...d.datos.aptitud, clasificacion:"", limitaciones:[], observacion:""}, reubicacion:{...d.datos.reubicacion,activa:false},
       diagnosticos:d.datos.diagnosticos.slice(0,1), antecedentes:[],habitos:[],conclusiones:"", recomendacionesEmpresa:"", recomendacionesTrabajador:""
     });
+    if (tipo === "asistencia-original") {
+      return <ConAsistencia volver="/panel" titulo="Vista de prueba" url="/acta-ficticia.pdf">
+        <Informe d={d} identificar={false} material={{ fotos: [], comparar: false, anteriores: false, ejemplares: [],
+          incompleto: false, actaAsistencia: "/acta-ficticia.pdf" }} />
+      </ConAsistencia>;
+    }
     const fotos = ["01", "05", "10", "12", "14"].map((dia, i) => ({
       id: "00000000-0000-4000-8000-00000000000" + i,
       url: "data:image/svg+xml," + encodeURIComponent(

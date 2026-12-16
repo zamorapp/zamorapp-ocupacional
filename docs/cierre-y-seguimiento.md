@@ -20,6 +20,8 @@ Al imprimir la revisión actual, el informe completo y el del trabajador muestra
 
 Abrir el PDF firmado de la revisión para reimprimirlo. La historia de esa atención cubre una consulta y deja fuera los episodios anteriores. Una firma de asistencia previa no sirve para firmar un informe distinto.
 
+**Atenciones anteriores.** En Conclusiones, el profesional puede elegir «Ver informe con constancia original de asistencia adjunta» cuando existe una sola acta válida de la misma persona y consulta. Debe comparar la fecha y la identidad en el original antes de imprimir. La copia une las hojas sin transferir la firma al informe. No sirve para acreditar recepción, consentimiento ni comunicación de resultados. La copia queda fuera de los envíos automáticos.
+
 **Referencias del diseño.** El [Código Internacional de Ética Médica de la AMM](https://www.wma.net/es/policies-post/codigo-internacional-de-etica-medica/) trata la decisión previa y la confidencialidad en los apartados 15 y 22–23. Los [principios de la OIT para la vigilancia de la salud laboral](https://www.ilo.org/es/media/305551/download) orientan la separación entre la atención y la divulgación. Para los objetivos según evaluación se consultaron los artículos 27–32 de la [NT-03-2016 venezolana, copia de consulta](https://medisalud.com.ve/wp-content/uploads/2020/09/NORMA_TECNICA_NT_03_2016_del_Servicio_de_Seguridad_y_Salud_Een_el_Trabajo_.pdf#page=17). El texto es una ayuda para el profesional y no acredita por sí mismo el cumplimiento normativo.
 
 ## WhatsApp
