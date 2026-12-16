@@ -1,7 +1,9 @@
 import { AccionesTrasFirma } from "../../material-consulta";
 import { ConAsistencia } from "../../asistencia-original";
 import { EnviarTrabajador } from "../../enviar-trabajador";
-import { Informe } from "../../documentos";
+import { Constancia, Informe } from "../../documentos";
+import { cambiarFrases, prevencionParaConsulta } from "@/lib/recomendaciones-diagnostico";
+import { ProbarPrevencion } from "./probar-prevencion";
 import { EnsayoEvolucion } from "./ensayo-evolucion";
 import { SelectorFirmas } from "../../selector-firmas";
 import { describirAnexo, AnexoClinico } from "../../anexos-clinicos";
@@ -33,6 +35,7 @@ export default async function PruebaImpresion({ params, searchParams }: Props) {
   // escritorio, porque esta página arma documentos con datos de ejemplo sin pedir sesión
   if (process.env.ZAMORAPP_PRUEBA_IMPRESION !== "1") notFound();
   const [{ tipo }, { caso, c, dieta, tema, controles }] = await Promise.all([params, searchParams]);
+  if (tipo === "prevencion") return <ProbarPrevencion />;
   // El editor de Reportes con los mismos datos: prueba que «Otra redacción» y «Regenerar todo» cambien algo visible
   if (tipo === "vigilancia-editor") {
     const v = armarVigilancia(vigilanciaDePrueba());
@@ -79,7 +82,7 @@ export default async function PruebaImpresion({ params, searchParams }: Props) {
     d.datos.indicaciones = "Texto de ensayo sin medicamentos.";
     return <TIPOS.recipe.Componente d={d} />;
   }
-  if (tipo === "asistencia-original" || tipo === "evolucion" || tipo === "integrado" || tipo === "conjunto") {
+  if (tipo === "prevencion-informe" || tipo === "prevencion-empresa" || tipo === "asistencia-original" || tipo === "evolucion" || tipo === "integrado" || tipo === "conjunto") {
     const d = documentoDePrueba(caso === "largo" ? "largo" : "normal");
     d.motivo = { nombre: "Revaloración ocupacional", codigo:"RVO", grupo:"preventivo" };
     d.datos.tipo = "sucesiva";
@@ -94,6 +97,14 @@ export default async function PruebaImpresion({ params, searchParams }: Props) {
       aptitud:{...d.datos.aptitud, clasificacion:"", limitaciones:[], observacion:""}, reubicacion:{...d.datos.reubicacion,activa:false},
       diagnosticos:d.datos.diagnosticos.slice(0,1), antecedentes:[],habitos:[],conclusiones:"", recomendacionesEmpresa:"", recomendacionesTrabajador:""
     });
+    if (tipo === "prevencion-informe" || tipo === "prevencion-empresa") {
+      d.datos.diagnosticos = [{ cie10: "K42.9", descripcion: "Hernia umbilical", sistema: "", origen: "comun", principal: true }];
+      const plan = prevencionParaConsulta({ diagnosticos: d.datos.diagnosticos, laboral: true, motivo: d.motivo });
+      const seleccion = cambiarFrases({ empresa: "", trabajador: "", temas: [] }, plan.bloques.flatMap(b => b.frases), true);
+      d.datos.recomendacionesEmpresa = seleccion.empresa;
+      d.datos.recomendacionesTrabajador = seleccion.trabajador;
+      return tipo === "prevencion-empresa" ? <Constancia d={d} soloOriginal /> : <Informe d={d} />;
+    }
     if (tipo === "asistencia-original") {
       return <ConAsistencia volver="/panel" titulo="Vista de prueba" url="/acta-ficticia.pdf">
         <Informe d={d} identificar={false} material={{ fotos: [], comparar: false, anteriores: false, ejemplares: [],

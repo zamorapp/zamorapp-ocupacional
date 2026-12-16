@@ -69,15 +69,16 @@ function Frases({ etiqueta, items, motivoCodigo, motivoNombre, valor, onChange, 
     </button>
   );
 
-  if (categorias && visibles.length > 0) {
+  if (categorias && items.length > 0) {
     const grupos = agruparPorCategoria([...comunes, ...(verTodos ? otras : [])]);
     const q = buscar.trim();
-    const halladas = q ? visibles.filter((i) => coincideRecomendacion(i, q)) : [];
+    const halladas = q ? [...visibles, ...(verTodos ? [] : otras)].filter((i) => coincideRecomendacion(i, q)) : [];
     const grupo = grupos.find((g) => g.categoria === abierta);
     return (
       <div className="space-y-2">
         <Label>{etiqueta}</Label>
         <div className="space-y-2 rounded-lg border bg-muted/30 p-2.5">
+          {empresa && <p className="text-xs text-muted-foreground">Para la empresa, conserva solo medidas funcionales. Revisa los textos del catálogo antes de emitir y retira los datos clínicos.</p>}
           {!q && delMotivo.length > 0 && (
             <div>
               <p className="mb-1.5 text-xs text-muted-foreground">Sugeridas para <b className="text-foreground">{motivoNombre}</b></p>
@@ -102,8 +103,11 @@ function Frases({ etiqueta, items, motivoCodigo, motivoNombre, valor, onChange, 
           </div>
           {q ? (
             halladas.length
-              ? <div className="flex flex-wrap gap-1.5">{halladas.map((i) => <Chip key={i.id} i={i} sugerido={false} />)}</div>
-              : <p className="text-xs text-muted-foreground">Sin coincidencias en esta selección. {ampliar && !verTodos ? "Prueba también en otras recomendaciones." : "Puedes escribirla abajo."}</p>
+              ? <div className="space-y-2">
+                  {halladas.some(i => otras.includes(i)) && <p className="text-xs text-muted-foreground">La búsqueda incluye otros motivos de consulta. Verifica cada texto antes de usarlo.</p>}
+                  <div className="flex flex-wrap gap-1.5">{halladas.map(i => <Chip key={i.id} i={i} sugerido={delMotivo.includes(i)} />)}</div>
+                </div>
+              : <p className="text-xs text-muted-foreground">Sin coincidencias en el catálogo. Puedes escribirla abajo.</p>
           ) : (
             <>
               {grupos.length > 0 && <div className="-mx-2.5 flex gap-1.5 overflow-x-auto px-2.5 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0" role="group" aria-label="Categorías">

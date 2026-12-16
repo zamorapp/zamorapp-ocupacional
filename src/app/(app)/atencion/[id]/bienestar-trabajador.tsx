@@ -5,6 +5,7 @@ import { Activity, ChevronDown, FileText } from "lucide-react";
 import { SelectorBienestar } from "@/app/imprimir/selector-bienestar";
 import { abrirEnVentana } from "@/lib/escritorio";
 import { temaEvaluacion } from "@/lib/recomendaciones-evaluacion";
+import { MAX_FICHAS } from "@/lib/recomendaciones-diagnostico";
 
 type Props = {
   id: string;
@@ -33,7 +34,7 @@ export function BienestarTrabajador({ id, motivo, temas, cambiar, antes, ocupado
       </button>
       {abierto && <div className="space-y-3 pb-3">
         <p className="text-xs text-muted-foreground">Prepara una hoja aparte para el trabajador. Puedes elegir las fichas según el puesto y los hallazgos de la consulta.</p>
-        <SelectorBienestar key={evaluacion} evaluacion={evaluacion} temas={temas} cambiar={cambiar} limite={12} desactivado={ocupado} />
+        <SelectorBienestar key={evaluacion} evaluacion={evaluacion} temas={temas} cambiar={cambiar} limite={MAX_FICHAS} desactivado={ocupado} />
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={abrir} disabled={!temas.length || ocupado}
             className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60">

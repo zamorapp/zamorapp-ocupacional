@@ -24,6 +24,14 @@ Abrir el PDF firmado de la revisión para reimprimirlo. La historia de esa atenc
 
 **Referencias del diseño.** El [Código Internacional de Ética Médica de la AMM](https://www.wma.net/es/policies-post/codigo-internacional-de-etica-medica/) trata la decisión previa y la confidencialidad en los apartados 15 y 22–23. Los [principios de la OIT para la vigilancia de la salud laboral](https://www.ilo.org/es/media/305551/download) orientan la separación entre la atención y la divulgación. Para los objetivos según evaluación se consultaron los artículos 27–32 de la [NT-03-2016 venezolana, copia de consulta](https://medisalud.com.ve/wp-content/uploads/2020/09/NORMA_TECNICA_NT_03_2016_del_Servicio_de_Seguridad_y_Salud_Een_el_Trabajo_.pdf#page=17). El texto es una ayuda para el profesional y no acredita por sí mismo el cumplimiento normativo.
 
+## Prevención por diagnóstico y evaluación
+
+En Diagnóstico y en Conclusiones se proponen los mismos textos y fichas. La aplicación calcula las coincidencias en el dispositivo al cambiar la lista de diagnósticos o el motivo. El profesional incorpora las frases de cada destino, puede editarlas y elige por separado las fichas de bienestar. Los textos se guardan con la consulta. Las fichas se preparan para la vista previa en esa sesión. No se agregan a enlaces anteriores ni se envían solas.
+
+Para K42 y K42.9 se propone revisar las exigencias de la tarea y las ayudas disponibles. El trabajador recibe las orientaciones que se seleccionen para su puesto y su casa. K42.0 y K42.1 priorizan atención inmediata. La [clasificación de hernia umbilical](https://gesund.bund.de/en/icd-code-suche/k42), la [guía de MedlinePlus](https://medlineplus.gov/spanish/ency/article/000960.htm) y las [señales de alarma del NHS](https://www.nhs.uk/conditions/hernia/) orientan este caso. El resto del catálogo enlaza sus fuentes desde cada grupo. Los ajustes al puesto se individualizan según la tarea y las indicaciones del profesional.
+
+Los textos ambiguos o contradictorios se dejan para revisión. Una guía de seguimiento general no equivale a una recomendación específica. El panel no sustituye la valoración de gravedad ni determina una capacidad de carga, la aptitud o el origen laboral. Revisar las elecciones anteriores si cambia el contexto. Las frases de la organización y el texto libre también deben revisarse antes de imprimir. Reservar el diagnóstico, los cuidados de salud y las fichas para el trabajador. La constancia laboral recibe solo las medidas funcionales que correspondan.
+
 ## WhatsApp
 
 Confirmar el celular y el destinatario en la propia consulta. Guardarlo en la ficha es opcional. Preparar el enlace una sola vez y abrir WhatsApp desde el botón del resultado. Comprobar el chat antes de pulsar Enviar. Distinguir enlace preparado, mensaje enviado, apertura, descarga y acuse. Antes de anular, comprobar la hora y el teléfono de ese grupo de documentos.
@@ -35,5 +43,7 @@ Usar solo datos sintéticos y una Z de prueba. Ejecutar las pruebas de scripts/p
 * scripts/verificar-firma-celular.mjs comprueba el gesto, el giro y el uso sin red.
 * scripts/verificar-firma-conjunto.mjs verifica los documentos, la fecha, las dos decisiones, la ausencia de propuesta y la reconstrucción del PDF.
 * scripts/verificar-envio-trabajador.mjs simula la preparación del enlace sin contactar con WhatsApp.
+* scripts/verificar-asistencia-original.mjs comprueba el anexo original y el rechazo de archivos que no se pueden verificar.
+* scripts/verificar-prevencion.mjs comprueba la selección con y sin conexión, los temas visuales, la impresión de cada ficha y la separación de contenido en la constancia y el informe.
 
 El ensayo local no comprueba una entrega real, dos cámaras físicas o la instalación de Windows. Para cualquier publicación, verificar por separado la rama integrada, sus pruebas de permisos y la autorización del alcance.

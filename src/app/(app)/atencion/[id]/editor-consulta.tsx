@@ -63,6 +63,7 @@ import { esParticular } from "@/lib/particulares";
 import { ProcedimientosConsulta } from "./procedimientos-consulta";
 import { TextosFrecuentes } from "./textos-frecuentes";
 import { BienestarTrabajador } from "./bienestar-trabajador";
+import { PrevencionSugerida } from "./prevencion-sugerida";
 import { confirmar } from "@/components/app/confirmar";
 import { EliminarPapelera } from "@/components/app/eliminar-papelera";
 import { rutaConDeshacer } from "@/components/app/franja-deshacer";
@@ -510,6 +511,18 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
   const catalogoMedicinas = useCatalogoMedicinas(medicinas);
   const catalogoDiagnosticos = useCatalogoDiagnosticos(listas.diagnostico);
   const [temasBienestar, setTemasBienestar] = useState<string[]>([]);
+  const laboral = !!trabajador.empresaId && !esParticular({ razonSocial: trabajador.empresa });
+  const prevencion = !bloqueado && (
+    <PrevencionSugerida key={d.id} diagnosticos={d.diagnosticos} motivo={motivo} sano={d.sano}
+      laboral={laboral} edad={trabajador.edad} ocupado={guardando}
+      seleccion={{ empresa: d.recomendacionesEmpresa, trabajador: d.recomendacionesTrabajador, temas: temasBienestar }}
+      cambiar={s => {
+        if (s.temas !== temasBienestar) setTemasBienestar(s.temas);
+        if (s.empresa !== d.recomendacionesEmpresa || s.trabajador !== d.recomendacionesTrabajador) {
+          setD(x => ({ ...x, recomendacionesEmpresa: s.empresa, recomendacionesTrabajador: s.trabajador }));
+        }
+      }} />
+  );
   const nombresAnterior = anterior ? anterior.tratamiento.filter((m) => m.medicina?.trim()).map((m) => m.medicina).join(" · ") : "";
   // Datos del récipe que faltan por medicina (índice → «concentración, vía»): aviso en la fila y antes de firmar e imprimir
   const faltaRecipe = useMemo(() => new Map(faltantesMedicinas(d.tratamiento).map((f) => [f.indice, f.campos])), [d.tratamiento]);
@@ -1649,6 +1662,7 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
               <AvisoDeclaracion consultaId={d.id} declaracionesIniciales={declaraciones} diagnosticos={d.diagnosticos} reglas={reglasDeclaracion} onOrigen={(i, origen) => actualizarDiag(i, { origen })} />
             </Seccion>
             )}
+            {prevencion}
             <Seccion titulo="Interconsultas" accion={<Button type="button" size="sm" variant="outline" onClick={() => set("interconsultas", [...d.interconsultas, { especialidad: "", motivo: "" }])}><Plus /> Agregar</Button>}>
               {d.interconsultas.length === 0 && <p className="text-sm text-muted-foreground">Sin interconsultas.</p>}
               {d.interconsultas.map((x, i) => (
@@ -1910,6 +1924,7 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
 
           {/* ── Conclusiones ── */}
           <TabsContent value="conclusiones" className="mt-4 space-y-4">
+            {prevencion}
             <Seccion titulo="Conclusiones y recomendaciones">
               <TextosFrecuentes
                 etiqueta="Conclusiones"
@@ -1920,16 +1935,18 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
                 onChange={(v) => set("conclusiones", v)}
                 filas={3}
               />
-              <TextosFrecuentes
-                etiqueta="Recomendaciones para la empresa"
-                empresa
-                items={listas.recomendacion_empresa}
-                motivoCodigo={motivo?.codigo ?? null}
-                motivoNombre={motivo?.nombre ?? null}
-                valor={d.recomendacionesEmpresa}
-                categorias
-                onChange={(v) => set("recomendacionesEmpresa", v)}
-              />
+              {(laboral || d.recomendacionesEmpresa.trim()) && (
+                <TextosFrecuentes
+                  etiqueta="Recomendaciones para la empresa"
+                  empresa
+                  items={listas.recomendacion_empresa}
+                  motivoCodigo={motivo?.codigo ?? null}
+                  motivoNombre={motivo?.nombre ?? null}
+                  valor={d.recomendacionesEmpresa}
+                  categorias
+                  onChange={(v) => set("recomendacionesEmpresa", v)}
+                />
+              )}
               <TextosFrecuentes
                 etiqueta="Recomendaciones para el trabajador"
                 items={listas.recomendacion_paciente}

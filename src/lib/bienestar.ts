@@ -3,6 +3,7 @@
 // (higiene mental, estrés, sobrecarga, acoso, inteligencia emocional, meditación, gerentes). Cada tema lleva su fuente. Antes de imprimir, el médico puede tocar cualquier texto y cambiarlo.
 import { TEMAS_OSTEOMUSCULARES } from "./bienestar-osteomuscular";
 import { POSTURAS } from "./bienestar-postural";
+import { FICHAS_PREVENCION } from "./prevencion-salud";
 
 export type EjercicioPausa = { figura: string; hacer: string; dosis: string };
 export type ZonaPausa = { zona: string; ejercicios: EjercicioPausa[] };
@@ -138,6 +139,7 @@ export type TemaBienestar = {
 // Temas que el médico agrega con un botón. «pausas» tiene su propio diseño (rutina por zona y registro)
 export const TEMAS: TemaBienestar[] = [
   ...POSTURAS,
+  ...FICHAS_PREVENCION,
   {
     clave: "lumbalgia",
     boton: "Lumbalgia no traumática",
