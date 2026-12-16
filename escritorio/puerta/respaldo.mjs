@@ -9,10 +9,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { pipeline } from "node:stream/promises";
+import { setTimeout as esperar } from "node:timers/promises";
 import { CONFIG } from "./config.mjs";
 import { empaquetar, listar } from "./tar.mjs";
 
 const MAGIA = Buffer.from("ZAMORAPP-RESPALDO-1\n");
+const BYTES_ETIQUETA = 16;
+const EXTRA_CIFRADO = MAGIA.length + 16 + 12 + BYTES_ETIQUETA;
 const CADA_MS = 24 * 3600e3; // respaldo automático diario
 const GUARDAR_LOCALES = 7;
 const GUARDAR_EXTERNOS = 30;
@@ -62,6 +65,7 @@ export class Respaldo {
     if (carpeta !== undefined) {
       const ruta = carpeta ? path.resolve(String(carpeta)) : null;
       if (ruta && !fs.existsSync(ruta)) throw new Error(`La carpeta no existe: ${ruta}`);
+      if (c.carpeta !== ruta) c.adjuntosExterno = null;
       c.carpeta = ruta;
     }
     if (clave !== undefined) {
@@ -70,6 +74,7 @@ export class Respaldo {
         if (confirmacion !== clave) throw new Error("Escribe la clave de respaldo dos veces iguales");
       }
       c.clave = clave ? String(clave) : null;
+      c.adjuntosExterno = null;
       c.restauracionProbada = null; // con clave nueva, la próxima copia externa se vuelve a probar
     }
     this.estado.guardar();
@@ -116,8 +121,15 @@ export class Respaldo {
       if (sincronizar) { this.paso = "nube"; resultado.sincronizado = await this.sincronizar().then(() => true).catch(() => false); }
       this.paso = "pc";
       fs.mkdirSync(this.carpetaLocal, { recursive: true });
-      // AAAAMMDD-HHMMSS: con los segundos, dos respaldos en el mismo minuto no se pisan (antes era AAAAMMDD-HHMM)
-      const nombre = `zamorapp-${resultado.fecha.slice(0, 19).replace(/[-:T]/g, "").replace(/(\d{8})(\d{6})/, "$1-$2")}`;
+      // Conservar juntos el volcado y sus adjuntos aunque coincidan dos copias en el mismo segundo.
+      const prefijo = `zamorapp-${resultado.fecha.slice(0, 19).replace(/[-:T]/g, "").replace(/(\d{8})(\d{6})/, "$1-$2")}`;
+      let nombre = prefijo;
+      for (let n = 1; fs.existsSync(path.join(this.carpetaLocal, nombre + ".dump"))
+          || fs.existsSync(path.join(this.carpetaLocal, nombre + ".adjuntos.tar"))
+          || (c.carpeta && (fs.existsSync(path.join(c.carpeta, nombre + ".zamorapp"))
+            || fs.existsSync(path.join(c.carpeta, nombre + ".adjuntos.zamorapp")))); n++) {
+        nombre = prefijo + "-" + String(n).padStart(3, "0");
+      }
       const archivo = path.join(this.carpetaLocal, `${nombre}.dump`);
       await this.#volcar(archivo);
       resultado.archivo = archivo;
@@ -172,10 +184,10 @@ export class Respaldo {
     const c = this.#cfg();
     const prueba = { fecha: this.nube.reloj.iso(), ok: false, archivo: path.basename(externo), detalle: null, anotadaEnNube: false };
     try {
-      const r = await verificarArchivo(externo, clave);
+      const r = await verificarArchivo(externo, clave, bytes);
       if (r.huella !== huella || r.bytes !== bytes) throw new Error("La copia descifrada no coincide con el volcado de la PC");
       if (adjuntos) {
-        const ra = await verificarArchivo(adjuntos.archivo, clave);
+        const ra = await verificarArchivo(adjuntos.archivo, clave, adjuntos.bytes);
         if (ra.huella !== adjuntos.huella || ra.bytes !== adjuntos.bytes) throw new Error("La copia de adjuntos descifrada no coincide con el paquete de la PC");
       }
       prueba.ok = true;
@@ -229,7 +241,9 @@ export class Respaldo {
     const huellaLista = crypto.createHash("sha256").update(lista.map((a) => `${a.ruta}\0${a.bytes}\n`).join("")).digest("hex");
     const ultimo = c.ultimo?.adjuntos;
     if (ultimo?.archivo && ultimo.huellaLista === huellaLista && fs.existsSync(ultimo.archivo)
-        && (!c.carpeta || (ultimo.externo && fs.existsSync(ultimo.externo) && c.adjuntosExterno === huellaLista))) {
+        && (!c.carpeta || (ultimo.externo && path.dirname(ultimo.externo) === c.carpeta
+          && c.adjuntosExterno === huellaLista && fs.existsSync(ultimo.externo)
+          && fs.statSync(ultimo.externo).size === fs.statSync(ultimo.archivo).size + EXTRA_CIFRADO))) {
       return { ...ultimo, nuevo: false };
     }
     const archivo = path.join(this.carpetaLocal, `${nombre}.adjuntos.tar`);
@@ -317,13 +331,50 @@ export async function cifrarArchivo(origen, destino, clave) {
   const sal = crypto.randomBytes(16), iv = crypto.randomBytes(12);
   const k = crypto.scryptSync(String(clave), sal, 32, { N: 2 ** 15, r: 8, p: 1, maxmem: 128 * 1024 * 1024 });
   const cifrador = crypto.createCipheriv("aes-256-gcm", k, iv);
-  const salida = fs.createWriteStream(`${destino}.parcial`);
-  salida.write(Buffer.concat([MAGIA, sal, iv]));
+  // En algunas unidades sincronizadas se pierde la segunda escritura al
+  // renombrar. Enviar la cabecera, el contenido y la etiqueta antes del único cierre.
+  const parcial = `${destino}.${crypto.randomUUID()}.parcial`;
   const huella = crypto.createHash("sha256");
-  await pipeline(fs.createReadStream(origen), async function* (fuente) { for await (const trozo of fuente) { huella.update(trozo); yield trozo; } }, cifrador, salida);
-  fs.appendFileSync(`${destino}.parcial`, cifrador.getAuthTag());
-  fs.renameSync(`${destino}.parcial`, destino);
-  return huella.digest("hex");
+  const bytes = fs.statSync(origen).size;
+  let creado = false;
+  try {
+    const salida = fs.createWriteStream(parcial, { flags: "wx", flush: true });
+    salida.once("open", () => { creado = true; });
+    await pipeline(fs.createReadStream(origen), async function* (fuente) {
+      for await (const trozo of fuente) { huella.update(trozo); yield trozo; }
+    }, cifrador, async function* (cifrado) {
+      yield Buffer.concat([MAGIA, sal, iv]);
+      yield* cifrado;
+      yield cifrador.getAuthTag();
+    }, salida);
+    await esperarCierre(parcial, bytes);
+    if (fs.existsSync(destino)) throw new Error("Ya existe una copia con este nombre. Repite el respaldo.");
+    fs.renameSync(parcial, destino);
+    creado = false;
+    await esperarCierre(destino, bytes);
+    return huella.digest("hex");
+  } finally {
+    if (creado) fs.rmSync(parcial, { force: true });
+  }
+}
+
+// Drive puede informar el tamaño del bloque anterior justo después del cierre.
+async function esperarCierre(archivo, bytes) {
+  for (const pausa of [40, 120, 320, 720, 1200]) {
+    try {
+      if (fs.statSync(archivo).size === bytes + EXTRA_CIFRADO) return;
+    } catch (e) {
+      if (e.code !== "ENOENT" && e.code !== "EBUSY") throw e;
+    }
+    await esperar(pausa);
+  }
+  comprobarTamano(archivo, bytes);
+}
+
+function comprobarTamano(archivo, bytes) {
+  if (fs.statSync(archivo).size !== bytes + EXTRA_CIFRADO) {
+    throw new Error("El tamaño de la copia cifrada no coincide con el original. Revisa la unidad de destino y repite el respaldo.");
+  }
 }
 
 // Lee la cabecera y deja listo el descifrador; el contenido se manda a «destino» (archivo o un hash)
@@ -344,7 +395,8 @@ function abrirCifrado(origen, clave) {
 }
 
 // Prueba de descifrado sin escribir nada en disco: huella y tamaño del contenido descifrado
-export async function verificarArchivo(origen, clave) {
+export async function verificarArchivo(origen, clave, bytesEsperados) {
+  if (bytesEsperados !== undefined) comprobarTamano(origen, bytesEsperados);
   const { lector, d } = abrirCifrado(origen, clave);
   const huella = crypto.createHash("sha256");
   let bytes = 0;
