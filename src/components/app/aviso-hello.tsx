@@ -7,6 +7,7 @@
 import { Fingerprint, Loader2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { supabaseConfigurado } from "@/lib/config";
 import { crearClienteNavegador } from "@/lib/supabase/client";
 import { ES_ESCRITORIO, activarHuella, noOfrecerHuella, puedeOfrecerHuella } from "@/lib/huella";
 import { AVISO_HELLO_VISTO as VISTO } from "@/components/app/huella";
@@ -18,7 +19,8 @@ export function AvisoHello() {
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
 
   useEffect(() => {
-    if (!ES_ESCRITORIO) return;
+    // La demostración de Escritorio no tiene cliente ni una cuenta para asociar la huella.
+    if (!ES_ESCRITORIO || !supabaseConfigurado) return;
     try {
       if (sessionStorage.getItem(VISTO)) return;
       sessionStorage.setItem(VISTO, "1");

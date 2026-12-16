@@ -39,15 +39,22 @@ const navegador = await chromium.launch();
 for (const tema of ["claro", "oscuro"]) {
   for (const [modo, viewport] of [["pc", { width: 1366, height: 850 }], ["celular", { width: 390, height: 844 }]]) {
     const pagina = await navegador.newPage({ viewport, colorScheme: tema === "oscuro" ? "dark" : "light" });
+    let erroresCliente = 0;
+    pagina.on("pageerror", () => { erroresCliente++; });
     for (const ruta of RUTAS) {
+      erroresCliente = 0;
       try {
-        await pagina.goto(BASE + ruta, { waitUntil: "networkidle", timeout: 90000 });
+        const respuesta = await pagina.goto(BASE + ruta, { waitUntil: "networkidle", timeout: 90000 });
+        if (!respuesta?.ok()) throw new Error(`HTTP ${respuesta?.status() ?? "sin respuesta"}`);
       } catch (e) {
         fallas.push(`${tema} ${modo} ${ruta}: no abrió (${e.message.slice(0, 60)})`);
         continue;
       }
       if (tema === "oscuro") await pagina.evaluate(() => document.documentElement.classList.add("dark"));
       const donde = `${tema} ${modo} ${ruta}`;
+      // Una pantalla de recuperación también puede tener título, idioma y contraste correctos.
+      const fallo = pagina.getByRole("heading", { name: /^(No se pudo cargar esta pantalla|zamorApp no pudo abrir esta pantalla|Application error:)/i });
+      if (await fallo.count()) fallas.push(`${donde}: se mostró la pantalla de error`);
 
       // 1. Opciones de cada <select>: fondo propio (no transparente) y contraste suficiente
       const opciones = await pagina.evaluate(() =>
@@ -82,6 +89,7 @@ for (const tema of ["claro", "oscuro"]) {
         return r.violations.map((v) => `${v.id} (${v.nodes.length})`);
       });
       if (axeFallas.length) fallas.push(`${donde}: axe ${axeFallas.join(", ")}`);
+      if (erroresCliente) fallas.push(`${donde}: ${erroresCliente} excepciones en el navegador`);
     }
     await pagina.close();
   }
