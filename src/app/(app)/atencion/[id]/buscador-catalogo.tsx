@@ -13,8 +13,10 @@ type Props = {
   conCodigo?: boolean;
   placeholder: string;
   grupos: string[];
-  // Puede ser instantáneo (medicinas, en memoria) o ir a la base (diagnósticos): igual funciona sin internet en el escritorio
+  // Un índice local no necesita esperar a que se deje de escribir.
   buscar: (texto: string) => Promise<Opcion[]> | Opcion[];
+  local?: boolean;
+  conHistorial?: (texto: string) => Promise<Opcion[]>;
   onEscribir: (texto: string) => void;
   onElegir: (o: Opcion) => void;
   // Fila fija al final: «Agregar "…" a mis diagnósticos». Devuelve el mensaje de error, si lo hay
@@ -30,12 +32,7 @@ const POR_GRUPO = 8;
 
 // Sin acentos y en minúsculas, letra por letra: así se resalta en el texto original
 const plano = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-export const palabrasDe = (texto: string) => plano(texto).split(/\s+/).filter(Boolean);
-
-export function coincide(texto: string, palabras: string[]) {
-  const t = plano(texto);
-  return palabras.every((p) => t.includes(p));
-}
+const palabrasDe = (texto: string) => plano(texto).split(/\s+/).filter(Boolean);
 
 // Primero las que empiezan con lo escrito (al inicio de una palabra), después las que solo lo contienen
 function puntaje(texto: string, palabras: string[]) {
@@ -73,28 +70,29 @@ function Resaltado({ texto, palabras, activo }: { texto: string; palabras: strin
 type Fila = { tipo: "opcion"; o: Opcion } | { tipo: "mas"; grupo: string; resto: number } | { tipo: "agregar" };
 
 export function BuscadorCatalogo(props: Props) {
-  const { valor, codigo, conCodigo, placeholder, grupos, buscar, onEscribir, onElegir, agregarA, onAgregar, proponerCodigo, autoFocus, className } = props;
+  const { valor, codigo, conCodigo, placeholder, grupos, buscar, local, conHistorial, onEscribir, onElegir, agregarA, onAgregar, proponerCodigo, autoFocus, className } = props;
   const id = useId();
   const [abierto, setAbierto] = useState(false);
   const [resultados, setResultados] = useState<Opcion[]>([]);
   const [buscando, setBuscando] = useState(false);
   const [errorBusqueda, setErrorBusqueda] = useState(false);
   const [intento, setIntento] = useState(0);
+  const [ampliar, setAmpliar] = useState(false);
+  const [errorHistorial, setErrorHistorial] = useState(false);
   const [activo, setActivo] = useState(0);
   const [abiertos, setAbiertos] = useState<Set<string>>(new Set());
   const [nuevo, setNuevo] = useState<{ nombre: string; codigo: string; error?: string; guardando?: boolean } | null>(null);
   const caja = useRef<HTMLDivElement>(null);
   const lista = useRef<HTMLUListElement>(null);
   const navego = useRef(false);
-  // La función de búsqueda puede cambiar en cada dibujo: se lee de aquí para no reiniciar la búsqueda
-  const buscarRef = useRef(buscar);
-  buscarRef.current = buscar;
   const [cercanosNuevo, setCercanosNuevo] = useState<Opcion[]>([]);
   const palabras = useMemo(() => palabrasDe(valor), [valor]);
 
   useEffect(() => {
     setErrorBusqueda(false);
+    setErrorHistorial(false);
     if (!abierto || valor.trim().length < 2) {
+      setAmpliar(false);
       setResultados([]);
       setBuscando(false);
       return;
@@ -102,25 +100,35 @@ export function BuscadorCatalogo(props: Props) {
     let vigente = true;
     setBuscando(true);
     setResultados([]);
-    const t = setTimeout(async () => {
+    const ejecutar = async () => {
       try {
-        const r = await buscarRef.current(valor);
+        const r = await buscar(valor);
         if (!vigente) return;
         setResultados(r);
         setActivo(0);
         navego.current = false;
         setAbiertos(new Set());
+        if (ampliar && conHistorial) {
+          try {
+            const mas = await conHistorial(valor);
+            if (vigente) setResultados([...r, ...mas]);
+          } catch {
+            if (vigente) setErrorHistorial(true);
+          }
+        }
       } catch {
         if (vigente) setErrorBusqueda(true);
       } finally {
         if (vigente) setBuscando(false);
       }
-    }, 150);
+    };
+    const t = local ? undefined : setTimeout(ejecutar, 150);
+    if (local) void ejecutar();
     return () => {
       vigente = false;
       clearTimeout(t);
     };
-  }, [valor, abierto, intento]);
+  }, [valor, abierto, intento, buscar, local, ampliar, conHistorial]);
 
   useEffect(() => {
     const fuera = (e: MouseEvent) => {
@@ -163,7 +171,7 @@ export function BuscadorCatalogo(props: Props) {
     for (const p of palabras.filter((x) => x.length >= 4).sort((x, y) => y.length - x.length)) {
       if (base.length) break;
       try {
-        base = (await buscarRef.current(p)).filter((o) => o.codigo);
+        base = (await buscar(p)).filter((o) => o.codigo);
       } catch {
         break;
       }
@@ -219,6 +227,7 @@ export function BuscadorCatalogo(props: Props) {
           onFocus={() => setAbierto(true)}
           onClick={() => setAbierto(true)}
           onChange={(e) => {
+            setAmpliar(false);
             onEscribir(e.target.value);
             setAbierto(true);
           }}
@@ -247,7 +256,15 @@ export function BuscadorCatalogo(props: Props) {
 
       {mostrar && (
         <div className={cn("absolute z-30 mt-1 w-full overflow-hidden rounded-lg border bg-popover shadow-lg transition-opacity", buscando && "opacity-60")}>
-          {total > 0 && <p className="border-b px-3 py-1 text-xs text-muted-foreground">{total >= 40 ? "40 o más" : total} {total === 1 ? "resultado" : "resultados"}</p>}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-1 text-xs text-muted-foreground">
+            <span>{total >= 40 ? "40 o más" : total} {total === 1 ? "resultado" : "resultados"}{local && !ampliar && " · Catálogo local"}</span>
+            {conHistorial && !ampliar && (
+              <button type="button" className="py-1 font-medium text-primary hover:underline" onClick={() => setAmpliar(true)}>
+                Incluir más usados
+              </button>
+            )}
+            {errorHistorial && <span role="status">Historial no disponible. Se conserva el catálogo local.</span>}
+          </div>
           <ul ref={lista} id={`${id}-lista`} role="listbox" className="max-h-[60vh] overflow-y-auto py-1 sm:max-h-80">
             {filas.map((f, i) => {
               const nuevoGrupo = f.tipo === "opcion" && (i === 0 || (filas[i - 1].tipo === "opcion" && (filas[i - 1] as { o: Opcion }).o.grupo !== f.o.grupo) || filas[i - 1].tipo === "mas");

@@ -1,6 +1,23 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createJiti } from "jiti";
+
+test("La reimpresión busca el original exacto de la consulta y revisión y conserva el alcance firmado", async () => {
+  const { alcanceEjemplar } = await createJiti(import.meta.url).import("../../src/lib/material-informe.ts");
+  const alcance = "Informe médico · Constancia de atención médica · Historia clínica de esta atención";
+  const nombre = "ejemplar-informe-caso-r2-1234567890abcdef.pdf";
+  const base = "Informe médico · Ejemplar firmado por el trabajador · Revisión 2";
+  const original = { consulta_id: null, tipo_mime: "application/pdf", nombre, descripcion: base + " · " + alcance };
+  assert.equal(alcanceEjemplar(original, "caso", 2), alcance);
+  assert.equal(alcanceEjemplar(original, "otro", 2), null);
+  assert.equal(alcanceEjemplar(original, "caso", 1), null);
+  for (const cambios of [{ consulta_id: "otra" }, { tipo_mime: "image/png" }, { descripcion: base },
+    { nombre: "ejemplar-informe-caso-r20-1234567890abcdef.pdf" }, { nombre: nombre + ".png" }]) {
+    assert.equal(alcanceEjemplar({ ...original, ...cambios }, "caso", 2), null);
+  }
+  assert.equal(alcanceEjemplar({ ...original, nombre: "ejemplar-informe-caso-r2-123456.pdf", descripcion: base }, "caso", 2), "Informe médico");
+});
+
 const { clasificarMaterial, esActaPrivada } = await createJiti(import.meta.url).import("../../src/lib/material-informe.ts");
 
 const foto = { consulta_id: "consulta-a", nombre: "foto.jpg", tipo_mime: "image/jpeg" };

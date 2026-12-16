@@ -13,7 +13,8 @@ import { actualizarTasaBcv } from "@/lib/tasa-bcv-actualizar";
 import { empresaActivaId } from "@/lib/empresa-activa";
 import { listarEmpresas } from "@/lib/empresas";
 import { listarAtenciones, listarCobros, listarMotivosCobro, listarServicios, sugerenciasCobro, tasasDeHoy } from "@/lib/facturacion";
-import { bs, type Cobro, etiquetaEstado, saldo, totales, usd } from "@/lib/facturacion-tipos";
+import { conTarifaCura, prepararCobro } from "@/lib/honorarios-cura";
+import { bs, type Cobro, CONCEPTO_CURA, etiquetaEstado, saldo, totales, usd } from "@/lib/facturacion-tipos";
 import { ETIQUETA_APTITUD, type Aptitud, fecha } from "@/lib/pacientes";
 import { resolverPeriodo } from "@/lib/reportes";
 import { periodoAnterior } from "@/lib/periodos";
@@ -82,7 +83,7 @@ export default async function Facturacion({ searchParams }: Props) {
       </div>
       </nav>
 
-      {vista === "servicios" && <Servicios servicios={await listarServicios()} motivos={await listarMotivosCobro()} editable={editable} />}
+      {vista === "servicios" && <Servicios servicios={conTarifaCura(await listarServicios())} motivos={await listarMotivosCobro()} editable={editable} />}
 
       {vista === "cuentas" && (async () => {
         // Notas emitidas sin pagar, agrupadas por empresa y por antigüedad; cuenta solo lo que falta (descontados los abonos)
@@ -181,6 +182,11 @@ export default async function Facturacion({ searchParams }: Props) {
         const contratos = [...new Map(todas.flatMap(a => a.proyectoId && a.contrato ? [[a.proyectoId, a.contrato] as const] : []))];
         const atenciones = proyecto ? todas.filter(a => a.proyectoId === proyecto) : todas;
         const pendientes = atenciones.filter((a) => !a.cobroId).length;
+        const curas = new Map<string, number>();
+        if (editable && empresa && pendientes) {
+          const { filas } = await prepararCobro(empresa.id, atenciones);
+          for (const fila of filas) if (fila.cura) curas.set(fila.id, fila.cura.totalUsd);
+        }
         // Vigilancia, evaluaciones de puestos… del período sin cobrar: también abren la pregunta de facturar
         const otros = editable && empresaId && !sesion.demo && !proyecto ? (await sugerenciasCobro(empresaId, periodo.desde, periodo.hasta)).length : 0;
         const params = new URLSearchParams({ desde: periodo.desde, hasta: periodo.hasta, ...(empresaId ? { empresa: empresaId } : {}), ...(proyecto ? { proyecto } : {}) });
@@ -235,7 +241,8 @@ export default async function Facturacion({ searchParams }: Props) {
                         <TableCell>{a.paciente}<div className="text-xs text-muted-foreground">{a.cedula}</div></TableCell>
                         <TableCell className="text-sm">{a.cargo ?? "—"}</TableCell>
                         <TableCell className="text-sm">{a.motivo ?? "—"}{a.contrato && <div className="text-xs text-muted-foreground">Contrato {a.contrato}</div>}
-                          {a.precioExternoUsd !== null && <div className="text-xs">{usd(a.precioExternoUsd)}</div>}</TableCell>
+                          {a.precioExternoUsd !== null && <div className="text-xs">{usd(a.precioExternoUsd)}</div>}
+                          {curas.has(a.id) && <div className="text-xs font-medium text-primary">{CONCEPTO_CURA} · {usd(curas.get(a.id)!)}</div>}</TableCell>
                         <TableCell className="text-sm">{a.aptitud ? ETIQUETA_APTITUD[a.aptitud as Aptitud] : "—"}</TableCell>
                         <TableCell className="pr-5 text-sm">{a.cobroId ? <Link href={`/facturacion/${a.cobroId}`} className="text-primary hover:underline">Cobrada</Link> : <span className="text-muted-foreground">Pendiente</span>}</TableCell>
                       </TableRow>

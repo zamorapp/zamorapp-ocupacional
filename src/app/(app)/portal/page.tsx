@@ -105,7 +105,7 @@ export default async function Portal() {
           )}
           <Button variant="outline" asChild><Link href="/pacientes"><UserPlus /> Trabajadores</Link></Button>
           {gestiona && <AnotarVacaciones />}
-          {pideCitas && <div className="col-span-2 max-sm:order-first sm:contents"><SolicitarCita motivos={listas.motivo_consulta.map((m) => ({ id: m.id, nombre: m.nombre }))} manana={sumarDias(hoy, 1)} empresas={empresas.map((e) => ({ id: e.id, nombre: e.razonSocial }))} empresaActiva={empresa?.id ?? null} /></div>}
+          {pideCitas && <div className="col-span-2 max-sm:order-first sm:contents"><SolicitarCita motivos={listas.motivo_consulta.map((m) => ({ id: m.id, nombre: m.nombre, codigo: m.codigo }))} manana={sumarDias(hoy, 1)} empresas={empresas.map((e) => ({ id: e.id, nombre: e.razonSocial }))} empresaActiva={empresa?.id ?? null} /></div>}
         </div>
       </div>
       {sesion.rol === "gerente_empresa" && !sesion.demo && sesion.orgId && (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Ban, Bot, TriangleAlert, CheckCircle2, FileText, FlaskConical, Loader2, Mail, Pill, Plus, Printer, Syringe, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 import {
   ETIQUETA_ESTADO_INDICACION, ETIQUETA_TIPO, limpiarExamenes, lineaOrden, medicinaVacia, type IndicacionSuelta, type TipoIndicacion,
 } from "@/lib/indicaciones-sueltas";
-import { BuscadorMedicina } from "../../atencion/[id]/buscador-diagnostico";
+import { BuscadorMedicina, useCatalogoMedicinas } from "../../atencion/[id]/buscador-diagnostico";
 import { indicacionPreestablecida } from "../../atencion/[id]/perfiles";
 import { type ConsultaAdjuntable, anularIndicacion, consultasParaAdjuntar, cumplirIndicacion, emitirIndicacion, listasIndicacion } from "./indicaciones-acciones";
 
@@ -65,6 +65,8 @@ export function FormIndicacion({ trabajadorId, nombre, onCerrar, inicial }: { tr
   const [avisoFechaVisto, setAvisoFechaVisto] = useState(false);
   const [indicadoPor, setIndicadoPor] = useState("");
   const [listas, setListas] = useState<Record<string, Item[]> | null>(null);
+  const [intentoListas, setIntentoListas] = useState(0);
+  const [falloListas, setFalloListas] = useState(false);
   const [propias, setPropias] = useState<Item[]>([]);
   const [error, setError] = useState<string | null>(null);
   // Correo dictado al agente: si no es del paciente ni del personal de salud registrado, se confirma (no bloquea)
@@ -78,12 +80,19 @@ export function FormIndicacion({ trabajadorId, nombre, onCerrar, inicial }: { tr
   // Las listas (vademécum, vías, frecuencias) se piden al abrir: la ficha no las carga en cada visita
   useEffect(() => {
     let vivo = true;
-    listasIndicacion().then((l) => { if (vivo) setListas(l); }).catch(() => { if (vivo) setListas({}); });
+    setFalloListas(false);
+    setListas(null);
+    listasIndicacion().then((l) => { if (vivo) setListas(l); }).catch(() => { if (vivo) setFalloListas(true); });
+    return () => { vivo = false; };
+  }, [trabajadorId, intentoListas]);
+  useEffect(() => {
+    let vivo = true;
     consultasParaAdjuntar(trabajadorId, inicial?.consultaId).then((c) => { if (vivo) setConsultas(c); }).catch(() => { if (vivo) setConsultas([]); });
     return () => { vivo = false; };
   }, [trabajadorId, inicial?.consultaId]);
   const lista = (k: string) => listas?.[k] ?? [];
-  const medicinas = [...propias, ...lista("medicina")];
+  const medicinas = useMemo(() => [...propias, ...(listas?.medicina ?? [])], [propias, listas]);
+  const catalogoMedicinas = useCatalogoMedicinas(medicinas);
   const cambiar = (i: number, c: Partial<Medicamento>) => setMeds((x) => x.map((m, j) => (j === i ? { ...m, ...c } : m)));
   const faltan = tipo === "recipe" ? new Map(faltantesMedicinas(meds).map((f) => [f.indice, f.campos])) : new Map<number, string[]>();
 
@@ -156,12 +165,17 @@ export function FormIndicacion({ trabajadorId, nombre, onCerrar, inicial }: { tr
               <Label>Medicinas</Label>
               <Button type="button" size="sm" variant="outline" onClick={() => setMeds((x) => [...x, medicinaVacia()])} disabled={meds.length >= 20}><Plus /> Medicina</Button>
             </div>
-            {listas === null && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Cargando tu vademécum…</p>}
+            {falloListas ? (
+              <p role="alert" className="rounded-md border p-2 text-sm">
+                El vademécum no se cargó por completo.{" "}
+                <button type="button" className="font-medium text-primary underline" onClick={() => setIntentoListas(i => i + 1)}>Reintentar</button>
+              </p>
+            ) : listas === null && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Cargando tu vademécum…</p>}
             {meds.map((m, i) => (
               <div key={i} className="grid grid-cols-2 gap-2 rounded-lg border p-3 sm:grid-cols-3" data-fila-medicina={i}>
                 <div className="col-span-2 flex gap-2 sm:col-span-3">
                   <div className="min-w-0 flex-1">
-                    <BuscadorMedicina valor={m.medicina} medicinas={medicinas}
+                    <BuscadorMedicina valor={m.medicina} medicinas={medicinas} indice={catalogoMedicinas}
                       onAgregada={(it) => setPropias((x) => [...x, it])}
                       onEscribir={(v) => cambiar(i, { medicina: v })}
                       onElegir={(it) => {

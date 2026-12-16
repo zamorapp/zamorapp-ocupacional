@@ -1,6 +1,7 @@
 import "server-only";
 import { supabaseConfigurado } from "@/lib/config";
 import { crearClienteServidor } from "@/lib/supabase/server";
+import { catalogoCompleto } from "@/lib/paginar";
 
 export type Lista = { codigo: string; nombre: string; descripcion: string | null; total: number };
 
@@ -60,14 +61,20 @@ export async function opciones(orgId: string | null, listas: string[]): Promise<
   const salida: Record<string, Item[]> = Object.fromEntries(listas.map((l) => [l, []]));
   if (!supabaseConfigurado || !orgId) return salida;
   const supabase = await crearClienteServidor();
-  const { data } = await supabase
+  // Una petición independiente por página y un orden estable aun con nombres repetidos.
+  const completas = listas.includes("medicina") || listas.includes("diagnostico");
+  const consulta = () => supabase
     .from("lista_items")
-    .select("id, lista, codigo, nombre, grupo, texto, orden, activo, datos")
+    .select("id, lista, codigo, nombre, grupo, texto, orden, activo, datos", completas ? { count: "exact" } : {})
     .eq("org_id", orgId)
     .eq("activo", true)
     .in("lista", listas)
     .order("orden")
-    .order("nombre");
-  for (const i of data ?? []) salida[i.lista].push(i);
+    .order("nombre")
+    .order("id");
+  const filas = completas
+    ? await catalogoCompleto<Item & { lista: string }>((desde, hasta) => consulta().range(desde, hasta))
+    : (await consulta()).data ?? [];
+  for (const i of filas) salida[i.lista].push(i);
   return salida;
 }

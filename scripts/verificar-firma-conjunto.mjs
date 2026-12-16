@@ -70,19 +70,19 @@ try {
   assert.equal(await p.$("[data-salida-firma]"), null);
   console.log("Informe de prueba disponible.");
   await boton("Elegir documentos");
-  for (const titulo of ["Constancia de atención médica", "Récipe e indicaciones"]) {
+  for (const titulo of ["Constancia de atención médica", "Historia clínica de esta atención", "Récipe e indicaciones"]) {
     const ok=await p.evaluate(t=>{
       const l=Array.from(document.querySelectorAll("dialog[open] label")).find(x=>x.innerText.includes(t));
       l?.querySelector("input")?.click(); return !!l;
     }, titulo);
     assert.ok(ok, titulo);
   }
-  await Promise.all([p.waitForNavigation({waitUntil:"domcontentloaded",timeout:90000}),boton("Revisar 3 documentos")]);
+  await Promise.all([p.waitForNavigation({waitUntil:"domcontentloaded",timeout:90000}),boton("Revisar 4 documentos")]);
   await esperar("[data-ejemplar]");
   await esperar("[data-lista-documentos] p");
   const docs = await p.$$eval("[data-firma-anexo]", lista => lista.map(a=>a.dataset.firmaAnexo));
-  assert.deepEqual(docs,["atencion","recipe"]);
-  const casillas=await p.$$(anexos);assert.ok(casillas.length>=3);
+  assert.deepEqual(docs,["atencion","historia-consulta","recipe"]);
+  const casillas=await p.$$(anexos);assert.ok(casillas.length>=4);
   console.log("Selector y líneas de firma comprobados.",casillas.length);
   const imprimir = async salida => {
     assert.deepEqual(await p.select("[data-salida-firma]", salida), [salida]);
@@ -102,19 +102,11 @@ try {
     const proxima = await p.$eval("[data-proxima-evaluacion]", el=>el.textContent);
     assert.match(proxima, /Revaloración ocupacional/);
     assert.match(proxima, /17\/12\/2026/);
-    if (!conjunto) {
+    assert.equal(await p.$("[data-integrado]"), null, "El consentimiento requiere una decisión explícita");
+    if (conjunto) {
       await p.evaluate(()=>Array.from(document.querySelectorAll("label")).find(l=>l.innerText.includes("Incluir el consentimiento"))?.querySelector("input")?.click());
-      await p.waitForFunction(()=>!document.querySelector("[data-consentimiento-pendiente]"));
-    } else {
-      const valores=["Alcance de ejemplo", "Beneficios y molestias de prueba","Alternativas explicadas","Sin entrega a terceros"];
-      await p.evaluate((textos)=>{
-        const entradas=[...document.querySelectorAll('textarea[required]')];
-        if(entradas.length!==4)throw Error("Faltan campos de consentimiento");
-        entradas.forEach((el,i)=>{
-          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(el,textos[i]);
-          el.dispatchEvent(new Event("input",{bubbles:true}));
-        });
-      },valores);
+      assert.equal(await p.$$eval("textarea[required]", list => list.length), 0);
+      if (autoriza === true) await p.type("[data-nota-examen]", "Precisiones de prueba");
       await esperar("[data-integrado]");
       assert.ok(await p.evaluate(()=>document.querySelector("[data-integrado]").getBoundingClientRect().top>document.querySelector(".hoja [data-firma-trabajador]").getBoundingClientRect().bottom));
     }
@@ -155,6 +147,11 @@ try {
     } else {
       assert.equal(await p.$("[data-decision-impresa]"), null);
     }
+    const historia = await imprimir("historia-consulta");
+    assert.ok(historia.incluye("Historia clínica de esta atención"));
+    assert.equal(historia.incluye("Consentimiento informado"), conjunto);
+    assert.equal(historia.incluye("Precisiones de prueba"), autoriza === true);
+    assert.ok(!historia.incluye(textoResultados));
     const asistencia = await imprimir("atencion");
     assert.equal(asistencia.paginas, 1);
     assert.ok(asistencia.incluye("Constancia de atención médica"));
@@ -204,5 +201,7 @@ for(const {ruta,...ejemplar} of copias){
   verificarInforme(reconstruido, ejemplar.resultados);
   assert.ok(reconstruido.incluye("Indicación ficticia"));
   assert.ok(reconstruido.incluye("Constancia de atención médica"));
+  assert.ok(reconstruido.incluye("Historia clínica de esta atención"));
+  assert.equal(reconstruido.incluye("Consentimiento informado"), !!ejemplar.consentimiento);
   console.log("Reconstrucción privada comprobada con datos ficticios.",reconstruido.paginas,"páginas");
 }

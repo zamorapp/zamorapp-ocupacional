@@ -26,12 +26,78 @@ export function fotosEnOrden(fotos: FotoInforme[], elegidas: PieFoto[]) {
     .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora) || Number(a.actual) - Number(b.actual));
 }
 
+const TITULO_ORIGINAL = { informe: "Informe médico", atencion: "Constancia de atención médica" } as const;
+type TipoOriginal = keyof typeof TITULO_ORIGINAL;
+type Metadatos = Pick<Archivo, "nombre" | "tipo_mime" | "descripcion" | "consulta_id">;
+
+export function prefijoEjemplar(consulta: string, revision: number, tipo: TipoOriginal = "informe") {
+  return `ejemplar-${tipo}-${consulta}-r${revision}-`;
+}
+
+// Los ejemplares anteriores solo tenían un control de seis cifras. Los nuevos
+// identifican el acto exacto y enumeran las hojas, sin guardar el trazo suelto.
+export function alcanceEjemplar(archivo: Metadatos, consulta: string, revision: number, tipo: TipoOriginal = "informe") {
+  const inicio = prefijoEjemplar(consulta, revision, tipo);
+  const principal = TITULO_ORIGINAL[tipo];
+  const titulo = principal + " · Ejemplar firmado por el trabajador · Revisión " + revision;
+  if (archivo.consulta_id !== null || archivo.tipo_mime !== "application/pdf" ||
+      !archivo.nombre.startsWith(inicio) || !archivo.descripcion) return null;
+  const final = archivo.nombre.slice(inicio.length);
+  if (/^\d{6}\.pdf$/.test(final) && archivo.descripcion === titulo) return principal;
+  if (!/^[a-f0-9]{16}\.pdf$/.test(final) || !archivo.descripcion.startsWith(titulo + " · ")) return null;
+  const alcance = archivo.descripcion.slice(titulo.length + 3);
+  if (!alcance || alcance.length > 720 || /[\p{Cc}\p{Bidi_Control}]/u.test(alcance)) return null;
+  const hojas = alcance.split(" · ");
+  if (hojas[0] !== principal || hojas.some(h => !h || h !== h.trim()) || new Set(hojas).size !== hojas.length ||
+      (tipo === "atencion" && hojas.length !== 1)) return null;
+  return alcance;
+}
+
+// Un informe anterior sin relación de anexos no acredita que se firmó
+// la constancia. Nunca tratar una constancia de aptitud como una de atención.
+export function originalPara(archivo: Metadatos, consulta: string, revision: number, vista: TipoOriginal | "cierre") {
+  if (vista !== "informe") {
+    const individual = alcanceEjemplar(archivo, consulta, revision, "atencion");
+    if (individual) return { tipo: "atencion" as const, alcance: individual };
+  }
+  const alcance = alcanceEjemplar(archivo, consulta, revision);
+  if (!alcance || (vista === "atencion" && !alcance.split(" · ").includes(TITULO_ORIGINAL.atencion))) return null;
+  return { tipo: "informe" as const, alcance };
+}
+
+// El acta de asistencia se conserva entera y separada. Solo se reconoce el
+// formato que genera constanciaPrivada, nunca un archivo clínico por parecido.
+export function asistenciaDeConsulta(archivos: Archivo[], org: string, trabajador: string, consulta: string) {
+  if (!org || !trabajador || !consulta) return null;
+  const candidatas = archivos.filter(a => a.consulta_id === consulta && /^firma-presencial-asistencia-/i.test(a.nombre.trimStart()));
+  if (candidatas.length !== 1) return null;
+  const a = candidatas[0];
+  const control = /^firma-presencial-asistencia-(\d{6})\.pdf$/.exec(a.nombre)?.[1];
+  const inicio = org + "/" + trabajador + "/";
+  if (!control || a.tipo_mime !== "application/pdf" || !a.ruta.startsWith(inicio) ||
+      a.descripcion !== "Constancia de asistencia · Firma presencial · " + control) return null;
+  const archivo = a.ruta.slice(inicio.length);
+  if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}-/i.test(archivo) || archivo.slice(37) !== a.nombre) return null;
+  return a;
+}
+
+export function rutaConAsistencia(consulta: string) {
+  return `/imprimir/informe/${encodeURIComponent(consulta)}?clinica=1&asistencia=original`;
+}
+
+export function permiteOriginal(tipo: string, parametros: Record<string, unknown>) {
+  return tipo === "informe" && parametros.clinica === "1" && parametros.asistencia === "original" &&
+    Object.keys(parametros).every(k => k === "clinica" || k === "asistencia");
+}
+
 export type MaterialInforme = {
+  asistenciaDisponible?: boolean;
+  actaAsistencia?: string;
   fotos: FotoInforme[];
   comparar: boolean;
   consentimiento?: string;
   anteriores: boolean;
-  ejemplares: { id: string; url: string; fecha: string }[];
+  ejemplares: { id: string; url: string; fecha: string; alcance?: string }[];
   incompleto: boolean;
 };
 

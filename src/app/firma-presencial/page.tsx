@@ -10,9 +10,9 @@ const mensajes = {
   asistencia: "Confirmo únicamente mi asistencia. Esta firma no corresponde al informe ni al consentimiento.",
   consentimiento: "Leí la explicación, pude preguntar y autorizo voluntariamente al profesional a examinarme con la finalidad descrita.",
   documento: "Leí el documento en la computadora y acepto firmar esta versión.",
-  informeConsentimiento: "Leí el consentimiento y el informe médico. Pude preguntar y acepto firmar voluntariamente esta versión.",
+  informeConsentimiento: "Confirmo que autoricé el examen antes de realizarlo. Leí el consentimiento y el informe, pude preguntar y acepto firmar esta versión.",
   informeAnexos: "Revisé el informe y cada documento de la lista en la pantalla del profesional. Confirmo mi asistencia y la recepción de esas copias. Acepto que mi firma aparezca en cada una.",
-  informeAnexosConsentimiento: "Leí y acepto el consentimiento explicado. Revisé el informe y cada documento de la lista en la pantalla del profesional. Confirmo mi asistencia y la recepción de esas copias. Acepto que mi firma aparezca en cada una.",
+  informeAnexosConsentimiento: "Confirmo que autoricé el examen antes de realizarlo. Leí el consentimiento y pude preguntar. Revisé el informe y cada documento de la lista en la pantalla del profesional. Confirmo mi asistencia y la recepción de esas copias. Acepto que mi firma aparezca en cada una.",
 };
 
 export default function FirmaPresencial() {

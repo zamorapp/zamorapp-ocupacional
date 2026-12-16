@@ -91,6 +91,35 @@ export type Atencion = {
   precioExternoUsd: number | null;
 };
 
+// Solo estos campos pasan a la pantalla de cobro. Nunca viaja la nota de la consulta.
+export type AtencionPorCobrar = Pick<Atencion, "id" | "paciente" | "cedula" | "fecha" | "motivo" | "motivoCodigo" | "contrato" | "precioExternoUsd"> & {
+  cura: { consultaUsd: number; curaUsd: number; totalUsd: number } | null;
+};
+
+export const CODIGO_CURA = "PROC-CURA";
+export const CONCEPTO_CURA = "Cura y consulta";
+
+export function esServicioCura(s: Servicio) {
+  const codigo = s.codigo.trim().toUpperCase();
+  return codigo === CODIGO_CURA || codigo === "CURA" ||
+    (!s.motivos.trim() && /^(realizaci[oó]n de )?curas?$/i.test(s.nombre.trim()));
+}
+
+// Una tarifa combinada no tiene una única clave de catálogo. La vinculación
+// con la atención se conserva para impedir un segundo cobro de la misma visita.
+export function renglonAtencion(a: AtencionPorCobrar, servicio: Servicio | null, precioUsd: number, combinar: boolean): ItemCobro {
+  const externa = a.precioExternoUsd !== null;
+  const conCura = !externa && combinar && a.cura !== null;
+  return {
+    servicioId: externa || conCura ? null : servicio?.id ?? null,
+    consultaId: a.id,
+    descripcion: externa ? "Evaluación médica externa" : conCura ? CONCEPTO_CURA : servicio?.nombre ?? "",
+    detalle: `${a.paciente} · ${a.cedula} · ${a.fecha.split("-").reverse().join("/")}${a.contrato ? ` · Contrato ${a.contrato}` : ""}`,
+    cantidad: 1,
+    precioUsd: a.precioExternoUsd ?? precioUsd,
+  };
+}
+
 export const ETIQUETA_CATEGORIA: Record<Categoria, string> = {
   consulta: "Consulta",
   evaluacion: "Evaluación médica",
@@ -132,7 +161,7 @@ export const bs = (n: number) => `Bs. ${n.toLocaleString("es-VE", { minimumFract
 export function servicioParaMotivo(servicios: Servicio[], motivoCodigo: string | null) {
   if (!motivoCodigo) return null;
   const c = motivoCodigo.toUpperCase();
-  return servicios.find((s) => s.activo && s.motivos.split(",").map((x) => x.trim().toUpperCase()).includes(c)) ?? null;
+  return servicios.find((s) => s.activo && !esServicioCura(s) && s.motivos.split(",").map((x) => x.trim().toUpperCase()).includes(c)) ?? null;
 }
 
 // 000123 → 000124 conservando ceros y prefijo (00-000123 → 00-000124)

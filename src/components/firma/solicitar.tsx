@@ -176,7 +176,7 @@ export function SolicitarFirma({motivo, etiqueta, contexto, antes, lectura, conf
           {decidirResultados && <p className="text-sm">Revisen la empresa y los resultados escritos. El trabajador decidirá en el celular si autoriza su envío a la coordinación médica. Podrá firmar con cualquiera de las dos respuestas.</p>}
           <label className="flex gap-3 text-sm"><input type="checkbox" className="size-5 shrink-0 accent-primary" disabled={guardando} checked={aceptado} onChange={e=>aceptar(e.target.checked)}/>
             {conjunta
-              ? "Verifiqué la identidad. La persona leyó el consentimiento y el informe médico, pudo preguntar y desea firmar esta versión de ambos."
+              ? "Verifiqué la identidad y la autorización previa al examen. La persona leyó el consentimiento y el informe, pudo preguntar y desea firmar esta versión."
               : conAnexos
                 ? "Verifiqué la identidad. La persona leyó el informe y sus anexos, pudo preguntar y desea firmarlos. El consentimiento se trata por separado."
                 : "Verifiqué la identidad. La persona leyó el contenido, pudo preguntar y quiere firmar."}</label>

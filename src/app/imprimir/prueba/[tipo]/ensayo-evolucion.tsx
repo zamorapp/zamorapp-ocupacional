@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
+import { examenDeDocumento } from "@/lib/consentimiento-informe";
 import { FirmaEnDocumento } from "@/components/firma/documento";
 import { bloqueConsentimiento } from "@/components/firma/consulta";
 import type { DatosDocumento } from "@/lib/documentos";
@@ -42,7 +43,7 @@ export function EnsayoEvolucion({ d, children, integrado, anexos }: { d: DatosDo
   return <div>
     {anexos && <BarraImpresion volver="/imprimir/prueba/conjunto?clinica=1" titulo={`Informe médico · ${d.trabajador.nombre}`} anexosFirma={anexos} />}
     <div id="panel-fotos" className="mx-auto max-w-[216mm] print:hidden" />
-    <FirmaEnDocumento consulta={d.datos.id} tipo="informe" revision={d.datos.revision} org="" trabajador={d.trabajador.id} anexos={anexos}
+    <FirmaEnDocumento examen={examenDeDocumento(d)} consulta={d.datos.id} tipo="informe" revision={d.datos.revision} org="" trabajador={d.trabajador.id} anexos={anexos}
       nombre={d.trabajador.nombre} fecha={d.datos.fecha} titulo="Informe médico"/>
     {children}
   </div>;

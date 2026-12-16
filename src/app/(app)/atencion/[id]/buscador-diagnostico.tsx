@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Item } from "@/lib/listas";
-import { agregarAlCatalogo, buscarDiagnosticos } from "../acciones";
-import { BuscadorCatalogo, coincide, palabrasDe, type Opcion } from "./buscador-catalogo";
+import { buscarDiagnosticosLocales, buscarMedicinasLocales, cargarCieLocal, indiceMedicinas, indicePropio } from "@/lib/indice-catalogos";
+import { agregarAlCatalogo, buscarDiagnosticos, type DiagnosticoEncontrado } from "../acciones";
+import { BuscadorCatalogo, type Opcion } from "./buscador-catalogo";
 import { indicacionPreestablecida } from "./perfiles";
 
 type Props = {
+  catalogo: ReturnType<typeof useCatalogoDiagnosticos>;
   cie10: string;
   descripcion: string;
   onElegir: (d: { cie10: string; descripcion: string }) => void;
@@ -15,18 +17,44 @@ type Props = {
 };
 
 const GRUPOS_DX = ["Mis diagnósticos", "Más usados", "CIE-10"];
+// Ampliar con el historial no desplaza una opción local ya enfocada.
+const GRUPOS_LOCALES = [GRUPOS_DX[0], GRUPOS_DX[2], GRUPOS_DX[1]];
 
-// Escribe parte del nombre o del código ("hernia", "sindrome viral", "M54"), sin acentos, y elige de la lista.
-// Primero tu lista, luego lo que el servicio ya usó, luego el catálogo CIE-10. Si no está: «Agregar "…"».
-export function BuscadorDiagnostico({ cie10, descripcion, onElegir, onEscribir, autoFocus }: Props) {
-  const buscar = useCallback(async (texto: string): Promise<Opcion[]> =>
-    (await buscarDiagnosticos(texto)).map((r, i) => ({
-      clave: `${i}-${r.cie10}-${r.descripcion}`,
-      codigo: r.cie10,
-      nombre: r.descripcion,
-      usos: r.usos,
-      grupo: r.usos >= 900000 ? GRUPOS_DX[0] : r.usos > 0 ? GRUPOS_DX[1] : GRUPOS_DX[2],
-    })), []);
+const opcionesDx = (filas: DiagnosticoEncontrado[]): Opcion[] => filas.map((r, i) => ({
+  clave: `${r.usos}-${i}-${r.cie10}-${r.descripcion}`,
+  codigo: r.cie10,
+  nombre: r.descripcion,
+  usos: r.usos,
+  grupo: r.usos >= 900000 ? GRUPOS_DX[0] : r.usos > 0 ? GRUPOS_DX[1] : GRUPOS_DX[2],
+}));
+
+async function masUsados(texto: string) {
+  return opcionesDx((await buscarDiagnosticos(texto)).filter(d => d.usos > 0 && d.usos < 900000));
+}
+
+type EntradaNueva = Pick<Item, "id" | "nombre" | "codigo">;
+
+// Una carga por editor. El índice de la organización se descarta al salir de la consulta.
+export function useCatalogoDiagnosticos(items: Item[] | undefined) {
+  const [nuevos, setNuevos] = useState<EntradaNueva[]>([]);
+  const local = process.env.NEXT_PUBLIC_ESCRITORIO === "1" && !!items;
+  useEffect(() => {
+    if (local) void cargarCieLocal().catch(() => {}); // Se reintenta al buscar.
+  }, [local]);
+  const propios = useMemo(() => {
+    const ids = new Set(nuevos.map(d => d.id));
+    return indicePropio([...nuevos.map(d => ({ ...d, activo: true })), ...(items ?? []).filter(d => !ids.has(d.id))]);
+  }, [items, nuevos]);
+  const buscar = useCallback(async (texto: string) => {
+    if (!local) return opcionesDx(await buscarDiagnosticos(texto));
+    const cie = await cargarCieLocal();
+    return opcionesDx(buscarDiagnosticosLocales(propios, cie, texto));
+  }, [local, propios]);
+  const agregar = (it: EntradaNueva) => setNuevos(anteriores => [it, ...anteriores.filter(i => i.id !== it.id)]);
+  return { buscar, agregar, local };
+}
+
+export function BuscadorDiagnostico({ catalogo, cie10, descripcion, onElegir, onEscribir, autoFocus }: Props) {
 
   return (
     <BuscadorCatalogo
@@ -35,8 +63,10 @@ export function BuscadorDiagnostico({ cie10, descripcion, onElegir, onEscribir, 
       conCodigo
       autoFocus={autoFocus}
       placeholder="Escribe el diagnóstico o el código…"
-      grupos={GRUPOS_DX}
-      buscar={buscar}
+      grupos={catalogo.local ? GRUPOS_LOCALES : GRUPOS_DX}
+      buscar={catalogo.buscar}
+      local={catalogo.local}
+      conHistorial={catalogo.local ? masUsados : undefined}
       onEscribir={onEscribir}
       onElegir={(o) => onElegir({ cie10: o.codigo, descripcion: o.nombre })}
       agregarA="mis diagnósticos"
@@ -44,6 +74,7 @@ export function BuscadorDiagnostico({ cie10, descripcion, onElegir, onEscribir, 
       onAgregar={async (nombre, codigo) => {
         const r = await agregarAlCatalogo("diagnostico", nombre, codigo);
         if (!r.ok || !r.item) return r.mensaje;
+        if (catalogo.local) catalogo.agregar(r.item);
         onElegir({ cie10: r.item.codigo ?? "", descripcion: r.item.nombre });
         return null;
       }}
@@ -53,44 +84,31 @@ export function BuscadorDiagnostico({ cie10, descripcion, onElegir, onEscribir, 
 
 const GRUPOS_MED = ["Mis medicinas", "Vademécum"];
 
-// Nombres que en Venezuela se usan igual que el DCI del catálogo: «acetaminofén» encuentra Paracetamol y viceversa.
-// Se comparan sin acentos y en minúsculas. Agregar aquí cualquier otro par que el médico escriba distinto.
-const SINONIMOS: [string, string][] = [
-  ["paracetamol", "acetaminofen"], ["diclofenaco", "diclofenac"], ["amlodipino", "amlodipina"], ["levofloxacina", "levofloxacino"],
-  ["moxifloxacina", "moxifloxacino"], ["ciprofloxacina", "ciprofloxacino"], ["finasterida", "finasteride"], ["irbesartan", "ibersartan"],
-  ["acido acetilsalicilico", "aspirina"], ["butilbromuro de hioscina", "buscapina"], ["metamizol", "dipirona"], ["hioscina", "escopolamina"],
-];
-const sinAcentos = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-export function textoBuscableMedicina(nombre: string, extra: string) {
-  const base = sinAcentos(`${nombre} ${extra}`);
-  const alias = SINONIMOS.flatMap(([a, b]) => (base.includes(a) ? [b] : base.includes(b) ? [a] : []));
-  return [base, ...alias].join(" ");
+export function useCatalogoMedicinas(medicinas: Item[]) {
+  return useMemo(() => indiceMedicinas(medicinas, indicacionPreestablecida), [medicinas]);
 }
 
 // Medicinas: filtra en memoria la lista ya cargada (rápido en una PC modesta y sin internet).
 // También encuentra por nombre venezolano (acetaminofén, diclofenac) y por marca («marcas: Atamel» en el vademécum).
-export function BuscadorMedicina({ valor, medicinas, onElegir, onEscribir, onAgregada }: {
+export function BuscadorMedicina({ valor, medicinas, indice, onElegir, onEscribir, onAgregada }: {
   valor: string;
   medicinas: Item[];
+  indice: ReturnType<typeof indiceMedicinas>;
   onElegir: (it: Item) => void;
   onEscribir: (texto: string) => void;
   onAgregada: (it: Item) => void;
 }) {
-  const buscar = useCallback((texto: string): Opcion[] => {
-    const palabras = palabrasDe(texto);
-    return medicinas.flatMap((m) => {
-      const pre = indicacionPreestablecida(m.texto);
-      const detalle = [[pre.presentacion, pre.concentracion].filter(Boolean).join(" "), pre.marcas && `marca: ${pre.marcas}`].filter(Boolean).join(" · ");
-      if (!coincide(textoBuscableMedicina(m.nombre, detalle), palabras)) return [];
-      return [{ clave: m.id, codigo: "", nombre: m.nombre, detalle, grupo: m.datos?.propio === true ? GRUPOS_MED[0] : GRUPOS_MED[1] }];
-    }).slice(0, 40);
-  }, [medicinas]);
+  const buscar = useCallback((texto: string): Opcion[] =>
+    buscarMedicinasLocales(indice, texto).map(m => ({
+      clave: m.id, codigo: "", nombre: m.nombre, detalle: m.detalle, grupo: m.propia ? GRUPOS_MED[0] : GRUPOS_MED[1],
+    })), [indice]);
 
   return (
     <BuscadorCatalogo
       valor={valor}
       placeholder="Principio activo (DCI)"
       grupos={GRUPOS_MED}
+      local
       buscar={buscar}
       onEscribir={onEscribir}
       onElegir={(o) => {

@@ -3,14 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { decisionValida, MAX_RESULTADOS, resultadosValidos, rotuloDecision, type DecisionResultados } from "@/lib/resultados-firma";
-import { camposCompletos, camposConsentimiento } from "@/lib/consentimiento-informe";
+import { camposCompletos, consentimientoExamen, type Examen } from "@/lib/consentimiento-informe";
 import { ConsentimientoAlPie, EditorConsentimiento } from "./consentimiento-informe";
 import { SolicitarFirma, type FirmaRecibida } from "./solicitar";
 import { huella } from "@/lib/firma-presencial";
 import { subirAdjunto } from "@/lib/preparar-archivo";
 import { crearClienteNavegador } from "@/lib/supabase/client";
 
-type Props = { org:string; trabajador:string; consulta: string; tipo: string; revision: number; titulo: string; nombre: string; fecha: string; anexos?: { tipo: string; titulo: string }[] };
+type Props = { examen: Examen; org:string; trabajador:string; consulta: string; tipo: string; revision: number; titulo: string; nombre: string; fecha: string; anexos?: { tipo: string; titulo: string }[] };
 type Aplicada = { firma:FirmaRecibida; texto:string };
 
 // Cada anexo puede producir más de una copia. La lista viene de la misma
@@ -76,12 +76,23 @@ export function FirmaEnDocumento(p:Props){
   const destinatario = "Coordinación Médica de " + empresa;
   const decision = aplicada?.firma.autorizaResultados ?? reconstruida?.autoriza;
   const [espacio, situar] = useState<HTMLElement | null>(null);
-  const [integrar, activar] = useState(true);
-  const [campos, editar] = useState<string[]>(() => camposConsentimiento.map(() => ""));
+  const [integrar, activar] = useState(false);
+  const [nota, editar] = useState("");
+  const campos = consentimientoExamen(p.examen, nota);
+  const historia = destinos.find(d => d.closest("[data-firma-anexo='historia-consulta']"))
+    ?.closest(".hoja")?.querySelector<HTMLElement>("[data-consentimiento-historia]");
   const conjunto = !!espacio && integrar;
   const completo = camposCompletos(campos);
   const [aviso,avisar]=useState("");
+  const [enlace, guardarEnlace] = useState("");
   const [archivo,estadoArchivo]=useState<"guardando"|"guardado"|"pendiente"|null>(null);
+  useEffect(() => {
+    if (!p.org || !aplicada || archivo === "guardado") return;
+    // Si la conexión cae, cerrar la pestaña destruiría la única copia en memoria.
+    const avisarAlSalir = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = true; };
+    window.addEventListener("beforeunload", avisarAlSalir);
+    return () => window.removeEventListener("beforeunload", avisarAlSalir);
+  }, [p.org, aplicada, archivo]);
   useEffect(()=>{
     if(!caja || !ref.current) return;
     const marca=ref.current;
@@ -104,11 +115,15 @@ export function FirmaEnDocumento(p:Props){
   },[caja,p,destinos]);
   async function archivar(aplicada:Aplicada){
     const {firma,texto}=aplicada;
+    guardarEnlace("");
     estadoArchivo("guardando");
     try{
       if(!caja || instantanea(p,caja)!==texto || !p.org) throw Error();
       const informe = p.tipo === "informe";
-      const nombre="ejemplar-"+p.tipo+"-"+p.consulta+"-r"+p.revision+"-"+firma.numero+".pdf";
+      // La clave del reintento incluye la respuesta y la huella del contenido.
+      // Nunca se considera guardada otra firma que coincida solo en seis cifras.
+      const clave = (await huella(JSON.stringify([firma.resumen, firma.numero, firma.imagen]))).slice(0, 16);
+      const nombre="ejemplar-"+p.tipo+"-"+p.consulta+"-r"+p.revision+"-"+clave+".pdf";
       const fotos = informe && caja.closest(".hoja")?.querySelector("[data-fotos-consulta]") ?
         Array.from(caja.closest(".hoja")!.querySelectorAll<HTMLElement>("[data-foto]"), f =>
           ({ id: f.dataset.foto, nota: f.querySelector("[data-pie-foto]")?.textContent ?? "" })) : undefined;
@@ -118,21 +133,27 @@ export function FirmaEnDocumento(p:Props){
       const autorizacion = decidir ? { texto: resultados, autoriza: firma.autorizaResultados } : undefined;
       if (decidir && (!informe || !decisionValida(autorizacion))) throw Error();
       const sb=crearClienteNavegador();
-      const descripcion = p.titulo+" · Ejemplar firmado por el trabajador · Revisión "+p.revision;
-      const q = sb.from("adjuntos").select("id").eq("org_id",p.org).eq("trabajador_id",p.trabajador)
+      const alcance = [p.titulo, ...(p.anexos ?? []).map(a => a.titulo)].join(" · ");
+      const descripcion = p.titulo+" · Ejemplar firmado por el trabajador · Revisión "+p.revision+" · "+alcance;
+      const q = sb.from("adjuntos").select("id,ruta,tamano").eq("org_id",p.org).eq("trabajador_id",p.trabajador)
         .eq("nombre",nombre).eq("tipo_mime","application/pdf").eq("descripcion",descripcion);
       const {data,error}=await q.is("consulta_id", null).limit(1);
       if(error) throw Error();
-      if(!data?.length){
+      let copia = data?.[0];
+      if(!copia){
         const respuesta=await fetch("/api/pdf",{method:"POST",cache:"no-store",headers:{"content-type":"application/json"},
           body:JSON.stringify({rutas:[location.pathname+location.search],ejemplar:{imagen:firma.imagen,resumen:firma.resumen,fotos,consentimiento,resultados:autorizacion}})});
         if(!respuesta.ok || instantanea(p,caja)!==texto) throw Error();
         const blob=await respuesta.blob();
         if(blob.type!=="application/pdf" || blob.size<100 || instantanea(p,caja)!==texto) throw Error();
-        await subirAdjunto(sb,{orgId:p.org,trabajadorId:p.trabajador,
+        copia = await subirAdjunto(sb,{orgId:p.org,trabajadorId:p.trabajador,
           descripcion},
           new File([blob],nombre,{type:"application/pdf"}));
       }
+      if (!copia || !copia.ruta.startsWith(p.org + "/" + p.trabajador + "/") || copia.tamano < 100) throw Error();
+      const { data: enlace, error: fallo } = await sb.storage.from("adjuntos").createSignedUrl(copia.ruta, 1800);
+      if (fallo || !enlace?.signedUrl || instantanea(p,caja) !== texto) throw Error();
+      guardarEnlace(enlace.signedUrl);
       estadoArchivo("guardado");
     }catch{estadoArchivo("pendiente");}
   }
@@ -152,8 +173,12 @@ export function FirmaEnDocumento(p:Props){
     if (!espacio || aplicada) return;
     const restaurar = (evento: Event) => {
       const textos: unknown = (evento as CustomEvent).detail;
-      if (!camposCompletos(textos)) return;
-      editar(textos);
+      if (!navigator.webdriver || !camposCompletos(textos)) return;
+      const base = consentimientoExamen(p.examen);
+      if (!base.length || !textos[1].startsWith(base[1])) return;
+      const recuperada = textos[1].slice(base[1].length).trim();
+      if (JSON.stringify(textos) !== JSON.stringify(consentimientoExamen(p.examen, recuperada))) return;
+      editar(recuperada);
       activar(true);
     };
     espacio.addEventListener("ejemplar-consentimiento", restaurar);
@@ -162,7 +187,7 @@ export function FirmaEnDocumento(p:Props){
       espacio.removeEventListener("ejemplar-consentimiento", restaurar);
       delete espacio.dataset.receptor;
     };
-  }, [espacio, aplicada]);
+  }, [espacio, aplicada, p.examen]);
   useEffect(() => {
     if (!pieResultados || aplicada) return;
     // El navegador de impresión reconstruye el texto. El trazo se incorpora
@@ -205,8 +230,10 @@ export function FirmaEnDocumento(p:Props){
     if (lote && (!espacioLista || !espacioLista.textContent?.includes(lista ?? ""))) {
       throw Error("No se pudo comprobar la lista de documentos del informe. Vuelve a abrir la vista.");
     }
-    if (conjunto && (!completo || !espacio?.querySelector("[data-integrado]"))) {
-      throw Error("Completa los cuatro apartados y revisa la hoja con el trabajador.");
+    if (conjunto && (!completo || !espacio?.querySelector("[data-integrado]") ||
+        (p.anexos?.some(a => a.tipo === "historia-consulta") &&
+          historia?.querySelector("[data-consentimiento]")?.textContent !== espacio.querySelector("[data-integrado]")?.textContent))) {
+      throw Error("Revisa el profesional y el consentimiento al pie de cada hoja clínica antes de continuar.");
     }
     const fotos = ref.current?.parentElement?.querySelectorAll<HTMLImageElement>(".hoja img");
     try {
@@ -221,8 +248,9 @@ export function FirmaEnDocumento(p:Props){
       <b>Documentos revisados con el informe. </b>{lista}
     </p>, espacioLista)}
     {lote && !caja && <p role="alert">No se pudieron comprobar todas las líneas de firma. Vuelve a revisar las hojas elegidas.</p>}
-    {espacio && !firma && <EditorConsentimiento campos={campos} activo={integrar} activar={activar} editar={editar} />}
+    {espacio && !firma && <EditorConsentimiento nota={nota} activo={integrar} activar={activar} editar={editar} />}
     {espacio && conjunto && completo && createPortal(<ConsentimientoAlPie campos={campos} />, espacio)}
+    {historia && conjunto && completo && createPortal(<ConsentimientoAlPie campos={campos} historia />, historia)}
     {empresa && !firma && <section className="mx-auto mb-3 max-w-[216mm] space-y-2 rounded-xl border bg-white p-4 text-sm text-[#092442] [color-scheme:light]">
       <label className="block font-semibold" htmlFor="propuesta-resultados">Resultados para la {destinatario} (opcional)</label>
       <p>Escribe solo los resultados que propones comunicar. El trabajador los revisará y decidirá en el celular. Puede firmar aunque elija «No». Al dejarlo vacío no se solicita autorización.</p>
@@ -241,7 +269,7 @@ export function FirmaEnDocumento(p:Props){
       {!firma?<SolicitarFirma key={JSON.stringify([conjunto,decidir])} decidirResultados={decidir} motivo={lote ? (conjunto ? "informeAnexosConsentimiento" : "informeAnexos") : conjunto ? "informeConsentimiento" : "documento"}
         deshabilitado={incorrecto || !!reconstruida || (conjunto && !completo)} antes={listoParaFirmar} etiqueta={lote ? "Firmar documentos seleccionados" : conjunto ? "Firmar consentimiento e informe" : p.tipo==="informe"?"Firmar este informe":"Firma del trabajador"} contexto={()=>instantanea(p,caja)}
         lectura={p.titulo+" · "+p.nombre+"\nFecha de atención "+p.fecha.split("-").reverse().join("/")+" · Revisión "+p.revision+
-        (conjunto ? "\nUna sola firma para esta versión del informe y el consentimiento que figura al pie." : "") +
+        (conjunto ? "\nAl firmar confirmo que antes del examen autoricé la exploración que figura al pie de las hojas clínicas." : "") +
         (lote ? "\nLa firma también acreditará asistencia y recepción en estos documentos de la misma consulta\n"+lista : "") +
         (decidir ? "\nDecisión aparte sobre el envío de estos resultados a la "+destinatario+"\n"+resultados :
           "\nEsta firma no autoriza enviar resultados a terceros.") +
@@ -260,10 +288,12 @@ export function FirmaEnDocumento(p:Props){
           flushSync(()=>fijar(ejemplar));avisar("");void archivar(ejemplar);
         }}/>:
         <button type="button" disabled={archivo==="guardando"} onClick={()=>{fijar(null);avisar("");estadoArchivo(null);}} className="min-h-10 rounded-lg border px-3">Retirar de la vista</button>}
-      <p role="status" className="min-w-56 flex-1">{!firma?(conjunto ? (completo ? "Revisen el consentimiento al pie y las fotos. La firma aparecerá en la línea del trabajador." : "Completa los cuatro apartados para incluir el consentimiento y habilitar la firma conjunta.") : p.tipo==="informe"?"La firma se aplicará solo a esta versión del informe. Revisa la selección de fotos.":"La persona debe leer la hoja. Al confirmar, el ejemplar firmado se archivará en la consulta.") :
+      <p role="status" className="min-w-56 flex-1">{!firma?(conjunto ? (completo ? "Revisen el consentimiento al pie y las fotos. La firma aparecerá en la línea del trabajador." : "Revisa los datos del profesional y el texto del consentimiento antes de firmar.") : p.tipo==="informe"?"La firma se aplicará solo a esta versión del informe. Revisa la selección de fotos.":"La persona debe leer la hoja. Al confirmar, el ejemplar firmado se archivará en la consulta.") :
         archivo==="guardado"?"Ejemplar firmado guardado en los archivos privados del trabajador.":
         archivo==="guardando"?"Archivando el ejemplar firmado. Mantén esta página abierta…":
         "No se confirmó el archivo. Guarda o imprime esta copia antes de salir."} Los envíos automáticos no incluyen el trazo ni la selección privada de fotos.</p>
+      {aplicada && archivo === "guardado" && enlace && <a className="font-semibold text-teal-800 underline"
+        href={enlace} target="_blank" rel="noopener noreferrer">Abrir PDF firmado · Revisión {p.revision}</a>}
       {aplicada && archivo==="pendiente" && <button type="button" className="rounded-lg border p-2" onClick={()=>void archivar(aplicada)}>Reintentar archivo</button>}
       {aviso&&<p role="status">{aviso}</p>}
       {firma&&destinos.map((destino,i)=>createPortal(

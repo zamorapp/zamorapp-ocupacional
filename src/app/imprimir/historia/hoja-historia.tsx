@@ -63,7 +63,7 @@ export function HistoriaClinica({ d, consultas, ficha, empleos, emite, total }: 
 
   const ajustes = d.org.ajustes;
   const etiquetas = etiquetasAptitud(ajustes.palabra_aptitud);
-  const corta = (a: Aptitud) => etiquetas[a].replace(" para el cargo propuesto", "");
+  const corta = (a: Aptitud) => etiquetas[a];
   const palabra = ajustes.palabra_aptitud ?? "Elegible";
   const certificacion = ajustes.certificacion_trabajador ?? CERTIFICACION_TRABAJADOR;
   const primera = consultas[0].datos.fecha;
@@ -198,7 +198,7 @@ export function HistoriaClinica({ d, consultas, ficha, empleos, emite, total }: 
                 {x.medico && <div className="font-doc">{x.medico}</div>}
               </div>
             </div>
-            <CuerpoConsulta c={c} sin={d.sin} ajustes={ajustes} antecedentes={i === 0 || huellaAntecedentes(c) !== huellaAntecedentes(consultas[i - 1].datos)} />
+            <CuerpoConsulta c={c} evaluacion={{ nombre: x.motivo }} sin={d.sin} ajustes={ajustes} antecedentes={i === 0 || huellaAntecedentes(c) !== huellaAntecedentes(consultas[i - 1].datos)} />
           </section>
         );
       })}

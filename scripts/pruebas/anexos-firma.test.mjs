@@ -47,7 +47,7 @@ test("La selección privada conserva el control de perfil, médico y organizaci�
 
 test("El listado se recalcula con datos actuales y sin rellenar documentos vacíos", () => {
   const minimas = anexosDisponibles(d, true);
-  assert.deepEqual(minimas, ["atencion", "informe-trabajador"]);
+  assert.deepEqual(minimas, ["atencion", "historia-consulta", "informe-trabajador"]);
   const completa = {
     ...d, motivo: { grupo: "preventivo", nombre: "Preoperatoria" },
     datos: {
@@ -57,13 +57,16 @@ test("El listado se recalcula con datos actuales y sin rellenar documentos vací
     },
   };
   const tipos = anexosDisponibles(completa, true);
-  assert.deepEqual(tipos, ["atencion", "constancia", "recipe", "orden", "referencia", "reposo", "reubicacion",
+  assert.deepEqual(tipos, ["atencion", "historia-consulta", "constancia", "recipe", "orden", "referencia", "reposo", "reubicacion",
     "recomendaciones-laborales", "certificado", "preoperatoria", "oam", "informe-trabajador", "libre"]);
   assert.ok(!anexosDisponibles(completa, false).includes("recipe"));
   assert.ok(!anexosDisponibles({ ...completa, empresa: { es_particular: true } }, true).includes("oam"));
   assert.deepEqual(seleccionFirma(undefined, tipos), []);
   assert.deepEqual(seleccionFirma("recipe,atencion", tipos), ["atencion", "recipe"]);
   assert.equal(seleccionFirma("recipe,atencion", minimas), null);
+  assert.deepEqual(seleccionFirma("historia-consulta,atencion", minimas), ["atencion", "historia-consulta"]);
+  assert.equal(seleccionFirma("historia", minimas), null);
+  assert.equal(seleccionFirma("historia-consulta,historia-consulta", minimas), null);
   for (const valor of ["", "atencion,", "atencion,atencion", "atencion,otro", "informe", "bienestar", "control-ta", "dieta",
     "atencion&dx=1", "__proto__", "constructor", " atencion", "atencion,../otra", ["orden"], null]) {
     assert.equal(seleccionFirma(valor, tipos), null);

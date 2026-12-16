@@ -13,6 +13,8 @@ import { solicitarCita } from "./acciones";
 import { normalizarCedula } from "@/lib/importar";
 import { celularOrden } from "@/lib/orden-individual";
 import { ElegirHora } from "./elegir-hora";
+import { codigoEvaluacion } from "@/lib/aptitud-contexto";
+import { diasHastaEvaluacion, fechaDeEvaluacion, TOPE_EVALUACION } from "@/lib/proxima-evaluacion";
 
 type Nuevo = { cedula: string; nombres: string; apellidos: string };
 
@@ -21,9 +23,14 @@ function Paso({ n }: { n: number }) {
   return <span className="mr-1 inline-grid size-5 place-items-center rounded-full bg-primary text-[0.7rem] font-semibold text-primary-foreground">{n}</span>;
 }
 
-export function SolicitarCita({ motivos, manana, empresas, empresaActiva }: { motivos: { id: string; nombre: string }[]; manana: string; empresas: { id: string; nombre: string }[]; empresaActiva: string | null }) {
+export function SolicitarCita({ motivos, manana, empresas, empresaActiva }: { motivos: { codigo?: string | null; id: string; nombre: string }[]; manana: string; empresas: { id: string; nombre: string }[]; empresaActiva: string | null }) {
   const [abierto, setAbierto] = useState(false);
   const [texto, setTexto] = useState("");
+  const [motivoId, setMotivoId] = useState("");
+  const [fechaSolicitud, setFechaSolicitud] = useState(manana);
+  const [retorno, setRetorno] = useState("");
+  const prevacacional = codigoEvaluacion(motivos.find(m => m.id === motivoId)) === "PREV";
+  const retornoInvalido = prevacacional && !!retorno && !diasHastaEvaluacion(fechaSolicitud, retorno);
   // Varios trabajadores con la misma fecha y motivo en una sola solicitud
   const [elegidos, setElegidos] = useState<PacienteEncontrado[]>([]);
   // Trabajadores que aún no están en la nómina: se registran al enviar la solicitud
@@ -42,8 +49,8 @@ export function SolicitarCita({ motivos, manana, empresas, empresaActiva }: { mo
   const [estado, accion, enviando] = useActionState(solicitarCita, null);
 
   useEffect(() => {
-    if (estado?.ok) { setAbierto(false); setNumeros({}); setElegidos([]); setNuevos([]); setFicha(null); setTexto(""); }
-  }, [estado]);
+    if (estado?.ok) { setAbierto(false); setMotivoId(""); setRetorno(""); setFechaSolicitud(manana); setNumeros({}); setElegidos([]); setNuevos([]); setFicha(null); setTexto(""); }
+  }, [estado, manana]);
 
   const agregar = (p: PacienteEncontrado) => {
     setElegidos((l) => (l.some((x) => x.id === p.id) ? l : [...l, p]));
@@ -143,11 +150,20 @@ export function SolicitarCita({ motivos, manana, empresas, empresaActiva }: { mo
               </label>)}
             </div>
           </fieldset>}
-          <ElegirHora empresaId={empresaNuevos || empresas[0]?.id || ""} min={manana} etiqueta={<><Paso n={2} /> ¿Qué día y a qué hora?</>} personas={Math.max(total, 1)} />
-          <CampoSelect id="motivo_id" etiqueta={<><Paso n={3} /> Tipo de evaluación</>} defaultValue="" className="sm:col-span-2">
+          <ElegirHora alCambiar={({ fecha }) => setFechaSolicitud(fecha)} empresaId={empresaNuevos || empresas[0]?.id || ""} min={manana} etiqueta={<><Paso n={2} /> ¿Qué día y a qué hora?</>} personas={Math.max(total, 1)} />
+          <CampoSelect id="motivo_id" etiqueta={<><Paso n={3} /> Tipo de evaluación</>} value={motivoId} onChange={e => { setMotivoId(e.target.value); setRetorno(""); }} className="sm:col-span-2">
             <option value="">No sé / que lo defina el médico</option>
             {motivos.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
           </CampoSelect>
+          {prevacacional && (
+            <div className="rounded-xl border bg-muted/40 p-3 sm:col-span-2">
+              <Campo id="fecha_postvacacional" etiqueta="Fecha propuesta para la evaluación postvacacional" type="date"
+                value={retorno} min={fechaDeEvaluacion(fechaSolicitud, "1")} max={TOPE_EVALUACION}
+                onChange={e => setRetorno(e.target.value)} />
+              <p className="mt-2 text-xs text-muted-foreground">Si ya conoce el día de regreso, indíquelo para todas las personas seleccionadas. El servicio médico revisará la fecha. Esto no reserva otra cita.</p>
+              {retornoInvalido && <p className="mt-1 text-sm text-destructive" role="alert">Elija una fecha posterior a la prevacacional.</p>}
+            </div>
+          )}
           <CampoSelect id="modalidad" etiqueta="Modalidad de atención" defaultValue="presencial" className="sm:col-span-2">
             <option value="presencial">Presencial</option>
             <option value="telemedicina">Telemedicina · sujeta a confirmación del servicio médico</option>
@@ -169,7 +185,7 @@ export function SolicitarCita({ motivos, manana, empresas, empresaActiva }: { mo
           )}
           <div className="flex items-center gap-2 sm:col-span-2">
             <Aviso resultado={estado && !estado.ok ? estado : null} />
-            <Button type="submit" className="ml-auto" disabled={enviando || !total}>
+            <Button type="submit" className="ml-auto" disabled={enviando || !total || retornoInvalido}>
               {enviando && <Loader2 className="animate-spin" />} {total > 1 ? `Enviar ${total} solicitudes` : "Enviar solicitud"}
             </Button>
           </div>

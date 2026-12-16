@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { type Categoria, ETIQUETA_CATEGORIA, ETIQUETA_UNIDAD, type Servicio, type Unidad, usd } from "@/lib/facturacion-tipos";
+import { type Categoria, esServicioCura, ETIQUETA_CATEGORIA, ETIQUETA_UNIDAD, type Servicio, type Unidad, usd } from "@/lib/facturacion-tipos";
 import { cn } from "@/lib/utils";
 import { guardarServicio } from "./acciones";
 
@@ -19,6 +19,7 @@ const codigos = (m: string) => m.split(",").map((x) => x.trim().toUpperCase()).f
 // Editor de un servicio en tres bloques con nombre: qué es, cuánto cuesta y cuándo se cobra solo
 function Editor({ inicial, motivos, otros, alCerrar }: { inicial: Servicio; motivos: Motivo[]; otros: Servicio[]; alCerrar: () => void }) {
   const [s, setS] = useState(inicial);
+  const esCura = esServicioCura(inicial);
   const [error, setError] = useState<string | null>(null);
   const [ocupado, iniciar] = useTransition();
   const set = <K extends keyof Servicio>(k: K, v: Servicio[K]) => setS((x) => ({ ...x, [k]: v }));
@@ -47,7 +48,7 @@ function Editor({ inicial, motivos, otros, alCerrar }: { inicial: Servicio; moti
               {Object.entries(ETIQUETA_CATEGORIA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           </div>
-          <div><Label htmlFor={`k-${s.id}`} className="mb-1.5">Código (opcional)</Label><Input id={`k-${s.id}`} value={s.codigo} onChange={(e) => set("codigo", e.target.value)} className="h-10" placeholder="EV-PRE" /></div>
+          <div><Label htmlFor={`k-${s.id}`} className="mb-1.5">Código (opcional)</Label><Input id={`k-${s.id}`} readOnly={esCura} value={s.codigo} onChange={(e) => set("codigo", e.target.value)} className="h-10" placeholder="EV-PRE" /></div>
         </div>
       </section>
 
@@ -75,6 +76,9 @@ function Editor({ inicial, motivos, otros, alCerrar }: { inicial: Servicio; moti
         <p className="text-xs text-muted-foreground">En la nota de cobro se pasa a bolívares con la tasa BCV del día.</p>
       </section>
 
+      {esCura ? (
+        <p className="rounded-lg bg-primary/5 p-3 text-sm">Si marcas «Cura» en los procedimientos de la consulta, este importe se suma una sola vez al precio de la consulta. Para desactivar la suma, desmarca «Se ofrece hoy».</p>
+      ) : (
       <section className="space-y-2">
         <h4 className="text-sm font-semibold">3 · ¿Con qué consultas se cobra solo? <span className="font-normal text-muted-foreground">(opcional)</span></h4>
         <p className="text-xs text-muted-foreground">Al armar la nota de cobro, cada paciente atendido por estos motivos entra con este servicio. Déjalo sin marcar si lo agregas a mano (informes, charlas, asesorías).</p>
@@ -108,6 +112,7 @@ function Editor({ inicial, motivos, otros, alCerrar }: { inicial: Servicio; moti
           </div>
         )}
       </section>
+      )}
 
       {error && <p className="rounded-md bg-alerta/10 px-3 py-2 text-sm text-alerta-texto">{error}</p>}
       <div className="flex flex-wrap justify-end gap-2">
@@ -129,7 +134,7 @@ function Fila({ s, motivos, editable, abierto, alAbrir, alCerrar, todos }: {
         <div className="min-w-0 flex-1 basis-56">
           <p className="font-medium [overflow-wrap:anywhere]">{s.nombre}{!s.activo && <NoSeOfrece className="ml-2 hidden sm:inline-block" />}</p>
           <p className="line-clamp-2 text-xs text-muted-foreground">
-            {lista.length ? (
+            {esServicioCura(s) ? "Se suma a la consulta en un solo renglón al marcar «Cura»." : lista.length ? (
               <>
                 <Zap className="mr-1 inline size-3 text-primary" />Se cobra solo en:{" "}
                 {lista.map(({ c, nombre }, i) => (

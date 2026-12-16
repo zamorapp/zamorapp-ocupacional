@@ -38,7 +38,7 @@ export function SelectorFirmas({ disponibles, elegidos }: { disponibles: Hoja[];
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-48 flex-1">
           <h2 className="font-semibold">Documentos para una sola firma</h2>
-          <p>{elegidos.length ? ["Informe médico", ...elegidos.map(h => h.titulo)].join(" · ") : "Solo el informe médico. Puedes añadir la constancia de atención y otras hojas de esta consulta."}</p>
+          <p>{elegidos.length ? ["Informe médico", ...elegidos.map(h => h.titulo)].join(" · ") : "Solo el informe médico. Puedes añadir la historia de esta atención, la constancia de asistencia y otras hojas de la consulta."}</p>
         </div>
         <button type="button" onClick={abrir} aria-haspopup="dialog"
           className="min-h-11 rounded-lg border border-teal-700 px-3 font-semibold text-teal-800 hover:bg-teal-50">

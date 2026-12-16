@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { FileCheck2, ShieldCheck } from "lucide-react";
 import { crearClienteNavegador } from "@/lib/supabase/client";
 import { subirAdjunto } from "@/lib/preparar-archivo";
+import { consentimientoExamen, camposCompletos, type Examen, MAX_NOTA_EXAMEN } from "@/lib/consentimiento-informe";
 import { motivosFirma } from "@/lib/firma-presencial";
 import { ZONA } from "@/lib/fecha";
 import type { Adjunto } from "@/lib/adjuntos-tipos";
@@ -13,7 +14,7 @@ import { SolicitarFirma, type FirmaRecibida } from "./solicitar";
 type Tipo = "consentimiento" | "asistencia";
 type Datos = {
   orgId:string; trabajadorId:string; consultaId:string; fecha:string; nombre:string; cedula:string;
-  medico:string; originales:Adjunto[]; antes:()=>Promise<boolean>; ocupado:boolean;
+  examen: Examen; tipo: Tipo; originales:Adjunto[]; antes:()=>Promise<boolean>; ocupado:boolean;
 };
 const campos = [
   "Finalidad de la consulta y qué se hará",
@@ -114,52 +115,49 @@ export async function constanciaPrivada(tipo:Tipo, texto:string, firma:FirmaReci
   return new File([new Uint8Array(await pdf.save())],"firma-presencial-"+tipo+"-"+firma.numero+".pdf",{type:"application/pdf"});
 }
 
+// Solo para un acto independiente. La firma de cierre se pide siempre sobre
+// las hojas definitivas, nunca a partir de uno de estos originales.
 export function FirmasConsulta(p:Datos) {
-  const router=useRouter();
-  const [texto,editar]=useState<string[]>(campos.map(()=>""));
-  const [guardadas,anotar]=useState<Tipo[]>([]);
-  const quien=[p.nombre,"C.I. "+p.cedula,"Atención del "+p.fecha.split("-").reverse().join("/")].join(" · ")+"\nProfesional a cargo · "+p.medico;
-  const contenido={
-    asistencia:quien+"\nConfirmo que recibí atención en la fecha indicada. Esta firma acredita mi asistencia. No autoriza a divulgar información médica.",
-    consentimiento:quien+"\n"+campos.map((t,i)=>t+"\n"+texto[i].trim()).join("\n")+
-      "\nPude preguntar y entendí las respuestas. Autorizo al profesional a cargo a examinarme para evaluar mi salud dentro del alcance explicado. Puedo negarme o retirar mi consentimiento."+
-      "\nEsta autorización se limita a lo explicado. No incluye procedimientos adicionales ni la entrega de mi historia clínica a la empresa.",
-  };
-  const listo=texto.every(s=>s.trim().length>=4&&!s.split(/\s+/).some(v=>v.length>60));
-  function control(tipo:Tipo){
-    const ya=guardadas.includes(tipo)||p.originales.some(a=>a.consulta_id===p.consultaId&&a.nombre.startsWith("firma-presencial-"+tipo+"-"));
-    if(ya)return <p role="status" className="flex items-center gap-2 text-sm text-ok-texto"><FileCheck2 size={17}/>{motivosFirma[tipo]} · En los archivos de la consulta.</p>;
-    const texto=contenido[tipo];
-    return <SolicitarFirma motivo={tipo} etiqueta={tipo==="asistencia"?"Firmar asistencia":"Solicitar consentimiento"}
-      antes={p.antes} deshabilitado={p.ocupado||!p.nombre||!p.cedula||!p.medico||(tipo==="consentimiento"&&!listo)}
-      contexto={()=>JSON.stringify([p.orgId,p.trabajadorId,p.consultaId,tipo,texto])} lectura={texto}
-      confirmar={async firma=>{
-        const archivo=await constanciaPrivada(tipo,texto,firma,p.consultaId);
-        await subirAdjunto(crearClienteNavegador(),{orgId:p.orgId,trabajadorId:p.trabajadorId,consultaId:p.consultaId,
-          descripcion:motivosFirma[tipo]+" · Firma presencial · "+firma.numero+(tipo==="consentimiento"?" · "+p.consultaId:"")},archivo);
-        anotar(prev=>[...prev,tipo]);if(tipo==="consentimiento")editar(campos.map(()=>""));
-        router.refresh();
-      }}/>;
-  }
-  const registrado=guardadas.includes("consentimiento")||p.originales.some(a=>a.consulta_id===p.consultaId&&a.nombre.startsWith("firma-presencial-consentimiento-"));
-  return <section className="space-y-3 rounded-xl border bg-card p-4">
-    <h3 className="flex items-center gap-2 font-semibold"><ShieldCheck className="size-5 text-primary"/>Firma del trabajador</h3>
-    <p className="text-sm text-muted-foreground">Antes de examinar al trabajador, explícale el alcance y solicita su consentimiento. Al terminar, abre el informe para firmar juntos los documentos que revise. Puedes usar tu celular o el del trabajador.</p>
-    {(!p.cedula||!p.medico||!p.nombre)&&<p className="text-sm text-alerta-texto">Completa el nombre, la cédula y el profesional a cargo antes de activar la firma.</p>}
-    {registrado?control("consentimiento"):<details className="group rounded-lg border p-3">
-      <summary className="cursor-pointer font-medium">Consentimiento informado antes de la consulta</summary>
-      <p className="mt-2 text-sm text-muted-foreground">Explica la atención concreta. Permite leer, preguntar y decidir libremente. Este borrador no se guarda hasta que ambos confirmen.</p>
-      <div className="my-3 grid grid-cols-1 gap-3 sm:grid-cols-2">{campos.map((t,i)=>
-        <label key={t} className="space-y-1 text-sm">{t}
-          <textarea rows={3} maxLength={210} value={texto[i]} onChange={e=>{const valor=e.target.value.replace(/\s*\n\s*/g," ");editar(v=>v.map((s,k)=>k===i?valor:s));}}
-            className="block w-full rounded-lg border bg-background p-2"/>
-        </label>)}</div>
-      {control("consentimiento")}
-    </details>}
-    <details className="rounded-lg border p-3">
-      <summary className="cursor-pointer font-medium">Solo asistencia</summary>
-      <p className="my-2 text-sm text-muted-foreground">Úsala solo para acreditar que acudió. Este trazo no se coloca en el informe, la constancia de atención ni el consentimiento.</p>
-      {control("asistencia")}
-    </details>
-  </section>;
+  const router = useRouter();
+  const [nota, editar] = useState("");
+  const [guardada, anotar] = useState(false);
+  const { tipo, examen } = p;
+  const previo = tipo === "consentimiento";
+  const quien = [p.nombre, "C.I. " + p.cedula, "Atención del " + p.fecha.split("-").reverse().join("/")].join(" · ");
+  const propuesta = consentimientoExamen(examen, nota);
+  const completo = !!p.nombre && !!p.cedula && !!examen.profesional && (!previo || camposCompletos(propuesta));
+  const texto = previo
+    ? [quien, ...propuesta, "Pude preguntar y entendí las respuestas. Autorizo libremente el examen físico descrito y puedo retirar mi consentimiento."].join("\n")
+    : quien + "\nProfesional a cargo · " + examen.profesional +
+      "\nConfirmo que recibí atención en la fecha indicada. Esta firma acredita mi asistencia. No autoriza divulgar información médica.";
+  const ya = guardada || p.originales.some(a => a.consulta_id === p.consultaId && a.nombre.startsWith("firma-presencial-" + tipo + "-"));
+  if (ya) return <p role="status" className="flex items-center gap-2 text-sm text-ok-texto">
+    <FileCheck2 size={17}/>{motivosFirma[tipo]} · Original independiente en los archivos de esta consulta.</p>;
+  return <details className="rounded-xl border bg-card p-3 text-sm">
+    <summary className="cursor-pointer font-semibold"><ShieldCheck className="mr-2 inline size-4 text-primary"/>
+      {previo ? "Antes del examen · Explicación y autorización" : "Solo acreditar asistencia por separado"}
+    </summary>
+    <div className="mt-3 space-y-3">
+      {previo ? <>
+        <p>Explica el examen antes de realizarlo y respeta la decisión de la persona. Si ya autorizó el examen, puede confirmar lo explicado con la firma final en Conclusiones. Usa esta firma previa solo si necesitas un original independiente.</p>
+        <label className="block">Precisiones sobre la exploración (opcional)
+          <textarea rows={2} maxLength={MAX_NOTA_EXAMEN} value={nota}
+            onChange={e => editar(e.target.value.replace(/[\r\n\t]+/g, " "))}
+            className="mt-1 block w-full rounded-lg border bg-background p-2" />
+        </label>
+      </> : <p>Este registro independiente no firma la historia clínica ni el informe. Para firmar todas las hojas juntas, usa la opción de cierre.</p>}
+      {completo ? <p className="whitespace-pre-line rounded-lg bg-muted p-3">{texto}</p>
+        : <p role="alert" className="text-alerta-texto">Revisa el nombre, la cédula, el profesional a cargo y el tipo de atención.</p>}
+      <SolicitarFirma motivo={tipo} etiqueta={previo ? "Solicitar consentimiento previo" : "Firmar solo asistencia"}
+        antes={p.antes} deshabilitado={p.ocupado || !completo}
+        contexto={() => JSON.stringify([p.orgId,p.trabajadorId,p.consultaId,tipo,texto])} lectura={texto}
+        confirmar={async firma => {
+          const archivo = await constanciaPrivada(tipo,texto,firma,p.consultaId);
+          await subirAdjunto(crearClienteNavegador(),{ orgId:p.orgId, trabajadorId:p.trabajadorId, consultaId:p.consultaId,
+            descripcion:motivosFirma[tipo]+" · Firma presencial · "+firma.numero+(previo?" · "+p.consultaId:"") }, archivo);
+          anotar(true);
+          router.refresh();
+        }}/>
+    </div>
+  </details>;
 }

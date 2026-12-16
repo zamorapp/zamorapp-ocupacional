@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { salir } from "@/components/app/acciones";
 import { crearClienteServidor } from "@/lib/supabase/server";
-import { TIPOS_SOLICITUD_SEGURIDAD, type AlcanceColaborador, type ConsultaColaborador, type MotivoColaborador, type TrabajadorColaborador } from "@/lib/colaboracion";
+import { hoyCaracas } from "@/lib/fecha";
+import { CamposSolicitudSeguridad } from "./solicitud-seguridad";
+import { type AlcanceColaborador, type ConsultaColaborador, type MotivoColaborador, type TrabajadorColaborador } from "@/lib/colaboracion";
 import { firmarConsultaRemota, guardarConsultaRemota, solicitarDesdeSeguridad } from "./acciones";
 import { CamposDocumentos, type BorradorDocumentos } from "./campos-documentos";
 
@@ -10,7 +12,7 @@ const boton = "rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-prim
 const mensajes: Record<string, string> = {
   "consulta-error": "No se guardó la consulta. Revisa los campos y confirma que el trabajador siga en tu ámbito.",
   "consulta-ok": "Consulta guardada.",
-  "solicitud-error": "No se registró la solicitud. Revisa el tipo y el detalle.",
+  "solicitud-error": "No se registró la solicitud. Revisa tu asignación, el tipo, las fechas y el detalle.",
   "solicitud-ok": "Solicitud registrada para el servicio médico.",
   "firma-incompleta": "Completa tu nombre, cédula, número MPPS y firma en Perfil profesional.",
   "firma-error": "No se pudo firmar esta consulta. Revisa tu asignación.",
@@ -88,11 +90,9 @@ export default async function Colaboracion({ searchParams }: { searchParams: Pro
       )}
       {alcance?.rol === "seguridad" && (
         <>
-        <form action={solicitarDesdeSeguridad} className="space-y-4 rounded-xl border bg-card p-4">
+        <form key={alcance.id} action={solicitarDesdeSeguridad} className="space-y-4 rounded-xl border bg-card p-4">
           <input type="hidden" name="alcance" value={alcance.id} />
-          <label className="block space-y-1"><span>Tipo de solicitud</span><select name="tipo" className={campo}>{TIPOS_SOLICITUD_SEGURIDAD.map((tipo) => <option key={tipo}>{tipo}</option>)}</select></label>
-          <label className="block space-y-1"><span>Detalle de la solicitud</span><textarea className={campo} name="detalle" minLength={3} maxLength={1600} required rows={5} aria-describedby="detalle-seguridad" /></label>
-          <p id="detalle-seguridad" className="text-sm text-muted-foreground">Indica a quién o a qué período se refiere. Evita incluir diagnósticos o resultados clínicos.</p>
+          <CamposSolicitudSeguridad key={solicitudes[0]?.id ?? "primera"} hoy={hoyCaracas()} campo={campo} />
           <button className={boton}>Enviar solicitud</button>
         </form>
         <section className="space-y-2">

@@ -306,12 +306,12 @@
 .doc-hoja-compacta .doc-examen > div + div > div:first-child {
   margin-top: 0.25rem;
 }
-.doc-hoja-compacta .doc-area-firma {
-  height: 2.5rem;
-}
-.doc-hoja-compacta .doc-casilla-sello {
-  height: 3.5rem;
-}
+.doc-hoja-compacta .doc-area-firma { height: 2.5rem; }
+.doc-hoja-compacta .doc-casilla-sello { height: 3.5rem; }
+/* Solo crecen las imágenes del profesional. La línea del trabajador y los
+   espacios para completar a mano conservan su altura original. */
+.doc-hoja-compacta [data-prueba="firma-medico"] .doc-area-firma:has(img) { height: 5rem; }
+.doc-hoja-compacta [data-prueba="firma-medico"] .doc-casilla-sello:has(img) { height: 7rem; }
 /* El consentimiento firmado forma parte del cierre de la consulta. */
 .doc-hoja-compacta:has([data-consentimiento]) .doc-titulo { margin-block: 0.25rem; }
 .doc-hoja-compacta:has([data-consentimiento]) .doc-ficha { margin-bottom: 0.25rem; }

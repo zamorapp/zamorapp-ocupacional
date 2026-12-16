@@ -6,12 +6,14 @@ import { CompletarRecipe } from "../../completar-recipe";
 import { opcionesDe, revisionDeUrl } from "@/lib/documentos-opciones";
 import { OpcionesImpresion } from "../../opciones";
 import { FirmaEnDocumento } from "@/components/firma/documento";
-import { anexosDisponibles, rutaFirmaConjunta, seleccionFirma, type TipoAnexoFirma } from "@/lib/anexos-firma";
+import { anexosDisponibles, rutaFirmaConjunta, seleccionFirma, rutaCierreFirma } from "@/lib/anexos-firma";
 import { SelectorFirmas } from "../../selector-firmas";
 import { BarraImpresion } from "../../barra";
-import { accesoInformePrivado, materialClinico } from "@/lib/material-informe-servidor";
+import { permiteOriginal, rutaConAsistencia } from "@/lib/material-informe";
+import { ConAsistencia } from "../../asistencia-original";
+import { accesoInformePrivado, materialClinico, originalesDeHistoria } from "@/lib/material-informe-servidor";
 import { proximaEvaluacionDeConsulta } from "@/lib/alertas";
-import { AvisosInforme } from "../../material-consulta";
+import { AvisosInforme, OriginalesClinicos } from "../../material-consulta";
 import { ConstanciaAtencion, Informe, Referencia } from "../../documentos";
 import { TIPOS } from "../../tipos";
 import { ControlTension, PlanAlimentacion } from "../../indicaciones";
@@ -25,11 +27,11 @@ import { leerCambios } from "@/lib/cambios-hoja";
 import { conVersion } from "@/lib/hojas-version";
 import { versionesHojas } from "@/lib/hojas-version-servidor";
 import { crearClienteServidor } from "@/lib/supabase/server";
+import { describirAnexo, AnexoClinico } from "../../anexos-clinicos";
+import { examenDeDocumento } from "@/lib/consentimiento-informe";
 
 
-type Props = { params: Promise<{ tipo: string; id: string }>; searchParams: Promise<{ dx?: string; sin?: string; copia?: string; dias?: string; plan?: string; tema?: string; dieta?: string; c?: string; rev?: string; borrador?: string; version?: string; items?: string; clinica?: string; firmar?: string }> };
-
-const describir = (tipo: TipoAnexoFirma) => ({ tipo, titulo: TIPOS[tipo].titulo });
+type Props = { params: Promise<{ tipo: string; id: string }>; searchParams: Promise<{ dx?: string; sin?: string; copia?: string; dias?: string; plan?: string; tema?: string; dieta?: string; c?: string; rev?: string; borrador?: string; version?: string; items?: string; clinica?: string; firmar?: string; asistencia?: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { tipo } = await params;
@@ -49,6 +51,8 @@ export default async function Imprimir({ params, searchParams }: Props) {
   const consulta = await searchParams;
   const { dx, sin, copia, dias, plan, tema, dieta, c, rev } = consulta;
   const rutaConjunta = rutaFirmaConjunta(tipo, consulta);
+  const conActa = permiteOriginal(tipo, consulta);
+  if (consulta.asistencia !== undefined && !conActa) notFound();
   if (consulta.firmar !== undefined && !rutaConjunta) notFound();
   const t = TIPOS[tipo as keyof typeof TIPOS];
   if (!t) notFound();
@@ -86,15 +90,25 @@ export default async function Imprimir({ params, searchParams }: Props) {
     ? await proximaEvaluacionDeConsulta(sesion.orgId, d.trabajador.id, id)
     : null;
   const material = tipo === "informe" && consulta.clinica === "1" && privada && sesion.orgId
-    ? await materialClinico(sesion.orgId, d)
+    ? await materialClinico(sesion.orgId, d, conActa)
     : null;
+  if (conActa) {
+    if (!puedeFirmar || !material?.actaAsistencia || material.incompleto || d.impreso.historica) notFound();
+    return <ConAsistencia key={JSON.stringify([id, datos.revision, material.actaAsistencia])} volver={`/atencion/${id}`}
+      titulo={`Informe y comprobante de asistencia · ${d.trabajador.nombre}`} url={material.actaAsistencia}>
+      <div id="panel-fotos" className="mx-auto max-w-[216mm] print:hidden" />
+      <Informe d={d} material={material} identificar={false} proxima={proxima} />
+    </ConAsistencia>;
+  }
+  const originales = puedeFirmar && !material && !d.impreso.historica && (tipo === "informe" || tipo === "atencion")
+    ? await originalesDeHistoria(sesion, d.trabajador.id, [d], tipo) : [];
   const faltan = tipo === "recipe" ? faltantesRecipe(d) : [];
   const disponibles = rutaConjunta && puedeFirmar && material && !material.incompleto && !d.impreso.historica
     ? anexosDisponibles(d, faltantesRecipe(d).length === 0)
     : [];
   const seleccion = seleccionFirma(consulta.firmar, disponibles);
   if (!seleccion) notFound();
-  const anexos = seleccion.map(describir);
+  const anexos = seleccion.map(describirAnexo);
   // Dieta y bienestar: la versión propia del servicio, con los cambios de esta consulta encima
   const versiones = tipo === "dieta" || tipo === "bienestar" ? await versionesHojas(await crearClienteServidor()) : null;
   const trabajador = !anexos.length && !consulta.borrador && esDocTrabajador(tipo) && sesion.clinico && !sesion.demo && sesion.rol !== "enfermeria" ? { consultaId: id, tipo, version, servicio: d.org.nombre || sesion.organizacion } : null;
@@ -103,13 +117,18 @@ export default async function Imprimir({ params, searchParams }: Props) {
     <div className="min-h-dvh bg-neutral-100 print:bg-white">
       <BarraImpresion key={JSON.stringify([id, consulta, datos.revision])} volver={consulta.borrador ? "/borradores" : `/atencion/${id}`} titulo={`${t.titulo} · ${d.trabajador.nombre}`} bloqueado={faltan.length > 0 || material?.incompleto} trabajador={trabajador} anexosFirma={anexos} />
       {puedeFirmar && !material && tipo === "informe" && <p className="mx-auto mb-3 max-w-[216mm] print:hidden">
-        <Link className="font-semibold underline" prefetch={false} href={`/imprimir/informe/${id}?clinica=1&firmar=atencion`}>Abrir informe y constancia para firma del trabajador</Link>
+        <Link className="font-semibold underline" prefetch={false} href={rutaCierreFirma(id)}>Revisar informe, historia de esta atención y constancia para una sola firma</Link>
       </p>}
       {material && d.datos.estado !== "firmada" && <p className="mx-auto mb-2 max-w-[216mm] rounded border bg-white p-3 text-sm print:hidden">
         Para pedir la firma del trabajador en este informe, primero firma la consulta como profesional.
       </p>}
+      <OriginalesClinicos originales={originales} paraConstancia={tipo === "atencion"} />
       {material && <AvisosInforme material={material} />}
-      {disponibles.length > 0 && <SelectorFirmas key={JSON.stringify([id, consulta, datos.revision])} disponibles={disponibles.map(describir)} elegidos={anexos} />}
+      {material?.asistenciaDisponible && !anexos.length && <Link href={rutaConAsistencia(id)} prefetch={false}
+        className="mx-auto mb-3 block max-w-[216mm] rounded-lg bg-white p-3 text-sm font-semibold text-teal-900 underline print:hidden">
+        Ver informe con constancia original de asistencia adjunta
+      </Link>}
+      {disponibles.length > 0 && <SelectorFirmas key={JSON.stringify([id, consulta, datos.revision])} disponibles={disponibles.map(describirAnexo)} elegidos={anexos} />}
       {material && <div id="panel-fotos" className="mx-auto max-w-[216mm] print:hidden" />}
       {faltan.length > 0 ? (
         <CompletarRecipe {...await datosCompletarRecipe(d)} />
@@ -117,7 +136,7 @@ export default async function Imprimir({ params, searchParams }: Props) {
         <>
           {puedeFirmar && !material?.incompleto && (tipo !== "informe" || !!material) && tipo !== "orden" && tipo !== "oam" &&
             <FirmaEnDocumento key={JSON.stringify([tipo,id,consulta,d.datos.revision])} consulta={id} tipo={tipo} revision={d.datos.revision ?? 1}
-              org={sesion.orgId!} trabajador={d.trabajador.id} nombre={d.trabajador.nombre} fecha={d.datos.fecha} titulo={t.titulo} anexos={anexos} />}
+              examen={examenDeDocumento(d)} org={sesion.orgId!} trabajador={d.trabajador.id} nombre={d.trabajador.nombre} fecha={d.datos.fecha} titulo={t.titulo} anexos={anexos} />}
           <OpcionesImpresion disponibles={opcionesDe(tipo)} copia={tipo === "constancia" ? d.copia : undefined} revision={base.impreso.revision} />
           {tipo === "atencion" && d.datos.diagnosticos.length > 0 && (
             <div className="mx-auto -mt-3 mb-4 flex max-w-[216mm] justify-end px-1 text-sm print:hidden">
@@ -135,16 +154,11 @@ export default async function Imprimir({ params, searchParams }: Props) {
             : tipo === "informe" ? <Informe d={d} material={material} proxima={proxima} firmaConjunto={anexos.length > 0} />
             : tipo === "informe-trabajador" ? <Informe d={d} variante="trabajador" proxima={proxima} />
             : <t.Componente d={d} />}
-          {anexos.map(({ tipo, titulo }) => {
-            const Anexo = TIPOS[tipo].Componente;
-            return (
-              <section key={tipo} data-firma-anexo={tipo} data-titulo-firma={titulo} aria-label={titulo}>
-                {tipo === "informe-trabajador"
-                  ? <Informe d={{ ...d, copia: false }} variante="trabajador" firmaConjunto proxima={proxima} />
-                  : <Anexo d={{ ...d, copia: false }} firmaConjunto />}
-              </section>
-            );
-          })}
+          {anexos.map(({ tipo, titulo }) => (
+            <section key={tipo} data-firma-anexo={tipo} data-titulo-firma={titulo} aria-label={titulo}>
+              <AnexoClinico tipo={tipo} d={d} proxima={proxima} consentimiento={material?.consentimiento} />
+            </section>
+          ))}
         </>
       )}
     </div>

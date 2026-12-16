@@ -10,6 +10,8 @@ import { crearClienteServidor } from "@/lib/supabase/server";
 import { BarraImpresion } from "../../barra";
 import { OpcionesImpresion } from "../../opciones";
 import { HistoriaClinica } from "../hoja-historia";
+import { originalesDeHistoria } from "@/lib/material-informe-servidor";
+import { OriginalesClinicos } from "../../material-consulta";
 
 export const metadata: Metadata = { title: "Historia clínica" };
 export const dynamic = "force-dynamic";
@@ -38,7 +40,9 @@ export default async function Historia({ params, searchParams }: { params: Promi
   const orden = [...lista].reverse();
   const completas: (ConsultaCompleta | null)[] = [];
   for (let i = 0; i < orden.length; i += 10) completas.push(...(await Promise.all(orden.slice(i, i + 10).map((c) => obtenerConsulta(c.id)))));
-  const base = lista[0] ? await obtenerDocumento(lista[0].id) : null;
+  const [base, originales] = await Promise.all([
+    lista[0] ? obtenerDocumento(lista[0].id) : null, originalesDeHistoria(sesion, id, completas),
+  ]);
   const volver = `/pacientes/${id}`;
   const titulo = `Historia clínica · ${t.nombres} ${t.apellidos}`;
 
@@ -55,6 +59,7 @@ export default async function Historia({ params, searchParams }: { params: Promi
   return (
     <div className="min-h-dvh bg-neutral-100 print:bg-white">
       <BarraImpresion volver={volver} titulo={titulo} />
+      <OriginalesClinicos originales={originales} />
       <OpcionesImpresion disponibles={consultas.length > 1 ? OPCIONES : OPCIONES.filter((o) => o !== "riesgos")} />
       <HistoriaClinica
         d={{ ...base, sin: opcionesDeUrl(sin) }}

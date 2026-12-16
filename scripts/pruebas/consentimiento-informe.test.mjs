@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createJiti } from "jiti";
 
-const { camposCompletos, destinoConsentimiento } =
+const { camposCompletos, destinoConsentimiento, consentimientoExamen, examenDeDocumento } =
   await createJiti(import.meta.url).import("../../src/lib/consentimiento-informe.ts");
 const { decisionValida, rotuloDecision, MAX_RESULTADOS } =
   await createJiti(import.meta.url).import("../../src/lib/resultados-firma.ts");
@@ -19,7 +19,21 @@ test("Solo resultados escritos, con decisión explícita y sin presuponer un sí
   assert.match(rotuloDecision(true), /únicamente/);
 });
 
-test("Para firmar el consentimiento al pie se requieren las cuatro explicaciones del profesional", () => {
+test("El texto de lectura toma la evaluación y el profesional de la ficha sin exigir cuatro respuestas", () => {
+  const d = { medicoDatos: { nombre_completo: "Profesional ficticio", cedula: "DEMO", mpps: "PRUEBA" },
+    motivo: { nombre: "Prevacacional" }, empresa: { razon_social: "Empresa ficticia" } };
+  const examen = examenDeDocumento(d);
+  const plantilla = consentimientoExamen(examen);
+  assert.ok(camposCompletos(plantilla));
+  assert.match(plantilla[0], /Prevacacional.*Profesional ficticio.*DEMO.*PRUEBA.*riesgos de mi trabajo/);
+  assert.match(plantilla[3], /no incluye.*terceros/);
+  assert.ok(camposCompletos(consentimientoExamen(examen, "Observación opcional")));
+  assert.equal(camposCompletos(consentimientoExamen(examen, "\u202e")), false);
+  assert.equal(camposCompletos(consentimientoExamen({ ...examen, profesional: "" })), false);
+  assert.doesNotMatch(consentimientoExamen(examenDeDocumento({ ...d, empresa: { es_particular: true } }))[0], /trabajo/);
+});
+
+test("El motor de impresión rechaza texto incompleto, oculto o desbordado", () => {
   const ejemplo = ["Finalidad", "Beneficios y riesgos", "Alternativas", "Destinatarios"];
   assert.ok(camposCompletos(ejemplo));
   for (const rechazo of [null, [], Array(4), Array(4).fill("\u200B".repeat(4)), Array(4).fill("...."), ejemplo.slice(1), [...ejemplo, "otro"], ["   ", ...ejemplo.slice(1)],

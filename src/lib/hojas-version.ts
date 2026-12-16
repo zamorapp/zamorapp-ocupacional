@@ -5,6 +5,7 @@
 import { BOTONES_BIENESTAR, TEMAS } from "@/lib/bienestar";
 import { DIETAS, dietaDe } from "@/lib/dietas";
 import type { Cambios } from "@/lib/cambios-hoja";
+import { AREAS_PREVENCION } from "./prevencion-salud";
 
 export type Versiones = Record<string, Cambios>;
 export type HojaEditable = { codigo: string; tipo: "dieta" | "bienestar"; clave: string; nombre: string };
@@ -67,6 +68,7 @@ export const AREAS_BIENESTAR: { titulo: string; claves: string[] }[] = [
   { titulo: "Sueño", claves: ["sueno", "insomnio"] },
   { titulo: "Estilo de vida", claves: ["vida-sana"] },
   { titulo: "Para gerentes y supervisores", claves: ["gerentes"] },
+  ...AREAS_PREVENCION,
 ];
 // Ningún tema queda sin área (si se agrega uno nuevo, sale en «Otros»)
 export const areasBienestar = () => {

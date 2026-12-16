@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { fraseUsada, quitarFrase, sumarFrase } from "@/lib/frases";
 import type { Item } from "@/lib/listas";
 import { agruparPorCategoria, nombreLegible } from "@/lib/recomendaciones-categorias";
+import { coincideRecomendacion, opcionesRecomendacion } from "@/lib/recomendaciones-evaluacion";
 import { cn } from "@/lib/utils";
 import { TextoDictado } from "./dictado";
 
@@ -19,27 +20,33 @@ type Props = {
   filas?: number;
   /** Recomendaciones de empresa y trabajador: además de las del motivo, botones por categoría (columna, HTA…) y buscador */
   categorias?: boolean;
+  empresa?: boolean;
 };
 
-// "PRE,PER" → ["PRE","PER"]; vacío = sirve para cualquier motivo
-const motivosDe = (i: Item) => (i.grupo ?? "").split(",").map((x) => x.trim().toUpperCase()).filter(Boolean);
-
 // Campo de texto con un stock de frases frecuentes: un clic pega la frase, otro la quita
-export function TextosFrecuentes({ etiqueta, items, motivoCodigo, motivoNombre, valor, onChange, filas = 4, categorias }: Props) {
+export function TextosFrecuentes(props: Props) {
+  // Al cambiar de evaluación se restablece el filtro. El texto vive en el editor.
+  return <Frases key={props.motivoCodigo || props.motivoNombre} {...props} />;
+}
+
+function Frases({ etiqueta, items, motivoCodigo, motivoNombre, valor, onChange, filas = 4, categorias, empresa }: Props) {
   const [verTodos, setVerTodos] = useState(false);
   const [abierta, setAbierta] = useState<string | null>(null);
   const [buscar, setBuscar] = useState("");
-  const codigo = motivoCodigo?.toUpperCase() ?? null;
-
-  const delMotivo = codigo ? items.filter((i) => motivosDe(i).includes(codigo)) : [];
-  const generales = items.filter((i) => motivosDe(i).length === 0);
-  const otros = items.filter((i) => !delMotivo.includes(i) && !generales.includes(i));
-  const visibles = [...delMotivo, ...generales, ...(verTodos ? otros : [])];
-
   const texto = (i: Item) => (i.texto || i.nombre).trim();
   // Una frase puede tener varias líneas (recomendaciones completas): se marca, suma y quita como bloque
   const usado = (i: Item) => fraseUsada(valor, texto(i));
   const alternar = (i: Item) => onChange(usado(i) ? quitarFrase(valor, texto(i)) : sumarFrase(valor, texto(i)));
+  const { sugeridas: delMotivo, comunes, elegidas, otras } = opcionesRecomendacion(
+    items, { codigo: motivoCodigo, nombre: motivoNombre }, usado, empresa,
+  );
+  const visibles = [...delMotivo, ...elegidas, ...comunes, ...(verTodos ? otras : [])];
+  const ampliar = (otras.length > 0 || verTodos) && (
+    <button type="button" aria-expanded={verTodos} onClick={() => { setVerTodos(!verTodos); setAbierta(null); }}
+      className="rounded-md px-2 py-1 text-left text-xs font-medium text-primary hover:bg-primary/10">
+      {verTodos ? "Volver a esta evaluación" : `Ver otras ${etiqueta === "Conclusiones" ? "conclusiones" : "recomendaciones"} (${otras.length})`}
+    </button>
+  );
 
   const Chip = ({ i, sugerido }: { i: Item; sugerido: boolean }) => (
     <button
@@ -63,20 +70,25 @@ export function TextosFrecuentes({ etiqueta, items, motivoCodigo, motivoNombre, 
   );
 
   if (categorias && items.length > 0) {
-    const grupos = agruparPorCategoria(items);
-    const q = buscar.trim().toLowerCase();
-    const halladas = q ? items.filter((i) => `${i.nombre} ${i.texto ?? ""}`.toLowerCase().includes(q)) : [];
+    const grupos = agruparPorCategoria([...comunes, ...(verTodos ? otras : [])]);
+    const q = buscar.trim();
+    const halladas = q ? [...visibles, ...(verTodos ? [] : otras)].filter((i) => coincideRecomendacion(i, q)) : [];
     const grupo = grupos.find((g) => g.categoria === abierta);
     return (
       <div className="space-y-2">
         <Label>{etiqueta}</Label>
         <div className="space-y-2 rounded-lg border bg-muted/30 p-2.5">
-          {delMotivo.length > 0 && (
+          {empresa && <p className="text-xs text-muted-foreground">Para la empresa, conserva solo medidas funcionales. Revisa los textos del catálogo antes de emitir y retira los datos clínicos.</p>}
+          {!q && delMotivo.length > 0 && (
             <div>
               <p className="mb-1.5 text-xs text-muted-foreground">Sugeridas para <b className="text-foreground">{motivoNombre}</b></p>
               <div className="flex flex-wrap gap-1.5">{delMotivo.map((i) => <Chip key={i.id} i={i} sugerido />)}</div>
             </div>
           )}
+          {!q && elegidas.length > 0 && <div className="flex flex-wrap gap-1.5">
+            <span className="self-center text-xs text-muted-foreground">También elegidas</span>
+            {elegidas.map(i => <Chip key={i.id} i={i} sugerido={false} />)}
+          </div>}
           <div className="relative">
             <Search className="pointer-events-none absolute top-2 left-2.5 size-3.5 text-muted-foreground" />
             <input
@@ -91,11 +103,14 @@ export function TextosFrecuentes({ etiqueta, items, motivoCodigo, motivoNombre, 
           </div>
           {q ? (
             halladas.length
-              ? <div className="flex flex-wrap gap-1.5">{halladas.map((i) => <Chip key={i.id} i={i} sugerido={false} />)}</div>
-              : <p className="text-xs text-muted-foreground">Nada con «{buscar.trim()}». Escríbela abajo o agrégala en Configuración › Datos clínicos.</p>
+              ? <div className="space-y-2">
+                  {halladas.some(i => otras.includes(i)) && <p className="text-xs text-muted-foreground">La búsqueda incluye otros motivos de consulta. Verifica cada texto antes de usarlo.</p>}
+                  <div className="flex flex-wrap gap-1.5">{halladas.map(i => <Chip key={i.id} i={i} sugerido={delMotivo.includes(i)} />)}</div>
+                </div>
+              : <p className="text-xs text-muted-foreground">Sin coincidencias en el catálogo. Puedes escribirla abajo.</p>
           ) : (
             <>
-              <div className="-mx-2.5 flex gap-1.5 overflow-x-auto px-2.5 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0" role="group" aria-label="Categorías">
+              {grupos.length > 0 && <div className="-mx-2.5 flex gap-1.5 overflow-x-auto px-2.5 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0" role="group" aria-label="Categorías">
                 {grupos.map((g) => {
                   const usadas = g.items.filter(usado).length;
                   const activa = abierta === g.categoria;
@@ -116,7 +131,7 @@ export function TextosFrecuentes({ etiqueta, items, motivoCodigo, motivoNombre, 
                     </button>
                   );
                 })}
-              </div>
+              </div>}
               {grupo && (
                 <div className="flex flex-wrap gap-1.5 border-t pt-2">
                   {grupo.items.map((i) => <Chip key={i.id} i={i} sugerido={delMotivo.includes(i)} />)}
@@ -124,6 +139,7 @@ export function TextosFrecuentes({ etiqueta, items, motivoCodigo, motivoNombre, 
               )}
             </>
           )}
+          {ampliar}
         </div>
         <TextoDictado id={`frecuentes-${etiqueta}`} valor={valor} filas={filas} onChange={onChange} placeholder="Elige recomendaciones arriba, escribe o dicta" />
       </div>
@@ -136,15 +152,11 @@ export function TextosFrecuentes({ etiqueta, items, motivoCodigo, motivoNombre, 
       {items.length > 0 && (
         <div className="rounded-lg border bg-muted/30 p-2.5">
           {delMotivo.length > 0 && (
-            <p className="mb-1.5 text-xs text-muted-foreground">Frecuentes para <b className="text-foreground">{motivoNombre}</b> y generales</p>
+              <p className="mb-1.5 text-xs text-muted-foreground">Frecuentes para <b className="text-foreground">{motivoNombre}</b></p>
           )}
           <div className="flex flex-wrap gap-1.5">
             {visibles.map((i) => <Chip key={i.id} i={i} sugerido={delMotivo.includes(i)} />)}
-            {otros.length > 0 && (
-              <button type="button" onClick={() => setVerTodos(!verTodos)} className="px-2 py-1 text-xs text-primary hover:underline">
-                {verTodos ? "Ver menos" : `+${otros.length} de otros motivos`}
-              </button>
-            )}
+            {ampliar}
           </div>
         </div>
       )}
