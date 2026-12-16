@@ -1835,6 +1835,10 @@ test("la nube cambió y esta versión no la entiende: se avisa que hay que actua
   nube.estado.caida = false;
   await nubeObj.comprobar();
   assert.equal(nubeObj.enLinea, true);
+  // La entrada del ensayo anterior puede seguir descargando la instantánea.
+  // Esperar también el ciclo encadenado antes de simular la incompatibilidad.
+  await replicaObj.enCurso;
+  await replicaObj.otraVuelta;
   let e = await pedir("/zamorapp/estado", { cabeceras: { "X-Zamorapp-Control": CONTROL } });
   assert.equal(e.json.actualizar, false);
   nube.estado.migradaPorDelante = true;

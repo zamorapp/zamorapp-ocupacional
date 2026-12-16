@@ -6,5 +6,8 @@
 /.env
 /.env.local
 /.claude
-/supabase
+/supabase/*
+!/supabase/datos
+/supabase/datos/*
+!/supabase/datos/cie10.json
 /scripts
