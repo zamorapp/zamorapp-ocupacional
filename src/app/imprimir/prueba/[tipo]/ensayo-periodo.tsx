@@ -37,7 +37,7 @@ export async function EnsayoPeriodo({ caso, tema }: { caso?: string; tema?: stri
     <Reimpresion copias={[copia]} consulta={filas[0].id} revision={2} enEditor />
   </main>;
   const material = caso === "original" || caso === "incompleto" || caso === "anexos";
-  const imagen = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=","base64");
+  const imagen = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAACAAAAAUCAIAAABj86gYAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAK0lEQVQ4jWMQbamiKWIYtaBlNIiqRlOR6GhGqxotKkRHS9OW0QpHFG8YAACeqK+f8SQ6YgAAAABJRU5ErkJggg==","base64");
   const foto = "data:image/png;base64," + imagen.toString("base64");
   const pdf = async () => {
     const { PDFDocument } = await import("pdf-lib");
