@@ -40,7 +40,9 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # Fijar la versión y el SHA-256 de win-x64/node.exe juntos al actualizar Node.
+          # El caché de Windows puede traer una revisión anterior incluso después de publicar un parche.
+          node-version: "22.24.0"
           cache: npm
 
       - name: Motor local (PostgreSQL portátil, PostgREST y Node)
@@ -58,6 +60,11 @@ jobs:
           if (-not $exe) { throw "No se encontró postgrest.exe en el zip" }
           Copy-Item $exe.FullName "$r/postgrest/postgrest.exe"
           Copy-Item (Get-Command node).Source "$r/node/node.exe"
+          # https://nodejs.org/dist/v22.24.0/SHASUMS256.txt
+          $shaNode = "f691be7921d1e32d13307f3ed4ef16958d2ea36b69586c5a51043cbd220ca825"
+          if ((Get-FileHash -LiteralPath "$r/node/node.exe" -Algorithm SHA256).Hash -ne $shaNode) {
+            throw "El motor de Windows no coincide con el binario oficial de Node revisado."
+          }
           & "$r/pgsql/bin/postgres.exe" --version
           & "$r/postgrest/postgrest.exe" --version
 
@@ -642,7 +649,11 @@ jobs:
           gh release download --repo $repo --pattern componentes.txt --dir previa-componentes 2>$null
           $anterior = (Get-Content previa-componentes/componentes.txt -Raw -ErrorAction SilentlyContinue)
           $global:LASTEXITCODE = 0
-          $usarLiviano = $anterior -and ($anterior.Trim() -eq $env:COMPONENTES)
+          # Si se retiró la última publicación, algún equipo puede tener componentes
+          # distintos de la estable anterior. Ofrecer a todos el instalador completo.
+          $ultimaEstable = gh release list --repo $repo --limit 1 --exclude-drafts --json isLatest --jq '.[0].isLatest'
+          $usarLiviano = ($LASTEXITCODE -eq 0) -and ($ultimaEstable -eq 'true') -and $anterior -and ($anterior.Trim() -eq $env:COMPONENTES)
+          $global:LASTEXITCODE = 0
           Write-Host "Componentes: antes '$anterior' · ahora '$env:COMPONENTES' → actualización $(if ($usarLiviano) { 'liviana' } else { 'completa' })"
           # Rutas absolutas y verificadas: la publicación de la 0.1.191 falló con «no matches found for
           # `componentes.txt`» (gh no encontró el archivo y no se publicó nada)
