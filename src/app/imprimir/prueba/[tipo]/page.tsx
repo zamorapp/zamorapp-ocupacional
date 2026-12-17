@@ -3,6 +3,7 @@ import { ConAsistencia } from "../../asistencia-original";
 import { EnviarTrabajador } from "../../enviar-trabajador";
 import { Constancia, Informe } from "../../documentos";
 import { cambiarFrases, prevencionParaConsulta } from "@/lib/recomendaciones-diagnostico";
+import { CODIGOS_ORIENTACION, ORIENTACIONES } from "@/lib/orientaciones-contextuales";
 import { ProbarPrevencion } from "./probar-prevencion";
 import { EnsayoEvolucion } from "./ensayo-evolucion";
 import { SelectorFirmas } from "../../selector-firmas";
@@ -98,6 +99,32 @@ export default async function PruebaImpresion({ params, searchParams }: Props) {
       diagnosticos:d.datos.diagnosticos.slice(0,1), antecedentes:[],habitos:[],conclusiones:"", recomendacionesEmpresa:"", recomendacionesTrabajador:""
     });
     if (tipo === "prevencion-informe" || tipo === "prevencion-empresa") {
+      // Casos fijos para revisar los PDF por destinatario, sin consultar fichas reales.
+      const k = CODIGOS_ORIENTACION.find(id => id === caso);
+      if (k) {
+        const pauta = ORIENTACIONES[k];
+        const particular = tema === "particular";
+        if (pauta.publico === "soloMedico" || (particular && tipo === "prevencion-empresa") ||
+            (!particular && pauta.publico !== "adulto")) notFound();
+        const edad = pauta.publico === "neonatal" ? 0 : pauta.publico === "familia" ? 6 : 38;
+        if (particular) {
+          d.empresa = documentoDePrueba("particular").empresa;
+          d.trabajador.empresa = "Pacientes particulares";
+          d.trabajador.cargo = "";
+          d.trabajador.riesgos = {};
+          d.motivo = { nombre: "Consulta médica general", codigo: "CMG", grupo: null };
+          d.trabajador.edad = edad;
+          if (d.extra && edad < 18) d.extra.fecha_nacimiento = edad ? "2020-03-15" : "2026-12-10";
+        }
+        d.datos.diagnosticos = [{ cie10: k, descripcion: pauta.nombresCie[0], sistema: "", origen: "comun", principal: true }];
+        const plan = prevencionParaConsulta({ diagnosticos: d.datos.diagnosticos, laboral: !particular, motivo: d.motivo, edad });
+        const bloque = plan.revisiones.find(r => r.codigo === k)?.bloque;
+        if (!bloque) notFound();
+        const seleccion = cambiarFrases({ empresa: "", trabajador: "", temas: [] }, bloque.frases, true);
+        d.datos.recomendacionesEmpresa = seleccion.empresa;
+        d.datos.recomendacionesTrabajador = seleccion.trabajador;
+        return tipo === "prevencion-empresa" ? <Constancia d={d} soloOriginal /> : <Informe d={d} />;
+      }
       d.datos.diagnosticos = [{ cie10: "K42.9", descripcion: "Hernia umbilical", sistema: "", origen: "comun", principal: true }];
       const plan = prevencionParaConsulta({ diagnosticos: d.datos.diagnosticos, laboral: true, motivo: d.motivo });
       const seleccion = cambiarFrases({ empresa: "", trabajador: "", temas: [] }, plan.bloques.flatMap(b => b.frases), true);

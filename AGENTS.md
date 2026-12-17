@@ -2,6 +2,12 @@
 
 Lee este archivo completo antes de tocar nada. Después lee, en este orden, lo que necesites de `docs/`.
 
+## Orientación por diagnóstico y evaluación · 17 de diciembre de 2026
+
+Distingue buscar un tema y activar una recomendación. Revisa los títulos completos del catálogo, la vigencia, la edad, el ámbito, los motivos y las alarmas en `src/lib/recomendaciones-diagnostico.ts`. Mantén el criterio médico separado del texto seleccionable en `src/lib/orientaciones-contextuales.ts`. Las hojas para la persona o su representante y las medidas funcionales de empresa tienen destinos diferentes. No deduzcas autorización de envío ni ajustes historias cerradas al cambiar una plantilla.
+
+Verifica que las ediciones se aíslen por clave completa al guardar y al leer versiones. Prueba los contraejemplos de `scripts/pruebas/orientaciones-contextuales.test.mjs` y el banco de `scripts/verificar-prevencion.mjs` con datos sintéticos. Revisa las pantallas en tamaños pequeños y grandes y cada PDF final, incluidas las referencias. Mantén la ruta de ensayo deshabilitada en producción.
+
 ## Firma, próxima evaluación y teléfono de envío · 14 de diciembre de 2026
 
 Para el flujo local lee [la guía de cierre y seguimiento](docs/cierre-y-seguimiento.md). La firma nueva se limita a la selección revisada de una consulta. Nunca copies un trazo previo. Comprueba aparte la voluntad de compartir resultados, la copia de asistencia sin datos clínicos, la fecha del control y el número de envío. Distingue un enlace preparado de la entrega efectiva.

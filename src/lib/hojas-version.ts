@@ -18,8 +18,11 @@ export const hojaEditable = (codigo: string | undefined) => HOJAS_EDITABLES.find
 
 // Claves de ?c= que pertenecen a cada hoja. «indicaciones» es de cada paciente: nunca va en la versión.
 const DE_PAUSAS = /^(intro|porque|frec\d+|z\d+[ed]\d+|reglas)$/;
+// Una ficha puede empezar por el nombre completo de otra. Elegir la clave
+// más larga impide que un ajuste pase de una versión a la de otro tema.
+const prefijos = BOTONES_BIENESTAR.map(t => t.clave + "-").sort((a, b) => b.length - a.length);
 export function soloDeLaHoja(h: HojaEditable, cambios: Cambios): Cambios {
-  const propia = (k: string) => k !== "indicaciones" && k !== "saludo" && (h.tipo === "dieta" ? true : h.clave === "pausas" ? DE_PAUSAS.test(k) : k.startsWith(`${h.clave}-`));
+  const propia = (k: string) => k !== "indicaciones" && k !== "saludo" && (h.tipo === "dieta" ? true : h.clave === "pausas" ? DE_PAUSAS.test(k) : prefijos.find(p => k.startsWith(p)) === h.clave + "-");
   return Object.fromEntries(Object.entries(cambios).filter(([k]) => propia(k)));
 }
 
@@ -43,7 +46,11 @@ export function alarmasQuitadas(h: HojaEditable, cambios: Cambios): boolean {
 // Cambios con los que sale una hoja: versión de la organización y, encima, los del paciente (?c=)
 export function conVersion(versiones: Versiones | null | undefined, hoja: { dieta?: string; temas?: string[] }, delPaciente: Cambios = {}): Cambios {
   const codigos = hoja.temas ? hoja.temas.map((t) => `bienestar-${t}`) : [`dieta-${dietaDe(hoja.dieta).clave}`];
-  return Object.assign({}, ...codigos.map((c) => versiones?.[c] ?? {}), delPaciente);
+  const guardados = codigos.map(c => {
+    const h = hojaEditable(c);
+    return h && versiones?.[c] ? soloDeLaHoja(h, versiones[c]) : {};
+  });
+  return Object.assign({}, ...guardados, delPaciente);
 }
 
 // Para el buscador de Bienestar en «Hojas para el paciente»: cada tema en su área

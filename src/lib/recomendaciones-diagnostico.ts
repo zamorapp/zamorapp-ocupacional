@@ -1,11 +1,14 @@
 import { codigoEvaluacion } from "./aptitud-contexto";
 import { temaEvaluacion } from "./recomendaciones-evaluacion";
 import { CLAVES_PREVENCION, PREVENCION, fichaPrevencion, type ClavePrevencion } from "./prevencion-salud";
+import { CODIGOS_ORIENTACION, ORIENTACIONES, compatibleConEdad, identificarOrientacion, normalizarNombre,
+  type CodigoOrientacion } from "./orientaciones-contextuales";
 import type { Referencia } from "./fuentes-prevencion";
 
 type Dx = { cie10?: string | null; descripcion?: string | null };
 type Motivo = { codigo?: string | null; nombre?: string | null };
 export type Coincidencia = {
+  orientacion?: CodigoOrientacion;
   perfil?: ClavePrevencion;
   nivel: "dirigida" | "urgente" | "apoyo" | "revisar";
   nota?: string;
@@ -13,8 +16,7 @@ export type Coincidencia = {
   extra?: string;
 };
 
-const normal = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
-  .replace(/[-_.,:;()\/]+/g, " ").replace(/\s+/g, " ").trim();
+const normal = normalizarNombre;
 const revisar = (nota: string): Coincidencia => ({ nivel: "revisar", nota });
 const dirigida = (perfil: ClavePrevencion, extra?: string): Coincidencia => ({ nivel: "dirigida", perfil, extra });
 const urgente = (nota: string, fuente: Referencia, perfil: ClavePrevencion = "urgente"): Coincidencia =>
@@ -124,7 +126,8 @@ export function clasificarDiagnostico(dx: Dx): Coincidencia {
   const compactar = (v: string) => v.toUpperCase().replace(/\s+/g, "").replace(".", "");
   const codigo = compactar(campo || prefijo?.[1] || "");
   const t = normal(entrada.slice(prefijo?.[0].length ?? 0));
-  if (sinConfirmar.test(t) || /^(?:no|sin|ausencia|familiar)\b/.test(t) || /[?¿]/.test(entrada) || /\b(?:secuela|historial|tratad[ao] previamente|familiar de)\b/.test(t))
+  const orientacion = identificarOrientacion(codigo, t);
+  if ((sinConfirmar.test(t) && orientacion !== "Z032") || /^(?:no|sin|ausencia|familiar)\b/.test(t) || /[?¿]/.test(entrada) || /\b(?:secuela|historial|tratad[ao] previamente|familiar de)\b/.test(t))
     return revisar("Confirma que sea un diagnóstico actual. Parece un antecedente, una negación o un hallazgo por confirmar.");
   if ((campo && !/^[A-Z]\d\d(?:\.?\d{1,2})?$/.test(campo)) || (campo && prefijo && codigo !== compactar(prefijo[1])))
     return revisar("Comprueba el código y la descripción antes de elegir una recomendación.");
@@ -132,11 +135,11 @@ export function clasificarDiagnostico(dx: Dx): Coincidencia {
   for (const [patron, fuente, nota, perfil] of prioridad) {
     if (patron.test(codigo)) return urgente(nota, fuente, perfil);
   }
-  if (codigo === "I80") return { ...revisar("Precisa la localización y descarta trombosis profunda antes de sugerir actividad o compresión. Revisa de inmediato si hay dolor torácico o falta de aire."), fuente: "flebitis" };
-  if (codigo === "F100") return { ...revisar("Valora conciencia y respiración de inmediato. Activa emergencias si no responde o la respiración es anormal."), fuente: "alcohol" };
-  if (codigo === "Y535") return { ...revisar("Revisa el medicamento implicado, la reacción y su gravedad antes de recomendar medidas."), fuente: "reacciones" };
-  if (codigo === "H261") return { fuente: "lesionOcular", ...revisar("Confirma el momento del trauma ocular, la visión y la conducta de oftalmología antes de sugerir medidas de rutina.") };
-  if (/^(?:P508|P835|R95|Z001)$/.test(codigo)) return revisar("Este código requiere revisión pediátrica o perinatal. No se sugieren cuidados de adultos.");
+  if (orientacion === "discordante") return revisar("El código y el texto no concuerdan. Verifica el contexto clínico antes de sugerir cuidados.");
+  if (orientacion) {
+    const p = ORIENTACIONES[orientacion];
+    return { nivel: "revisar", orientacion, nota: p.revisar, fuente: p.fuentes[0] };
+  }
   const esPared = pared.test(t);
   const codigoPared = codigosPared.test(codigo);
   const porTexto = texto.find(([patron]) => patron.test(t));
@@ -259,9 +262,10 @@ const equivalencia = new Map(Object.entries({
   CMS: "CMG", ENF: "CMG", OPS: "PER",
 }));
 
-export type FrasePreventiva = { destino: "empresa" | "puesto" | "casa" | "alarma" | "trabajador"; texto: string };
+export type FrasePreventiva = { destino: "empresa" | "puesto" | "casa" | "alarma" | "trabajador" | "actividades" | "control" | "familia"; texto: string };
 export type BloquePreventivo = {
-  clave: ClavePrevencion | "evaluacion";
+  clave: ClavePrevencion | "evaluacion" | CodigoOrientacion;
+  destinatario?: "Persona" | "Familia o representante";
   nombre: string;
   frases: FrasePreventiva[];
   fichas: string[];
@@ -273,6 +277,46 @@ export function bloquePrevencion(clave: ClavePrevencion, laboral: boolean, extra
   const frases: FrasePreventiva[] = laboral ? p.empresa.map(texto => ({ destino: "empresa", texto })) : [];
   frases.push({ destino: "puesto", texto: p.puesto }, { destino: "casa", texto: p.casa }, { destino: "alarma", texto: p.alarma });
   return { clave, nombre: p.nombre, frases, fuentes: p.fuentes, fichas: [...new Set([fichaPrevencion(clave), ...extras])] };
+}
+
+function bloqueOrientacion(codigo: CodigoOrientacion, laboral: boolean): BloquePreventivo | undefined {
+  const p = ORIENTACIONES[codigo];
+  if (p.publico === "soloMedico") return;
+  const adulto = p.publico === "adulto";
+  const frases: FrasePreventiva[] = [];
+  if (p.publico === "adulto" && laboral) frases.push({ destino: "empresa", texto: p.empresa });
+  frases.push(
+    { destino: adulto ? "actividades" : "control", texto: p.inicio },
+    { destino: adulto ? "casa" : "familia", texto: p.casa },
+    { destino: "alarma", texto: p.alarma },
+  );
+  return { clave: codigo, nombre: p.nombre, frases, fuentes: p.fuentes, fichas: [p.ficha],
+    destinatario: adulto ? "Persona" : "Familia o representante" };
+}
+
+export type RevisionPreventiva = {
+  codigo: CodigoOrientacion;
+  nombre: string;
+  nota: string;
+  fuentes: Referencia[];
+  bloqueo?: string;
+  bloque?: BloquePreventivo;
+};
+
+function revisarOrientaciones(codigos: CodigoOrientacion[], edad: number | null | undefined, laboral: boolean,
+  emergencia: boolean, incompatible: boolean): RevisionPreventiva[] {
+  return codigos.map(codigo => {
+    const p = ORIENTACIONES[codigo];
+    const base = { codigo, nombre: p.nombre, nota: p.revisar, fuentes: p.fuentes };
+    if (p.publico === "soloMedico") return base;
+    if (emergencia) return { ...base, bloqueo: "Prioriza la urgencia. Revisa las pautas cuando la situación esté estable." };
+    if (edad == null || !Number.isInteger(edad) || edad < 0)
+      return { ...base, bloqueo: "Verifica la edad en la ficha antes de seleccionar una orientación." };
+    if (incompatible) return { ...base, bloqueo: "Comprueba la edad y los códigos de esta consulta. Las pautas no son compatibles con el contexto actual." };
+    if (codigos.includes("F100") && codigo !== "F100")
+      return { ...base, bloqueo: "Atiende primero la situación aguda. Revisa después los demás cuidados." };
+    return { ...base, bloque: bloqueOrientacion(codigo, laboral) };
+  });
 }
 
 export function prevencionParaConsulta(datos: {
@@ -290,10 +334,14 @@ export function prevencionParaConsulta(datos: {
   const menor = edad != null && edad < 18;
   if (menor && coincidencias.length) avisos.add("Paciente menor de edad. Individualiza la orientación con su representante, sin aplicar pautas laborales de adultos.");
   if (consultaUrgente && !prioridadClinica) avisos.add("En urgencia o emergencia, prioriza la valoración actual. Elige las recomendaciones tras estabilizar el cuadro.");
-  const soloPrioridad = prioridadClinica || consultaUrgente || menor;
+  const pendientes = [...new Set(coincidencias.flatMap(c => c.orientacion ? [c.orientacion] : []))];
+  const incompatible = pendientes.some(k => !compatibleConEdad(ORIENTACIONES[k], edad));
+  const revisiones = revisarOrientaciones(pendientes, edad, laboral, prioridadClinica || consultaUrgente, incompatible);
+  const inmediata = pendientes.some(k => k === "F100" || k === "I80" || k === "P508");
+  const soloPrioridad = prioridadClinica || consultaUrgente || menor || incompatible || inmediata;
   for (const c of coincidencias) {
-    if (c.nota && (!soloPrioridad || c.nivel === "urgente")) avisos.add(c.nota);
-    if (!c.perfil || (soloPrioridad && c.nivel !== "urgente")) continue;
+    if (c.nota && !c.orientacion && (!soloPrioridad || c.nivel === "urgente")) avisos.add(c.nota);
+    if (incompatible || !c.perfil || (soloPrioridad && c.nivel !== "urgente")) continue;
     const extras = activas.get(c.perfil) ?? [];
     if (c.extra) extras.push(c.extra);
     activas.set(c.perfil, extras);
@@ -305,14 +353,17 @@ export function prevencionParaConsulta(datos: {
   });
   const contexto = Object.hasOwn(contextos, codigo) ? contextos[codigo] : undefined;
   const ficha = temaEvaluacion(motivo);
-  if (!soloPrioridad && contexto && bloques.length) {
+  let evaluacionEnRevision: BloquePreventivo | undefined;
+  if (!soloPrioridad && contexto && (bloques.length || (laboral && revisiones.some(r => r.bloque)))) {
     const frases: FrasePreventiva[] = [{ destino: "trabajador", texto: contexto.trabajador }];
     if (laboral) frases.unshift({ destino: "empresa", texto: contexto.empresa });
-    bloques.push({ clave: "evaluacion", nombre: motivo.nombre || "Según el tipo de evaluación", frases,
-      fichas: ficha ? [ficha] : [], fuentes: codigo === "PREOP" ? ["preoperatorio", "retorno"] : ["retorno", "autocuidado"] });
+    const evaluacion: BloquePreventivo = { clave: "evaluacion", nombre: motivo.nombre || "Según el tipo de evaluación", frases,
+      fichas: ficha ? [ficha] : [], fuentes: codigo === "PREOP" ? ["preoperatorio", "retorno"] : ["retorno", "autocuidado"] };
+    if (bloques.length) bloques.push(evaluacion);
+    else evaluacionEnRevision = { ...evaluacion, destinatario: "Persona" };
   }
   const lecturas = [...new Set(coincidencias.flatMap(c => c.nivel === "revisar" && c.fuente ? [c.fuente] : []))];
-  return { bloques, lecturas, avisos: [...avisos], prioridadClinica, soloPrioridad, conDiagnostico: coincidencias.length > 0 };
+  return { bloques, revisiones, evaluacionEnRevision, inmediata, lecturas, avisos: [...avisos], prioridadClinica, soloPrioridad, conDiagnostico: coincidencias.length > 0 };
 }
 
 export function buscarOtrosPerfiles(busqueda: string, bloques: BloquePreventivo[]) {
@@ -356,12 +407,14 @@ export function alternarTema(temas: string[], clave: string) {
   return temas.length < MAX_FICHAS ? [...temas, clave] : temas;
 }
 
+const deRevision = CODIGOS_ORIENTACION.flatMap(k => bloqueOrientacion(k, true) ?? []);
 const conocidas: FrasePreventiva[] = [
+  ...deRevision.flatMap(b => b.frases),
   ...CLAVES_PREVENCION.flatMap(k => bloquePrevencion(k, true).frases),
   ...Object.values(contextos).flatMap(({ empresa, trabajador }): FrasePreventiva[] =>
     [{ destino: "empresa", texto: empresa }, { destino: "trabajador", texto: trabajador }]),
 ];
-const temasConocidos = new Set([...CLAVES_PREVENCION.map(fichaPrevencion),
+const temasConocidos = new Set([...deRevision.flatMap(b => b.fichas), ...CLAVES_PREVENCION.map(fichaPrevencion),
   ...[...codigos, ...texto].flatMap(([, , extra]) => extra ? [extra] : [])]);
 
 // Si cambia el diagnóstico o el motivo, señalar las elecciones adicionales y
