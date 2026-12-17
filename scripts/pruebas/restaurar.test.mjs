@@ -25,12 +25,22 @@ async function consultar(url, sql, params) {
 }
 
 // Huella de cada tabla: mismo contenido fila por fila
-const huellas = (url, tablas) =>
-  Promise.all(tablas.map(async (t) => {
-    const [e, n] = t.split(".");
-    const [r] = await consultar(url, `select count(*)::int as n, md5(coalesce(string_agg(x::text, '|' order by x::text), '')) as h from "${e}"."${n}" x`);
-    return `${t}:${r.n}:${r.h}`;
-  }));
+// Una conexión y una instantánea para todas las tablas, también con el motor portátil.
+async function huellas(url, tablas) {
+  const c = new pg.Client({ connectionString: url });
+  await c.connect();
+  try {
+    await c.query("begin isolation level repeatable read read only");
+    const salida = [];
+    for (const t of tablas) {
+      const [e, n] = t.split(".");
+      const { rows: [r] } = await c.query(`select count(*)::int as n, md5(coalesce(string_agg(x::text, '|' order by x::text), '')) as h from "${e}"."${n}" x`);
+      salida.push(`${t}:${r.n}:${r.h}`);
+    }
+    await c.query("commit");
+    return salida;
+  } finally { await c.end(); }
+}
 
 test("restaura un respaldo real completo e idéntico, y --verificar detecta faltantes", { skip: !BASE && "falta RESPALDO_PRUEBA_DB" }, async () => {
   const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), "restaurar-"));
@@ -76,4 +86,3 @@ test("no escribe en la nube sin confirmación expresa", () => {
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /RESTAURAR_EN_LA_NUBE/);
 });
-

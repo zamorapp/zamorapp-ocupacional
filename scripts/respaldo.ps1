@@ -50,29 +50,17 @@ if ($Programar) {
   }
 }
 
-$segura = Get-Content $credencial | ConvertTo-SecureString
-$env:DATABASE_URL = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($segura))
-$destinos = @(Join-Path ([Environment]::GetFolderPath("MyDocuments")) "zamorApp Respaldos")
-# Copia externa en Google Drive para escritorio, en cualquier letra (G:, H:…). Con varias cuentas montadas se usa la
-# unidad que ya tiene la carpeta zamorApp. Recién encendida la PC, Drive tarda en montar: se espera hasta 5 minutos.
-function Buscar-Drive([switch]$CualquieraSirve) {
-  $raices = @(Get-PSDrive -PSProvider FileSystem | ForEach-Object { "$($_.Root)Mi unidad", "$($_.Root)My Drive" } | Where-Object { Test-Path $_ })
-  $conCarpeta = $raices | Where-Object { Test-Path (Join-Path $_ "zamorApp") } | Select-Object -First 1
-  if ($conCarpeta) { return $conCarpeta }
-  if ($CualquieraSirve) { return $raices | Select-Object -First 1 }
-}
-$drive = Buscar-Drive
-for ($i = 0; -not $drive -and $i -lt 10; $i++) { Start-Sleep -Seconds 30; $drive = Buscar-Drive }
-if (-not $drive) { $drive = Buscar-Drive -CualquieraSirve }
-if ($drive) { $destinos += Join-Path $drive "zamorApp\respaldos-zamorApp" }
-else { "$(Get-Date -Format 'yyyy-MM-dd HH:mm') AVISO: no encontré Google Drive tras esperar 5 minutos; el respaldo quedó solo en la PC y subirá a Drive en el próximo respaldo" | Add-Content $registro }
-
+# La instalación dedicada guarda la réplica junto a la tarea, incluso con Documentos redirigido.
+$padre = Split-Path -Parent $raiz
+$dedicada = (Split-Path -Leaf $raiz) -eq 'operacion-programada' -and (Split-Path -Leaf $padre) -eq 'zamorApp Respaldos'
+$destinos = @(if ($dedicada) { $padre } else { Join-Path ([Environment]::GetFolderPath("MyDocuments")) "zamorApp Respaldos" })
 Set-Location $raiz
 # Se pone al día sola: la tarea corre desde esta carpeta y, si nadie la actualiza, se queda con scripts viejos
 # (así siguió el ENOENT de archivos hasta el 6-nov con el arreglo ya en main). Solo avance directo: si hay cambios
 # locales o no hay internet, no toca nada y sigue con lo que tiene.
 if (Test-Path (Join-Path $raiz ".git")) {
   $env:GIT_TERMINAL_PROMPT = "0"
+  $env:GCM_INTERACTIVE = "Never"
   $antes = (& git -C $raiz rev-parse --short HEAD 2>$null)
   # Con ErrorActionPreference=Stop, la salida de error de git tumbaría el respaldo: aquí solo se anota
   $ErrorActionPreference = "Continue"
@@ -93,11 +81,113 @@ if (Test-Path (Join-Path $raiz ".git")) {
 } else {
   $env:ZAMORAPP_AVISO_SCRIPTS = "Los programas del respaldo de esta PC no se ponen al día solos. El respaldo se hizo igual; avísale al soporte."
 }
+$ErrorActionPreference = "Stop"
+$control = Join-Path $env:LOCALAPPDATA 'zamorApp\control-respaldo'
+$validar = $dedicada -or (Test-Path -LiteralPath $control)
+Remove-Item Env:ZAMORAPP_CONTROL_RESPALDO -ErrorAction SilentlyContinue
+if ($validar) { $env:ZAMORAPP_CONTROL_RESPALDO = $control }
+
+function Get-HuellaDeCarpeta([string]$Ruta) {
+  $dato = (Get-Content -LiteralPath $Ruta -Stream 'user.drive.id' -Raw -Encoding ASCII -ErrorAction Stop).Replace([string][char]0,'').Trim()
+  if ($dato -cnotmatch '^[A-Za-z0-9_-]{12,118}$' -or $dato -match '^(local|pending|temp|provisional|tmp|new)[_-]') { throw 'Drive pendiente' }
+  $alg = [Security.Cryptography.SHA256]::Create()
+  try { return [BitConverter]::ToString($alg.ComputeHash([Text.Encoding]::ASCII.GetBytes($dato))).Replace('-','').ToLowerInvariant() }
+  finally { $alg.Dispose() }
+}
+
+function Buscar-Drive {
+  $raices = @(Get-PSDrive -PSProvider FileSystem | ForEach-Object { "$($_.Root)Mi unidad", "$($_.Root)My Drive" } | Where-Object { Test-Path -LiteralPath $_ })
+  if (-not $validar) {
+    $conCarpeta = @($raices | Where-Object { Test-Path -LiteralPath (Join-Path $_ 'zamorApp') })
+    if ($conCarpeta.Count -eq 1) { return Join-Path $conCarpeta[0] 'zamorApp\respaldos-zamorApp' }
+    if ($raices.Count -eq 1 -and $i -ge 10) { return Join-Path $raices[0] 'zamorApp\respaldos-zamorApp' }
+    return
+  }
+  # Si falta parte del perfil o Drive cambió de cuenta, se respalda solo en la PC.
+  try {
+    $regla = Get-Content -LiteralPath (Join-Path $control 'config.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
+    if ($regla.version -ne 1 -or ($dedicada -and -not $regla.raiz)) { return }
+    $nombre = if ($regla.nombre) { $regla.nombre } else { 'ZamorApp - Respaldo privado' }
+    if ($nombre -in @('.', '..') -or $nombre -match '[\\/:]') { return }
+    $opciones = @(foreach ($unidad in $raices) {
+      try {
+        if ($regla.raiz -and (Get-HuellaDeCarpeta $unidad) -cne $regla.raiz) { continue }
+        $privada = Join-Path $unidad $nombre
+        if ((Get-HuellaDeCarpeta $privada) -cne $regla.privada) { continue }
+        $diaria = Join-Path $privada 'respaldos-zamorApp'
+        if ((Get-HuellaDeCarpeta $diaria) -ceq $regla.diaria) { $diaria }
+      } catch { continue }
+    })
+    if ($opciones.Count -eq 1) { return $opciones[0] }
+  } catch { return }
+}
+function Iniciar-DriveVerificado {
+  if (Get-Process -Name GoogleDriveFS -ErrorAction SilentlyContinue) { return }
+  try {
+    $inicio=(Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name GoogleDriveFS).GoogleDriveFS
+    if ($inicio -notmatch '^"([A-Za-z]:\\Program Files\\Google\\Drive File Stream\\(?:[0-9.]+\\)?GoogleDriveFS\.exe)" --startup_mode$'){throw 'Revisar inicio de la aplicación autorizada'}
+    $app=$Matches[1]
+    if (-not (Test-Path -LiteralPath $app -PathType Leaf)){throw 'Inicio de Drive sin archivo de destino'}
+    $sig=Get-AuthenticodeSignature -LiteralPath $app
+    if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Google (LLC|Inc)'){throw 'Revisar firma del servicio de Drive'}
+    if (-not (Get-Process -Name GoogleDriveFS -ErrorAction SilentlyContinue)) {Start-Process -FilePath $app -ArgumentList '--startup_mode' -WindowStyle Hidden}
+  } catch {
+    "$(Get-Date -Format 'yyyy-MM-dd HH:mm') AVISO: no se pudo iniciar Drive de forma verificada en segundo plano." | Add-Content $registro
+  }
+}
+function Confirmar-EspacioExterno([string]$Local, [string]$Externo, [long]$Libre) {
+  if ($Libre -le 0) { return $false }
+  # Presupuesto conservador para pendientes, próxima copia y posibles cambios del inventario.
+  $locales = @(Get-ChildItem -LiteralPath $Local -File -Filter 'respaldo-*.json.gz' | Sort-Object Name -Descending)
+  [long]$necesario = 8MB
+  if ($locales.Count -gt 0) { $necesario += $locales[0].Length }
+  foreach ($f in $locales) {
+    if (-not (Test-Path -LiteralPath (Join-Path $Externo $f.Name))) { $necesario += $f.Length }
+  }
+  $adj = Join-Path $Local 'archivos'
+  if (Test-Path -LiteralPath $adj) {
+    $necesario += [long]((Get-ChildItem -LiteralPath $adj -File -Recurse | Measure-Object -Property Length -Sum).Sum)
+  }
+  return ($Libre -gt $necesario)
+}
+
+function Test-HistorialDiario([string]$Origen, [string]$Destino) {
+  if (-not (Test-Path -LiteralPath (Join-Path $Destino 'archivos\indice.json') -PathType Leaf)) { return $false }
+  $pares = @(Get-ChildItem -LiteralPath $Origen -File -Filter 'respaldo-*.json.gz' -ErrorAction Stop |
+    Where-Object { $_.Name -match '^respaldo-\d{4}(-\d{2}){5}\.json\.gz$' -and $_.Length -gt 0 } |
+    Sort-Object Name -Descending | Where-Object { Test-Path -LiteralPath (Join-Path $Destino $_.Name) -PathType Leaf } |
+    Select-Object -First 2)
+  if ($pares.Count -ne 2) { return $false }
+  foreach ($par in $pares) {
+    $a = (Get-FileHash -LiteralPath $par.FullName -Algorithm SHA256 -ErrorAction Stop).Hash
+    $b = (Get-FileHash -LiteralPath (Join-Path $Destino $par.Name) -Algorithm SHA256 -ErrorAction Stop).Hash
+    if (-not $a -or $a -ne $b) { return $false }
+  }
+  return $true
+}
+$i = 0
+$drive = Buscar-Drive
+if ($dedicada -and -not $drive) { Iniciar-DriveVerificado }
+while (-not $drive -and $i -lt 10) { Start-Sleep -Seconds 30; $i++; $drive = Buscar-Drive }
+if ($drive -and $validar) {
+  try {
+    $libre = [System.IO.DriveInfo]::new([System.IO.Path]::GetPathRoot($drive)).AvailableFreeSpace
+    if (-not (Confirmar-EspacioExterno $destinos[0] $drive $libre) -or
+        ($dedicada -and -not (Test-HistorialDiario $destinos[0] $drive)) -or
+        (Buscar-Drive) -ne $drive) { $drive = $null }
+  } catch { $drive = $null }
+}
+if ($drive) { $destinos += $drive }
+else { "$(Get-Date -Format 'yyyy-MM-dd HH:mm') AVISO: Verificar espacio, historial y destino privado de Drive. Copia solo en la PC." | Add-Content $registro }
+$segura = Get-Content $credencial | ConvertTo-SecureString
+$env:DATABASE_URL = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($segura))
 # La salida de error de node se lee aparte: con ErrorActionPreference=Stop, «2>&1» la convierte en excepción
 $ErrorActionPreference = "Continue"
 $errores = Join-Path $carpeta "respaldo-error.txt"
 $salida = & node scripts\respaldo.mjs @destinos 2>$errores
 $codigo = $LASTEXITCODE
+$corte = $null
+if ("$salida" -match '^Respaldo (respaldo-\d{4}(?:-\d\d){5}\.json\.gz) \(ok\)') { $corte = $Matches[1] }
 if ($codigo -ne 0) {
   $salida = "$salida $((Get-Content $errores -ErrorAction SilentlyContinue) -join ' ')"
   "$(Get-Date -Format 'yyyy-MM-dd HH:mm') FALLÓ el respaldo (código $codigo): $salida" | Add-Content $registro
@@ -110,6 +200,7 @@ Write-Host $salida
 # Archivos (PDF y escaneados del Storage): solo lo nuevo, en «archivos» dentro de las mismas carpetas. Si falla, queda
 # anotado (el Inicio avisa) pero no tumba el respaldo de la base, que ya quedó guardado.
 $archivos = & node scripts\respaldo-archivos.mjs @destinos 2>$errores
+$adjuntosOK = $LASTEXITCODE -eq 0 -and "$archivos" -match '^Archivos \(ok\)'
 if ($LASTEXITCODE -ne 0) { $archivos = "FALLÓ el respaldo de archivos: $archivos $((Get-Content $errores -ErrorAction SilentlyContinue) -join ' ')" }
 "$(Get-Date -Format 'yyyy-MM-dd HH:mm') $archivos" | Add-Content $registro
 Write-Host $archivos
@@ -121,13 +212,18 @@ Write-Host $archivos
 # daba por probada la semana; con otro nombre esa marca vieja ya no cuenta y la prueba se repite hasta salir bien.
 $marca = Join-Path $carpeta "ultima-restauracion-buena.txt"
 $vencida = -not (Test-Path $marca) -or ((Get-Item $marca).LastWriteTime -lt (Get-Date).AddDays(-7))
-if ($vencida) {
+$codigoPrueba = 3
+if ($vencida -or $validar) {
   $instalado = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue |
     Where-Object { $_.DisplayName -like "zamorApp Escritorio*" } | Select-Object -First 1 -ExpandProperty InstallLocation -ErrorAction SilentlyContinue
   $pgBin = @($instalado, (Join-Path $env:LOCALAPPDATA "zamorApp Escritorio"), (Join-Path $env:ProgramFiles "zamorApp Escritorio")) |
     Where-Object { $_ } | ForEach-Object { Join-Path ($_.Trim('"')) "recursos\pgsql\bin" } |
     Where-Object { Test-Path (Join-Path $_ "initdb.exe") } | Select-Object -First 1
-  $ultimo = Get-ChildItem $destinos[0] -Filter "respaldo-*.json.gz" | Sort-Object Name -Descending | Select-Object -First 1
+  $ultimo = if ($validar) {
+    if ($corte) { Get-Item -LiteralPath (Join-Path $destinos[0] $corte) -ErrorAction SilentlyContinue }
+  } else {
+    Get-ChildItem -LiteralPath $destinos[0] -Filter "respaldo-*.json.gz" | Sort-Object Name -Descending | Select-Object -First 1
+  }
   if (-not $pgBin) {
     "$(Get-Date -Format 'yyyy-MM-dd HH:mm') AVISO: no probé la restauración porque no encontré zamorApp Escritorio instalado" | Add-Content $registro
   } elseif ($ultimo) {
@@ -140,5 +236,18 @@ if ($vencida) {
     # Solo una prueba buena cuenta como hecha: si falló o se pospuso, se reintenta en el próximo respaldo
     # (antes una falla marcaba la semana como probada y no había ninguna restauración buena registrada)
     if ($codigoPrueba -eq 0) { Set-Content $marca (Get-Date -Format "yyyy-MM-dd HH:mm") }
+  }
+}
+Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
+if ($validar) {
+  $ErrorActionPreference = 'Stop'
+  try {
+    if (-not $corte -or -not $adjuntosOK -or $codigoPrueba -ne 0 -or $destinos.Count -ne 2 -or $ultimo.Name -ne $corte) { throw 'Corte pendiente' }
+    $indice = & node scripts\indexar-referencias.mjs --verificado $ultimo.FullName (Join-Path $destinos[1] $corte)
+    if ($LASTEXITCODE -ne 0 -or -not ($indice | ConvertFrom-Json).ok) { throw 'Índice pendiente' }
+    "$(Get-Date -Format 'yyyy-MM-dd HH:mm') Drive, adjuntos, restauración y referencias verificados para $corte." | Add-Content $registro
+  } catch {
+    "$(Get-Date -Format 'yyyy-MM-dd HH:mm') PENDIENTE confirmar el corte, sus adjuntos o las referencias. Revisar en la próxima ejecución." | Add-Content $registro
+    exit 3
   }
 }
