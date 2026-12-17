@@ -1,4 +1,5 @@
 import "server-only";
+import { leerSeguimientoDx, type AlertaDx, type AnteriorDx } from "./revaloracion";
 import { autorizacionDeConsulta } from "./autorizacion-consulta";
 import { tieneTratamiento } from "@/lib/recipe";
 import { cache } from "react";
@@ -211,7 +212,7 @@ export async function obtenerConsulta(id: string, revision?: number): Promise<Co
       examenFuncional: c.examen_funcional ?? [],
       examenFisico: c.examen_fisico ?? [],
       paraclinicos: listaParaclinicos(c.paraclinicos),
-      diagnosticos: (diags ?? []).map((d) => ({ ...d, sistema: d.sistema ?? "" })),
+      ...leerSeguimientoDx<DatosConsulta["diagnosticos"][number]>((diags ?? []).map((d) => ({ ...d, sistema: d.sistema ?? "" })), c.seguimiento_dx),
       aptitud: {
         clasificacion: apt?.clasificacion ?? "",
         observacion: apt?.observacion ?? "",
@@ -271,7 +272,7 @@ export type EvaluacionAnterior = {
   id: string; fecha: string; motivo: string; motivoNombre: string; clasificacion: string; diagnosticos: number; sano: boolean;
   antecedentes: DatosConsulta["antecedentes"]; habitos: DatosConsulta["habitos"]; examenFuncional: DatosConsulta["examenFuncional"]; examenFisico: DatosConsulta["examenFisico"];
 };
-export type HistorialConsulta = { mediciones: MedicionSignos[]; reposos: ReposoPrevio[]; discapacidadRegistrada: boolean; tratamientoAnterior?: TratamientoAnterior | null; evaluaciones?: EvaluacionAnterior[] };
+export type HistorialConsulta = { mediciones: MedicionSignos[]; reposos: ReposoPrevio[]; discapacidadRegistrada: boolean; tratamientoAnterior?: TratamientoAnterior | null; evaluaciones?: EvaluacionAnterior[]; fuentesDx?: AnteriorDx[] | null; horaInicio?: string; planesDx?: AlertaDx[] };
 
 export async function historialConsulta(trabajadorId: string, consultaId: string): Promise<HistorialConsulta> {
   const vacio = { mediciones: [], reposos: [], discapacidadRegistrada: false };

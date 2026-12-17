@@ -1,4 +1,5 @@
 // Tipos y utilidades de la consulta, compartidos entre servidor y cliente.
+import type { ReferenciaDx } from "./revaloracion";
 import type { Aptitud } from "@/lib/pacientes";
 import type { Medicion } from "@/lib/mediciones";
 
@@ -11,7 +12,7 @@ export type Paraclinico = {
   // Goniometría o espirometría con valores (opcional, lib/mediciones.ts)
   medicion?: Medicion;
 };
-export type Diagnostico = { cie10: string; descripcion: string; sistema: string; origen: Origen; principal: boolean };
+export type Diagnostico = { cie10: string; descripcion: string; sistema: string; origen: Origen; principal: boolean; nota?: string };
 export type Medicamento = { medicina: string; concentracion?: string; presentacion: string; dosis: string; frecuencia: string; duracion: string; via: string; observacion?: string; notaFarmacia?: string };
 // especialista: elegido del registro de la organización (migración 20261030971000); nombre y dirección quedan
 // copiados en la consulta: las cartas ya emitidas no cambian si después se edita el registro
@@ -68,6 +69,7 @@ export type DatosConsulta = {
   examenFisico: FilaExamen[];
   paraclinicos: Paraclinico[];
   diagnosticos: Diagnostico[];
+  referenciaDx?: ReferenciaDx | null;
   aptitud: { clasificacion: Aptitud | ""; observacion: string; limitaciones: string[]; vigenteHasta: string };
   tratamiento: Medicamento[];
   indicaciones: string;

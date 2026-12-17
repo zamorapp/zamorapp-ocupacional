@@ -5,16 +5,20 @@ import { ArrowLeft, Check, Loader2, Plus, Star, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { edadEnConsulta } from "@/lib/historia-clinica";
 import { hoyCaracas, sumarDias } from "@/lib/fecha";
 import { buscarDiagnosticos, consultasDe, items, motivosMovil, paciente, reposoDeConsulta } from "@/lib/movil/datos";
 import type { Fila, Motor } from "@/lib/movil/motor";
 import { cn } from "@/lib/utils";
+import { anterioresDx, elegirOrigenDx, alRevalorar, leerSeguimientoDx, precargaIntacta, revaloracionOcupacional, seguimientoDx, type ReferenciaDx } from "@/lib/revaloracion";
+import { confirmar } from "@/components/app/confirmar";
+import { DiagnosticosRevaloracion, NotaDiagnostico } from "@/components/app/diagnosticos-revaloracion";
 import type { Antecedente } from "@/lib/consultas-tipos";
 import { guardarProcedimientos, leerProcedimientos } from "@/lib/procedimientos-consulta";
 import { ProcedimientosConsulta } from "@/app/(app)/atencion/[id]/procedimientos-consulta";
 import { Antecedentes } from "@/app/(app)/atencion/[id]/antecedentes";
 
-type Dx = { id?: string; cie10: string; descripcion: string; principal: boolean; origen: string };
+type Dx = { id?: string; nota?: string; sistema?: string; cie10: string; descripcion: string; principal: boolean; origen: string };
 type Examen = { clave: string; nombre: string; valor: string; normal: string };
 type Reposo = { id?: string; dias: string; desde: string; causa: string } | null;
 
@@ -42,7 +46,7 @@ export function FormConsulta({ motor, trabajadorId, consultaId, volver }: { moto
   const inicial = useMemo(() => {
     if (existente) {
       const dx = [...motor.tabla("clinico.diagnosticos").values()].filter((d) => d.consulta_id === consultaId)
-        .map((d) => ({ id: s(d.id), cie10: s(d.cie10), descripcion: s(d.descripcion), principal: Boolean(d.principal), origen: s(d.origen) || "comun" }));
+        .map((d) => ({ id: s(d.id), cie10: s(d.cie10), descripcion: s(d.descripcion), principal: Boolean(d.principal), sistema: s(d.sistema), origen: s(d.origen) || "comun" })).sort((a,b) => Number(b.principal) - Number(a.principal));
       const r = reposoDeConsulta(motor, consultaId!);
       return {
         c: existente, dx,
@@ -63,7 +67,10 @@ export function FormConsulta({ motor, trabajadorId, consultaId, volver }: { moto
   }, [existente, consultaId, motor, trabajadorId]);
 
   const [c, setC] = useState<Fila>(inicial.c);
-  const [dx, setDx] = useState<Dx[]>(inicial.dx);
+  const [registro] = useState(() => leerSeguimientoDx<Dx>(inicial.dx, inicial.c.seguimiento_dx));
+  const [dx, setDx] = useState<Dx[]>(registro.diagnosticos);
+  const [fuente, vincular] = useState<ReferenciaDx | null>(registro.referenciaDx);
+  const [ignorado, ignorar] = useState(false);
   const [reposo, setReposo] = useState<Reposo>(inicial.reposo);
   const [idC, setIdC] = useState(consultaId); // tras el primer «Guardar», los siguientes actualizan la misma consulta
   const [verExamen, setVerExamen] = useState(false);
@@ -75,7 +82,33 @@ export function FormConsulta({ motor, trabajadorId, consultaId, volver }: { moto
     .map((i) => ({ id: s(i.id), nombre: s(i.nombre), grupo: i.grupo ? s(i.grupo) : null })), [motor]);
   const sugeridos = useMemo(() => (q.trim().length >= 2 ? buscarDiagnosticos(motor, q) : []), [motor, q]);
 
+  const previas = useMemo(() => {
+    if (!p || soloLectura || existente?.duplicada_de || Number(existente?.revision ?? 1) !== 1) return [];
+    const empresa = s(existente?.empresa_id ?? p.fila.empresa_id);
+    return anterioresDx(consultasDe(motor, trabajadorId).map(a => ({ ...a.fila, diagnosticos: a.diagnosticos, motivo: a.motivo })),
+      { id: idC ?? "", org: motor.meta.equipo!.org_id, trabajador: trabajadorId, empresa, fecha: s(existente?.fecha) || hoy,
+        hora: s(existente?.hora_inicio) || motor.reloj.iso() });
+  }, [p, soloLectura, existente, motor, trabajadorId, idC, hoy]);
   if (!p) return <p className="text-sm text-muted-foreground">Paciente no encontrado en el teléfono.</p>;
+  const esControl = (id: string) => {
+    const m = motivos.find(x => x.id === id);
+    return revaloracionOcupacional({ nombre: s(m?.nombre), codigo: s(m?.codigo) });
+  };
+  const cambiarMotivo = (id: string) => {
+    setC(x => ({ ...x, motivo_id: id || null }));
+    ignorar(false);
+    if (!esControl(id)) {
+      if (precargaIntacta({ referenciaDx: fuente, diagnosticos: dx }, previas)) setDx([]);
+      vincular(null);
+    } else if (!dx.length && !c.sano && !fuente && (!existente || existente.estado === "borrador")) {
+      const previa = elegirOrigenDx(previas, [], idC ?? "", id, s(existente?.fecha) || hoy);
+      if (previa) {
+        const r = alRevalorar(previa);
+        setDx(r.diagnosticos);
+        vincular(r.referenciaDx);
+      }
+    }
+  };
   const campo = (k: string, v: unknown) => setC((x) => ({ ...x, [k]: v }));
   const procedimientos = leerProcedimientos(s(c.observacion_privada));
   const signos = (c.signos_vitales ?? {}) as Record<string, string>;
@@ -84,13 +117,16 @@ export function FormConsulta({ motor, trabajadorId, consultaId, volver }: { moto
 
   async function guardar(cerrar: boolean) {
     if (cerrar && !s(c.motivo_texto).trim() && !c.motivo_id) return setAviso({ ok: false, t: "Falta el motivo de la consulta" });
-    if (cerrar && !dx.length) return setAviso({ ok: false, t: "Agrega al menos un diagnóstico para cerrar" });
+    if (cerrar && fuente && !fuente.revisada) return setAviso({ ok: false, t: "Confirma los diagnósticos de la revaloración." });
+    if (cerrar && !dx.length && !c.sano) return setAviso({ ok: false, t: "Agrega un diagnóstico o confirma que el paciente está sano." });
     if (reposo && (!(Number(reposo.dias) >= 1) || !reposo.desde)) return setAviso({ ok: false, t: "Revisa los días y la fecha del reposo" });
     setGuardando(cerrar ? "cerrar" : "guardar"); setAviso(null);
     try {
       const ahoraIso = motor.reloj.iso();
       const t = p!.fila;
       const datos: Fila = {
+        ...((fuente || dx.some(d => d.nota) || c.seguimiento_dx !== undefined || idC) ? { seguimiento_dx: seguimientoDx(dx, fuente) } : {}),
+        ...(c.sano !== undefined ? { sano: !!c.sano && !dx.length } : {}),
         tipo: c.tipo, motivo_id: c.motivo_id || null, motivo_texto: c.motivo_texto, enfermedad_actual: c.enfermedad_actual,
         // Solo enviar la nota cuando existe o se editó, sin vaciarla en una consulta anterior.
         ...(c.observacion_privada !== undefined ? { observacion_privada: c.observacion_privada || null } : {}),
@@ -111,7 +147,7 @@ export function FormConsulta({ motor, trabajadorId, consultaId, volver }: { moto
       const antes = [...motor.tabla("clinico.diagnosticos").values()].filter((d) => d.consulta_id === id);
       for (const d of antes) if (!dx.some((x) => x.id === d.id)) motor.borrar("clinico.diagnosticos", s(d.id), uid);
       const nuevos = dx.map((d) => {
-        const fila = { cie10: d.cie10, descripcion: d.descripcion, principal: d.principal, origen: d.origen };
+        const fila = { cie10: d.cie10, descripcion: d.descripcion, principal: d.principal, origen: d.origen, sistema: d.sistema || null };
         if (d.id && motor.tabla("clinico.diagnosticos").has(d.id)) { motor.actualizar("clinico.diagnosticos", d.id, fila, uid); return d; }
         return { ...d, id: motor.insertar("clinico.diagnosticos", { ...fila, id: crypto.randomUUID(), consulta_id: id }, uid) };
       });
@@ -156,7 +192,7 @@ export function FormConsulta({ motor, trabajadorId, consultaId, volver }: { moto
             ))}
           </div>
           {motivos.length > 0 && (
-            <select value={s(c.motivo_id)} onChange={(e) => campo("motivo_id", e.target.value || null)} className="h-11 w-full rounded-md border bg-background px-3 text-sm">
+            <select value={s(c.motivo_id)} onChange={(e) => cambiarMotivo(e.target.value)} className="h-11 w-full rounded-md border bg-background px-3 text-sm">
               <option value="">Tipo de consulta…</option>
               {motivos.map((m) => <option key={s(m.id)} value={s(m.id)}>{s(m.nombre)}</option>)}
             </select>
@@ -200,13 +236,35 @@ export function FormConsulta({ motor, trabajadorId, consultaId, volver }: { moto
         </Bloque>
 
         <Bloque titulo="Diagnósticos">
+          {!dx.length && <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
+            <input type="checkbox" checked={c.sano === true} className="size-5" onChange={e => {
+              campo("sano", e.currentTarget.checked);
+              if (e.currentTarget.checked) { setQ(""); vincular(null); ignorar(true); }
+            }} />
+            {(edadEnConsulta(s(p.fila.fecha_nacimiento), s(c.fecha) || hoy) ?? -1) >= 18 ? "Adulto sano" : "Paciente sano"}
+          </label>}
+          {!soloLectura && esControl(s(c.motivo_id)) && (fuente || (!ignorado && !dx.length && !c.sano)) &&
+            <DiagnosticosRevaloracion referencia={fuente} diagnosticos={dx} anteriores={previas} ocupado={!!guardando}
+              usar={a => { const r = alRevalorar(a); setDx(r.diagnosticos); vincular(r.referenciaDx); }}
+              confirmar={() => fuente && vincular({ ...fuente, revisada: true })}
+              ignorar={() => { vincular(null); ignorar(true); }}
+              quitar={async () => {
+                if (!precargaIntacta({ referenciaDx: fuente, diagnosticos: dx }, previas) &&
+                  !(await confirmar({ titulo: "¿Quitar esta precarga?", texto: "Se quitarán también los cambios y las notas de estos diagnósticos.", accion: "Quitar" }))) return;
+                setDx([]); vincular(null); ignorar(true);
+              }} />}
           {dx.map((d, i) => (
             <div key={d.cie10 + i} className="space-y-2 rounded-lg border p-2.5">
               <div className="flex items-start gap-2">
                 <button type="button" aria-label="Principal" onClick={() => setDx(dx.map((y, j) => ({ ...y, principal: j === i })))}
                   className={cn("mt-0.5", d.principal ? "text-aviso" : "text-muted-foreground/40")}><Star className="size-4" fill={d.principal ? "currentColor" : "none"} /></button>
                 <div className="min-w-0 flex-1 text-sm"><span className="font-mono text-xs">{d.cie10}</span> {d.descripcion}</div>
-                <button type="button" aria-label="Quitar" onClick={() => setDx(dx.filter((_, j) => j !== i))} className="text-muted-foreground"><X className="size-4" /></button>
+                <button type="button" aria-label="Quitar" onClick={() => {
+                   const resto = dx.filter((_, j) => j !== i);
+                   if (!resto.length) { vincular(null); ignorar(true); }
+                   if (d.principal && resto.length) resto[0] = { ...resto[0], principal: true };
+                   setDx(resto);
+                 }} className="text-muted-foreground"><X className="size-4" /></button>
               </div>
               <div className="flex flex-wrap gap-1">
                 {ORIGENES.map(([k, t]) => (
@@ -214,10 +272,11 @@ export function FormConsulta({ motor, trabajadorId, consultaId, volver }: { moto
                     className={cn("rounded-full border px-2.5 py-0.5 text-xs", d.origen === k && "border-primary bg-primary/10 text-primary")}>{t}</button>
                 ))}
               </div>
+              <NotaDiagnostico nota={d.nota} bloqueado={soloLectura} cambiar={nota => setDx(dx.map((y, j) => i === j ? { ...y, nota } : y))} />
             </div>
           ))}
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar diagnóstico (código o palabras)" className="h-11" />
-          {sugeridos.length > 0 && (
+          {!c.sano && <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar diagnóstico (código o palabras)" className="h-11" />}
+          {!c.sano && sugeridos.length > 0 && (
             <ul className="max-h-64 divide-y overflow-y-auto rounded-lg border">
               {sugeridos.map((x) => (
                 <li key={JSON.stringify([x.fuente, x.cie10, x.descripcion])}>

@@ -17,6 +17,7 @@ import { CERTIFICACION_TRABAJADOR, NOTA_CERTIFICADO_SACS, NOTA_IDONEIDAD, NOTA_P
 import { frasesCondicion } from "@/lib/condicion";
 import type { Aptitud } from "@/lib/pacientes";
 import { sumarDias } from "@/lib/fecha";
+import { edadEnConsulta } from "@/lib/historia-clinica";
 import { sinCodigo, textoDiagnostico } from "@/lib/diagnostico-texto";
 import { CERTIFICACION_PARTICULAR, esParticular } from "@/lib/particulares";
 import { recomendacionesLaborales } from "@/lib/whatsapp-trabajador";
@@ -345,7 +346,7 @@ export function Informe({ d, variante = "completo", identificar = true, material
       <Titulo d={d} prefijo={prefijo} sub={[d.motivo?.nombre, d.datos.tipo].filter(Boolean).join(" · ")}>{titulo}</Titulo>
       <DatosPaciente d={d} completo={variante !== "trabajador"} omitirFichaVacia />
       <div className="[&_tr]:break-inside-avoid">
-        <CuerpoConsulta c={d.datos} evaluacion={d.motivo} sin={d.sin} ajustes={d.org.ajustes} variante={variante} particular={esParticular(d.empresa)} compacto privado={laboral && (!!material || historiaConsulta)} />
+        <CuerpoConsulta nacimiento={d.extra?.fecha_nacimiento} c={d.datos} evaluacion={d.motivo} sin={d.sin} ajustes={d.org.ajustes} variante={variante} particular={esParticular(d.empresa)} compacto privado={laboral && (!!material || historiaConsulta)} />
       </div>
       {variante !== "preoperatorio" && proxima && <p data-proxima-evaluacion="" className="mt-1 break-inside-avoid border-l-[3px] border-doc-linea py-1 pl-2.5 text-[9pt] leading-tight">
         <b>Próxima evaluación</b> · {proxima.tipo} · {new Intl.DateTimeFormat("es-VE", { weekday: "long", timeZone: "UTC" }).format(new Date(proxima.fecha + "T12:00:00Z"))} {fechaCorta(proxima.fecha)}
@@ -376,8 +377,8 @@ export function Informe({ d, variante = "completo", identificar = true, material
 
 // Contenido clínico de una consulta, igual en el informe y en cada consulta de la historia clínica.
 // antecedentes=false: la historia los omite cuando no cambiaron desde la consulta anterior.
-export function CuerpoConsulta({ c, evaluacion, sin, ajustes, variante = "completo", antecedentes = true, particular = false, compacto = false, privado = false }: {
-  c: DatosConsulta; evaluacion?: { nombre?: string | null; codigo?: string | null } | null; sin: OpcionImpresion[]; ajustes: AjustesDocumentos; variante?: VarianteInforme; antecedentes?: boolean; particular?: boolean; compacto?: boolean; privado?: boolean;
+export function CuerpoConsulta({ nacimiento, c, evaluacion, sin, ajustes, variante = "completo", antecedentes = true, particular = false, compacto = false, privado = false }: {
+  nacimiento?: string | null; c: DatosConsulta; evaluacion?: { nombre?: string | null; codigo?: string | null } | null; sin: OpcionImpresion[]; ajustes: AjustesDocumentos; variante?: VarianteInforme; antecedentes?: boolean; particular?: boolean; compacto?: boolean; privado?: boolean;
 }) {
   const laboral = variante === "completo";
   // Solo nombres del catálogo. La nota privada libre nunca pasa a la impresión.
@@ -439,14 +440,15 @@ export function CuerpoConsulta({ c, evaluacion, sin, ajustes, variante = "comple
       )}
       {c.paraclinicos.map((p) => <DetalleMedicion key={`m-${p.id}`} titulo={p.nombre} medicion={p.medicion} />)}
       <Bloque titulo="Diagnósticos">
-        {c.sano ? (
-          "Trabajador sano de acuerdo con los protocolos de evaluación clínica ocupacional."
+        {c.sano && !c.diagnosticos.length ? (
+          (edadEnConsulta(nacimiento, c.fecha) ?? -1) >= 18 ? "Adulto sano" : "Paciente sano"
         ) : diagnosticoBreve ? (
           <p>
             <b className="font-semibold">{diagnosticoBreve.descripcion}</b>
             <span className="ml-2 text-[10px] text-doc-tenue">
               {sinCodigo(diagnosticoBreve.cie10) ? "sin CIE-10" : `CIE-10 ${diagnosticoBreve.cie10}`} · {ETIQUETA_ORIGEN[diagnosticoBreve.origen]}
             </span>
+            {privado && laboral && diagnosticoBreve.nota && <span className="block whitespace-pre-wrap break-words">Evolución · {diagnosticoBreve.nota}</span>}
           </p>
         ) : c.diagnosticos.length ? (
           <table className="w-full border-collapse text-[11.5px]">
@@ -458,7 +460,8 @@ export function CuerpoConsulta({ c, evaluacion, sin, ajustes, variante = "comple
             <tbody>
               {c.diagnosticos.map((x, i) => (
                 <tr key={i} className="border-b border-[#edf1f0]">
-                  <td className="px-1.5 py-0.5 font-cifra">{sinCodigo(x.cie10) ? "sin CIE-10" : x.cie10}</td><td className="px-1.5 py-0.5">{x.descripcion}</td>
+                  <td className="px-1.5 py-0.5 font-cifra">{sinCodigo(x.cie10) ? "sin CIE-10" : x.cie10}</td><td className="px-1.5 py-0.5">{x.descripcion}
+                    {privado && laboral && x.nota && <span className="block whitespace-pre-wrap break-words">Evolución · {x.nota}</span>}</td>
                   <td className="px-1.5 py-0.5"><span className="rounded-full border border-doc-linea px-2 text-[9.5px] text-doc-tenue">{ETIQUETA_ORIGEN[x.origen]}</span></td>
                 </tr>
               ))}

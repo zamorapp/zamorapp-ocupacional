@@ -52,7 +52,7 @@ function comprobarCopia(barra: HTMLDivElement | null, salida: string, anexos: An
 // el diálogo de impresoras de Windows y «Guardar PDF» pregunta dónde guardar (Documentos\zamorApp\Informes).
 // esperarAnexos: los botones se habilitan cuando los exámenes escaneados terminan de dibujarse (si no, saldrían en blanco).
 // trabajador: documento personal que también sale al celular del trabajador por WhatsApp (enlace de 7 días)
-export function BarraImpresion({ volver, titulo, bloqueado, esperarAnexos, envio, trabajador, siguiente, alImprimir, ocultarFecha, talonarioDirecto, bloqueoPdf, anexosFirma = [] }: { volver: string; titulo: string; bloqueado?: boolean; esperarAnexos?: boolean; envio?: EnvioInforme | null; trabajador?: { consultaId: string; tipo: DocTrabajador; version?: number; servicio: string } | null; siguiente?: React.ReactNode; alImprimir?: () => void; ocultarFecha?: boolean; talonarioDirecto?: boolean; bloqueoPdf?: string; anexosFirma?: AnexoFirma[] }) {
+export function BarraImpresion({ volver, titulo, bloqueado, esperarAnexos, envio, trabajador, siguiente, alImprimir, ocultarFecha, talonarioDirecto, bloqueoPdf, anexosFirma = [], tieneOriginal = false }: { tieneOriginal?: boolean; volver: string; titulo: string; bloqueado?: boolean; esperarAnexos?: boolean; envio?: EnvioInforme | null; trabajador?: { consultaId: string; tipo: DocTrabajador; version?: number; servicio: string } | null; siguiente?: React.ReactNode; alImprimir?: () => void; ocultarFecha?: boolean; talonarioDirecto?: boolean; bloqueoPdf?: string; anexosFirma?: AnexoFirma[] }) {
   const barra = useRef<HTMLDivElement>(null);
   const [salida, setSalida] = useState("");
   const conjunto = anexosFirma.length > 0;
@@ -157,15 +157,20 @@ export function BarraImpresion({ volver, titulo, bloqueado, esperarAnexos, envio
             <option value="todo">Conjunto completo · Uso clínico privado</option>
           </select>
         </label>}
+        {tieneOriginal && <a className="inline-flex min-h-10 items-center rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground"
+          href="#originales-firmados" onClick={e => {
+            e.preventDefault();
+            document.getElementById("originales-firmados")?.scrollIntoView({ block: "center" });
+          }}>Ver originales firmados</a>}
         {envio && <EnviarInforme {...envio} />}
         {trabajador && !bloqueado && <EnviarTrabajador {...trabajador} />}
         {escritorio ? (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="outline" disabled={inactivo || !!bloqueoPdf} onClick={() => hacer("pdf")} data-accion="guardar-pdf">
-              {ocupado === "pdf" ? <Loader2 className="animate-spin" /> : <FileDown />} Guardar PDF
+              {ocupado === "pdf" ? <Loader2 className="animate-spin" /> : <FileDown />} {tieneOriginal ? "Guardar vista actual" : "Guardar PDF"}
             </Button>
             <Button disabled={inactivo || (talonarioDirecto && (!!bloqueoPdf || !!impresoras))} onClick={() => hacer("imprimir")} data-accion="imprimir">
-              {ocupado === "imprimir" || preparando ? <Loader2 className="animate-spin" /> : <Printer />} {preparando ? "Preparando anexos…" : "Imprimir"}
+              {ocupado === "imprimir" || preparando ? <Loader2 className="animate-spin" /> : <Printer />} {preparando ? "Preparando anexos…" : tieneOriginal ? "Imprimir vista actual" : "Imprimir"}
             </Button>
           </div>
         ) : (
@@ -176,7 +181,7 @@ export function BarraImpresion({ volver, titulo, bloqueado, esperarAnexos, envio
               <CircleHelp className="size-4" aria-hidden />
             </span>
             <Button disabled={inactivo} onClick={() => hacer("imprimir")}>
-              {preparando ? <Loader2 className="animate-spin" /> : <Printer />} {preparando ? "Preparando anexos…" : "Imprimir o guardar PDF"}
+              {preparando ? <Loader2 className="animate-spin" /> : <Printer />} {preparando ? "Preparando anexos…" : tieneOriginal ? "Imprimir vista actual" : "Imprimir o guardar PDF"}
             </Button>
           </>
         )}

@@ -70,7 +70,7 @@ export function rutaImprimir(ruta: string, base = urlInterna()): string | null {
 }
 
 // Genera un PDF por cada ruta de /imprimir, en un solo navegador, con las cookies de la sesión. Mismo orden.
-export async function pdfConNavegador(rutas: string[], sesion: { name: string; value: string }[], ejemplar?: {imagen:string;resumen:string;consentimiento?:string[];resultados?: import("./resultados-firma").DecisionResultados;fotos?: import("./material-informe").PieFoto[]}): Promise<Buffer[]> {
+export async function pdfConNavegador(rutas: string[], sesion: { name: string; value: string }[], ejemplar?: {imagen:string;resumen:string;revisadas?:number[];consentimiento?:string[];resultados?: import("./resultados-firma").DecisionResultados;fotos?: import("./material-informe").PieFoto[]}): Promise<Buffer[]> {
   const base = urlInterna();
   const destinos = rutas.map((r) => rutaImprimir(r, base));
   if (destinos.some((d) => !d)) throw new Error("Solo se convierten páginas de /imprimir");
@@ -87,7 +87,19 @@ export async function pdfConNavegador(rutas: string[], sesion: { name: string; v
       await pagina.evaluate(() => document.fonts.ready);
       // El índice del informe de vigilancia calcula sus páginas al abrir: se espera a que termine (máx. 10 s)
       await pagina.waitForFunction(() => document.documentElement.getAttribute("data-indice-paginas") !== "midiendo", { timeout: 10_000 }).catch(() => {});
+      const ruta = new URL(destino).pathname;
+      const periodo = ruta.startsWith("/imprimir/expediente/") ||
+        (process.env.ZAMORAPP_PRUEBA_IMPRESION === "1" && ruta === "/imprimir/prueba/periodo");
+      if (periodo && !ejemplar) throw Error("Abre la vista clínica para revisar e imprimir el período.");
       if(ejemplar){
+        if (periodo) {
+          // La revisión en pantalla ya ocurrió. La copia solo se autoriza
+          // si esta segunda lectura conserva exactamente la misma huella.
+          await pagina.waitForSelector('[data-periodo-preparado="si"]', { timeout: 15000 });
+          await pagina.evaluate(revisadas => {
+            document.querySelector('[data-periodo-preparado="si"]')!.dispatchEvent(new CustomEvent("ejemplar-periodo", {detail: revisadas}));
+          }, ejemplar.revisadas ?? []);
+        }
         if (ejemplar.consentimiento) {
           await pagina.waitForSelector('[data-espacio-consentimiento][data-receptor="listo"]', { timeout: 5000 });
           await pagina.evaluate(textos => {
@@ -109,7 +121,7 @@ export async function pdfConNavegador(rutas: string[], sesion: { name: string; v
           }, ejemplar.fotos);
         }
         await pagina.waitForFunction(resumen => document.querySelector<HTMLElement>("[data-ejemplar]")?.dataset.ejemplar === resumen,
-          { timeout: 6000 }, ejemplar.resumen);
+          { timeout: periodo ? 12000 : 6000 }, ejemplar.resumen);
         await pagina.evaluate(async () => {
           await Promise.all(Array.from(document.querySelectorAll<HTMLImageElement>("img[data-archivo-clinico]"), i => i.decode()));
         });
