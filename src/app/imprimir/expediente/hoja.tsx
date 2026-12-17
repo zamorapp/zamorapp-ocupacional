@@ -24,7 +24,7 @@ function Detalle({ a, n }: { a: Sintesis; n: number }) {
       {a.resultado && <span className="text-[10px]">Aptitud · {a.resultado}</span>}
     </header>
     <dl className="mt-1">
-      {lineas.map(([k,v]) => <div key={k} className="grid grid-cols-[34mm_1fr] items-baseline gap-x-2 border-b border-doc-linea/60 py-0.5">
+      {lineas.map(([k,v]) => <div key={k} className="grid grid-cols-[34mm_1fr] items-baseline gap-x-2 border-b border-doc-linea/60 py-0.5 print:py-[0.75px]">
         <dt className="text-[10.5px] font-semibold text-doc-tenue">{k}</dt>
         <dd className={k === "Diagnósticos" ? "font-bold" : ""}>{k === "Diagnósticos" && permiteConfirmarSano(a) ? <ValorRevisado posicion={n} previo={v} resultado="Adulto sano" /> : v}</dd>
       </div>)}
@@ -46,7 +46,7 @@ export function HojaPeriodo({ d, periodo, atenciones }: {
       <b>Historia {d.extra.numero_historia} · {periodo.total} {periodo.total === 1 ? "atención" : "atenciones"}</b>
       <span>{periodo.anexos === 1 ? "1 archivo anexo" : periodo.anexos + " archivos anexos"} · Uso clínico confidencial</span>
     </div>
-    {historia ? <div className="text-[11.5px] leading-snug">
+    {historia ? <div className="text-[11.5px] leading-snug print:leading-[1.3]">
       {atenciones.map((a,i) => <Detalle key={a.id} a={a} n={i+1} />)}
     </div> : <div className="space-y-2 text-[12.5px] leading-relaxed">
       {atenciones.map((a,i) => <p key={a.id} data-atencion={i+1} className="[orphans:3] [widows:3]">
@@ -54,7 +54,7 @@ export function HojaPeriodo({ d, periodo, atenciones }: {
           resultado={relatoConsulta({ ...a, diagnosticos: ["Adulto sano"] })} /> : relatoConsulta(a)}
       </p>)}
     </div>}
-    <div className="mt-2 break-inside-avoid">
+    <div className="mt-2 break-before-avoid break-inside-avoid">
       <div className="flex flex-wrap justify-between gap-1 border-t border-doc-linea pt-1 text-[10px] text-doc-tenue">
         <span>Emite el documento el profesional que firma al pie.</span><b>{d.trabajador.nombre} · C.I. {d.trabajador.cedula}</b>
       </div>
