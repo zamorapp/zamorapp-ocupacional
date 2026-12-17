@@ -9,6 +9,7 @@ export function ProbarPrevencion() {
   const [dx, cambiar] = useState("Hernia umbilical");
   const [codigo, motivo] = useState("PRE");
   const [laboral, empresa] = useState(true);
+  const [edad, edadDePrueba] = useState("39");
   const [varios, combinar] = useState(false);
   const [seleccion, seleccionar] = useState({ empresa: "", trabajador: "Indicación ficticia.", temas: [] as string[] });
   const diagnosticos = [{ descripcion: dx }, ...(varios ? [{ descripcion: "Hipertensión arterial", cie10: "I10" }] : [])];
@@ -18,11 +19,13 @@ export function ProbarPrevencion() {
       <select aria-label="Motivo de prueba" id="evaluacion" value={codigo} onChange={e => motivo(e.target.value)}>
         <option value="PRE">Preempleo</option><option value="POSV">Postvacacional</option><option value="RVO">Revaloración</option>
       </select>
+      <label>Edad <input id="edad" type="number" className="w-16 rounded border p-2" value={edad}
+        onChange={e => edadDePrueba(e.target.value)} /></label>
       <label><input id="laboral" type="checkbox" checked={laboral} onChange={e => empresa(e.target.checked)} /> Laboral</label>
       <label><input id="varios" type="checkbox" checked={varios} onChange={e => combinar(e.target.checked)} /> Múltiple</label>
     </div>
     <PrevencionSugerida diagnosticos={diagnosticos} motivo={{ codigo, nombre: codigo === "PRE" ? "Preempleo" : codigo === "POSV" ? "Postvacacional" : "Revaloración" }}
-      laboral={laboral} edad={39} seleccion={seleccion} cambiar={seleccionar} ocupado={false} />
+      laboral={laboral} edad={edad ? Number(edad) : undefined} seleccion={seleccion} cambiar={seleccionar} ocupado={false} />
     <output id="resultado" hidden>{JSON.stringify(seleccion)}</output>
     <TextosFrecuentes etiqueta="Recomendaciones para el trabajador"
       items={[{ id: "uno", nombre: "Frase de ingreso", grupo: "PRE", texto: "Inicio ficticio", codigo: null, orden: 1, activo: true },

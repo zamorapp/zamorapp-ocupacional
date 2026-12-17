@@ -1,5 +1,15 @@
 # Reglas fijas y errores que ya pasaron
 
+## Ensayos aislados de permisos en Windows · 17 de diciembre de 2026
+
+El primer banco local de permisos heredó anotaciones del banco web. Faltaron las rutas relativas de las migraciones y la salida de psql apuntó a un dispositivo de Unix. En un nuevo ensayo se confundieron tres descripciones de fallos esperados con el marcador literal `FALLA`.
+
+Partir de una base sintética limpia por conjunto. Resolver las inclusiones desde la raíz, adaptar únicamente las redirecciones en copias desechables y comprobar los errores del cliente, los códigos de salida y cada «debe N» según `supabase/pruebas/correr.sh`. En Windows conservar el acceso a PowerShell en la ruta de las pruebas de puertos. Comprobar que el servidor y los temporales se cierren al terminar.
+
+## Fichas con el mismo comienzo de clave · 17 de diciembre de 2026
+
+La clave de una hoja de seguimiento era el prefijo de otra más específica. El filtro por prefijo corto podía incorporar cambios del segundo tema al guardar una versión del primero. Identificar la hoja por el prefijo de catálogo más largo terminado en guion y comprobarlo al guardar y al leer. Mantener separadas las ediciones del paciente. Probar todos los pares de claves solapadas del catálogo, las señales de alarma y los datos de prueba con versiones guardadas anteriormente.
+
 ## Relaciones del historial y lista de pacientes · 13 de diciembre de 2026
 
 La prueba instalada detectó PGRST201 al abrir Pacientes. Una clave primaria compuesta de una bitácora incluía las referencias a trabajador y empresa y PostgREST la interpretó como otra relación entre ambas tablas. Conservar las referencias y la unicidad de cada versión mediante UNIQUE, con un identificador propio como clave primaria. Comprobar las consultas anidadas en ambos sentidos con PostgREST, la prueba 305 y las aperturas en Windows.

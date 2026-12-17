@@ -485,7 +485,7 @@ export function CuerpoConsulta({ c, evaluacion, sin, ajustes, variante = "comple
       {c.reposo.activo && <Bloque titulo="Reposo">Del {fechaCorta(c.reposo.desde)} al {fechaCorta(c.reposo.hasta)}.</Bloque>}
       {c.interconsultas.length > 0 && <Bloque titulo="Referencias">{c.interconsultas.map((x) => `${x.especialidad}: ${x.motivo}`).join("\n")}</Bloque>}
       {c.conclusiones && !sin.includes("conclusiones") && <Bloque titulo={variante === "preoperatorio" ? "Riesgo quirúrgico y conclusión" : "Conclusiones"}><Lista texto={c.conclusiones} /></Bloque>}
-      {(c.recomendacionesTrabajador || c.aptitud.observacion) && <Bloque titulo="Recomendaciones al trabajador"><Lista texto={c.recomendacionesTrabajador || c.aptitud.observacion} /></Bloque>}
+      {(c.recomendacionesTrabajador || c.aptitud.observacion) && <Bloque titulo={particular ? "Recomendaciones al paciente" : "Recomendaciones al trabajador"}><Lista texto={c.recomendacionesTrabajador || c.aptitud.observacion} /></Bloque>}
       {laboral && sinRepetidas(c.recomendacionesEmpresa, c.recomendacionesTrabajador || c.aptitud.observacion).trim() && (
         <Bloque titulo={particular ? "Recomendaciones" : "Recomendaciones a la empresa"}><Lista texto={sinRepetidas(c.recomendacionesEmpresa, c.recomendacionesTrabajador || c.aptitud.observacion)} /></Bloque>
       )}

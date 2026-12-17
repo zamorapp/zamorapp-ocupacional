@@ -1,5 +1,6 @@
 import type { TemaBienestar } from "./bienestar";
 import type { FuenteBienestar } from "./fuentes-bienestar";
+import { CODIGOS_ORIENTACION, ORIENTACIONES } from "./orientaciones-contextuales";
 import { REFERENCIAS, type Referencia } from "./fuentes-prevencion";
 
 // Una única fuente de texto para el editor y las nuevas hojas. Las claves de las
@@ -668,4 +669,28 @@ for (const k of CLAVES_PREVENCION) {
     fuente: fuentes.map(f => f.entidad + ", " + f.titulo).join(" · "),
   });
 }
+// El catálogo permite consultar las hojas educativas por nombre y por CIE.
+// La sugerencia clínica exige revisar el caso. No se indexan notas médicas ni
+// indicaciones de empresa en el texto de una hoja para la persona o su familia.
+for (const codigo of CODIGOS_ORIENTACION) {
+  const p = ORIENTACIONES[codigo];
+  if (p.publico === "soloMedico") continue;
+  const clave = p.ficha;
+  const familia = p.publico !== "adulto";
+  const area = familia ? "Infancia y orientación familiar" : "Cuidados y seguimiento";
+  const fuentes = p.fuentes.map(ref => REFERENCIAS[ref]);
+  FUENTES_PREVENCION[clave] = fuentes;
+  areas.set(area, [...(areas.get(area) ?? []), clave]);
+  FICHAS_PREVENCION.push({
+    clave, boton: p.nombre, titulo: p.nombre, porque: [p.porque],
+    palabras: [codigo, codigo.replace(/^(.{3})(.)$/, "$1.$2"), ...p.palabras.split(" "), ...p.nombresCie],
+    grupos: [
+      { titulo: familia ? "En el control" : "En sus actividades", items: [p.inicio] },
+      { titulo: familia ? "En familia" : "Fuera del trabajo", items: [p.casa] },
+      { titulo: "Cuándo pedir ayuda", alarma: true, items: [p.alarma] },
+    ],
+    fuente: fuentes.map(f => f.entidad + ", " + f.titulo).join(" · "),
+  });
+}
+
 export const AREAS_PREVENCION = Array.from(areas, ([titulo, claves]) => ({ titulo, claves }));
