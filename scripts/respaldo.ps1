@@ -50,13 +50,17 @@ if ($Programar) {
   }
 }
 
-$destinos = @(Join-Path ([Environment]::GetFolderPath("MyDocuments")) "zamorApp Respaldos")
+# La instalación dedicada guarda la réplica junto a la tarea, incluso con Documentos redirigido.
+$padre = Split-Path -Parent $raiz
+$dedicada = (Split-Path -Leaf $raiz) -eq 'operacion-programada' -and (Split-Path -Leaf $padre) -eq 'zamorApp Respaldos'
+$destinos = @(if ($dedicada) { $padre } else { Join-Path ([Environment]::GetFolderPath("MyDocuments")) "zamorApp Respaldos" })
 Set-Location $raiz
 # Se pone al día sola: la tarea corre desde esta carpeta y, si nadie la actualiza, se queda con scripts viejos
 # (así siguió el ENOENT de archivos hasta el 6-nov con el arreglo ya en main). Solo avance directo: si hay cambios
 # locales o no hay internet, no toca nada y sigue con lo que tiene.
 if (Test-Path (Join-Path $raiz ".git")) {
   $env:GIT_TERMINAL_PROMPT = "0"
+  $env:GCM_INTERACTIVE = "Never"
   $antes = (& git -C $raiz rev-parse --short HEAD 2>$null)
   # Con ErrorActionPreference=Stop, la salida de error de git tumbaría el respaldo: aquí solo se anota
   $ErrorActionPreference = "Continue"
@@ -79,7 +83,7 @@ if (Test-Path (Join-Path $raiz ".git")) {
 }
 $ErrorActionPreference = "Stop"
 $control = Join-Path $env:LOCALAPPDATA 'zamorApp\control-respaldo'
-$validar = Test-Path -LiteralPath $control
+$validar = $dedicada -or (Test-Path -LiteralPath $control)
 Remove-Item Env:ZAMORAPP_CONTROL_RESPALDO -ErrorAction SilentlyContinue
 if ($validar) { $env:ZAMORAPP_CONTROL_RESPALDO = $control }
 
@@ -102,7 +106,7 @@ function Buscar-Drive {
   # Si falta parte del perfil o Drive cambió de cuenta, se respalda solo en la PC.
   try {
     $regla = Get-Content -LiteralPath (Join-Path $control 'config.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
-    if ($regla.version -ne 1) { return }
+    if ($regla.version -ne 1 -or ($dedicada -and -not $regla.raiz)) { return }
     $nombre = if ($regla.nombre) { $regla.nombre } else { 'ZamorApp - Respaldo privado' }
     if ($nombre -in @('.', '..') -or $nombre -match '[\\/:]') { return }
     $opciones = @(foreach ($unidad in $raices) {
@@ -117,11 +121,64 @@ function Buscar-Drive {
     if ($opciones.Count -eq 1) { return $opciones[0] }
   } catch { return }
 }
+function Iniciar-DriveVerificado {
+  if (Get-Process -Name GoogleDriveFS -ErrorAction SilentlyContinue) { return }
+  try {
+    $inicio=(Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name GoogleDriveFS).GoogleDriveFS
+    if ($inicio -notmatch '^"([A-Za-z]:\\Program Files\\Google\\Drive File Stream\\(?:[0-9.]+\\)?GoogleDriveFS\.exe)" --startup_mode$'){throw 'Revisar inicio de la aplicación autorizada'}
+    $app=$Matches[1]
+    if (-not (Test-Path -LiteralPath $app -PathType Leaf)){throw 'Inicio de Drive sin archivo de destino'}
+    $sig=Get-AuthenticodeSignature -LiteralPath $app
+    if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Google (LLC|Inc)'){throw 'Revisar firma del servicio de Drive'}
+    if (-not (Get-Process -Name GoogleDriveFS -ErrorAction SilentlyContinue)) {Start-Process -FilePath $app -ArgumentList '--startup_mode' -WindowStyle Hidden}
+  } catch {
+    "$(Get-Date -Format 'yyyy-MM-dd HH:mm') AVISO: no se pudo iniciar Drive de forma verificada en segundo plano." | Add-Content $registro
+  }
+}
+function Confirmar-EspacioExterno([string]$Local, [string]$Externo, [long]$Libre) {
+  if ($Libre -le 0) { return $false }
+  # Presupuesto conservador para pendientes, próxima copia y posibles cambios del inventario.
+  $locales = @(Get-ChildItem -LiteralPath $Local -File -Filter 'respaldo-*.json.gz' | Sort-Object Name -Descending)
+  [long]$necesario = 8MB
+  if ($locales.Count -gt 0) { $necesario += $locales[0].Length }
+  foreach ($f in $locales) {
+    if (-not (Test-Path -LiteralPath (Join-Path $Externo $f.Name))) { $necesario += $f.Length }
+  }
+  $adj = Join-Path $Local 'archivos'
+  if (Test-Path -LiteralPath $adj) {
+    $necesario += [long]((Get-ChildItem -LiteralPath $adj -File -Recurse | Measure-Object -Property Length -Sum).Sum)
+  }
+  return ($Libre -gt $necesario)
+}
+
+function Test-HistorialDiario([string]$Origen, [string]$Destino) {
+  if (-not (Test-Path -LiteralPath (Join-Path $Destino 'archivos\indice.json') -PathType Leaf)) { return $false }
+  $pares = @(Get-ChildItem -LiteralPath $Origen -File -Filter 'respaldo-*.json.gz' -ErrorAction Stop |
+    Where-Object { $_.Name -match '^respaldo-\d{4}(-\d{2}){5}\.json\.gz$' -and $_.Length -gt 0 } |
+    Sort-Object Name -Descending | Where-Object { Test-Path -LiteralPath (Join-Path $Destino $_.Name) -PathType Leaf } |
+    Select-Object -First 2)
+  if ($pares.Count -ne 2) { return $false }
+  foreach ($par in $pares) {
+    $a = (Get-FileHash -LiteralPath $par.FullName -Algorithm SHA256 -ErrorAction Stop).Hash
+    $b = (Get-FileHash -LiteralPath (Join-Path $Destino $par.Name) -Algorithm SHA256 -ErrorAction Stop).Hash
+    if (-not $a -or $a -ne $b) { return $false }
+  }
+  return $true
+}
 $i = 0
 $drive = Buscar-Drive
+if ($dedicada -and -not $drive) { Iniciar-DriveVerificado }
 while (-not $drive -and $i -lt 10) { Start-Sleep -Seconds 30; $i++; $drive = Buscar-Drive }
+if ($drive -and $validar) {
+  try {
+    $libre = [System.IO.DriveInfo]::new([System.IO.Path]::GetPathRoot($drive)).AvailableFreeSpace
+    if (-not (Confirmar-EspacioExterno $destinos[0] $drive $libre) -or
+        ($dedicada -and -not (Test-HistorialDiario $destinos[0] $drive)) -or
+        (Buscar-Drive) -ne $drive) { $drive = $null }
+  } catch { $drive = $null }
+}
 if ($drive) { $destinos += $drive }
-else { "$(Get-Date -Format 'yyyy-MM-dd HH:mm') AVISO: Drive no disponible o destino ambiguo. Copia solo en la PC." | Add-Content $registro }
+else { "$(Get-Date -Format 'yyyy-MM-dd HH:mm') AVISO: Verificar espacio, historial y destino privado de Drive. Copia solo en la PC." | Add-Content $registro }
 $segura = Get-Content $credencial | ConvertTo-SecureString
 $env:DATABASE_URL = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($segura))
 # La salida de error de node se lee aparte: con ErrorActionPreference=Stop, «2>&1» la convierte en excepción

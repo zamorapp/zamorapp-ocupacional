@@ -174,7 +174,8 @@ export class Respaldo {
         resultado.probada = await this.#probar(externo, c.clave, huella, resultado.bytes,
           huellaAdj ? { archivo: resultado.adjuntos.externo, huella: huellaAdj, bytes: fs.statSync(resultado.adjuntos.archivo).size } : null);
         if (estricto) {
-          registrar(CONFIG.datos, nombre, { ...ensayo, descifrado: resultado.probada.ok, automatico });
+          registrar(CONFIG.datos, nombre, { ...ensayo, fecha: resultado.fecha, fin: this.nube.reloj.iso(),
+            descifrado: resultado.probada.ok, automatico });
         }
         if (resultado.adjuntos?.externo) { c.adjuntosExterno = resultado.adjuntos.huellaLista; }
         this.#rotar(c.carpeta, ".adjuntos.zamorapp", GUARDAR_ADJUNTOS_EXTERNOS);

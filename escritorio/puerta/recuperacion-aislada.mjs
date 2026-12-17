@@ -15,7 +15,8 @@ const hash=f=>huella(fs.readFileSync(f))
 const [config,bin,entrada,paquete,esperado,esperadoTar,plantilla] = process.argv.slice(2)
 const temp=real(config),pg=real(bin),dump=real(entrada),tar=paquete?real(paquete):null
 const id=basename(dump,'.dump'),destino=dump+'.verificado'
-const salida={copia:id,fecha:new Date().toISOString(),etapas:[]}
+const inicio=performance.now()
+const salida={copia:id,etapas:[]}
 function instCopias(){
   comprobar(/^zamorapp-\d{8}-\d{6}(?:-\d+)?$/.test(id)&&basename(dump)===id+'.dump','archivo')
   comprobar(hash(dump)===esperado&&(!tar||hash(tar)===esperadoTar),'orígenes')
@@ -236,7 +237,7 @@ try{
     salida.temporalesRetirados=!fs.existsSync(efimero)
     comprobar(salida.temporalesRetirados,"limpieza")
   }catch(e){salida.correcto=false;salida.revisarCierre=true;salida.tipoCierre=e.code||e.name}
-  salida.fin=new Date().toISOString()
+  salida.duracionMs=Math.round(performance.now()-inicio)
   console.log(JSON.stringify(salida))
   if(!salida.correcto)process.exitCode=1
 }
