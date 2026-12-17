@@ -38,5 +38,12 @@ Lanzar Windows a mano: `gh workflow run escritorio.yml --ref <rama>`. Un push nu
 
 ## Respaldos
 - Diario desde la PC (`scripts/respaldo.ps1` → `respaldo.mjs`, tarea programada con `programar-respaldo.cmd`) a Documentos y Google Drive; resultado en la tabla `public.respaldos` (franja verde/amarilla/roja en Inicio).
-- Restauración: `scripts/restaurar.mjs`; prueba semanal automática en un PostgreSQL temporal.
+- Restauración: `scripts/restaurar.mjs`; prueba semanal automática en un PostgreSQL temporal. En perfiles con verificación reforzada se prueba cada corte diario.
+
+### Verificación reforzada de Windows
+
+- Los dos instaladores incluyen los módulos de `escritorio/puerta`. Mantener fuera del instalador y del repositorio el perfil `%LOCALAPPDATA%\zamorApp\control-respaldo`, los datos, las claves y las copias. Una actualización o reinstalación en el mismo perfil conserva la vinculación si no se eliminan esos datos. La prueba de una copia no sustituye la prueba del respaldo siguiente.
+- Para el alta en otro perfil, el titular debe configurar su tarea y la carpeta privada de Drive, comprobar sus permisos y seleccionar el mismo corte diario en Documentos y en `Mi unidad\<carpeta privada>\respaldos-zamorApp`. Desde la raíz, con su sesión de Windows, ejecutar `node scripts/indexar-referencias.mjs --activar "<ruta local al .json.gz>" "<ruta en Drive al mismo .json.gz>"`. No activar sobre un perfil existente. El alta coteja los dos archivos, registra las huellas de las carpetas y guarda el índice de las 16 relaciones. La marca del cliente de Drive no verifica los permisos de uso compartido.
+- La tarea comprueba el destino, las dos copias, los adjuntos y la recuperación antes de renovar el índice. Si hay una discrepancia, poco espacio o memoria insuficiente, revisar el registro de la tarea y conservar las copias anteriores. En Escritorio, cada copia se restaura en aislamiento. Solo se completan referencias comprobables, sin credenciales, en el ensayo. Se verifican de nuevo estructura, filas, claves, adjuntos y archivos cifrados. La base activa no es destino de ninguna de estas restauraciones.
+
 - Un arreglo a un script de la PC no está hecho hasta que la PC corre esa versión.

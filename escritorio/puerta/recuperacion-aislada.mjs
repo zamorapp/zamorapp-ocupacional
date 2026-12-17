@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process'
 import { randomBytes, createHash } from 'node:crypto'
 import { relaciones as metasRel, seleccionar } from './referencias-respaldo.mjs'
 import { listar, desempaquetar } from './tar.mjs'
-const { join, basename, dirname, resolve }=path
+const { join, basename, dirname }=path
 const real=fs.realpathSync
 const comprobar=(ok,detalle)=>{ if(!ok) sinDatos(detalle) }
 const huella=b=>createHash('sha256').update(b).digest('hex').toUpperCase()

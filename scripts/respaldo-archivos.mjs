@@ -11,6 +11,9 @@ import path from "node:path";
 import pg from "pg";
 import { configuracion } from "./conexion-segura.mjs";
 
+import { comprobarArchivos, verificarDestino } from "./control-diario.mjs";
+
+const control = process.env.ZAMORAPP_CONTROL_RESPALDO;
 const argumentos = process.argv.slice(2);
 const revisarDesdeInicio = argumentos[0] === "--desde-inicio";
 const carpetas = argumentos.slice(revisarDesdeInicio ? 1 : 0).map((c) => path.join(c, "archivos"));
@@ -86,6 +89,7 @@ let copiados = 0;
 const guardados = [carpetas[0]];
 for (const carpeta of carpetas.slice(1)) {
   try {
+    if (control) verificarDestino(control, path.dirname(carpeta));
     // Aunque todavía no haya archivos que copiar: el índice va igual (sin esto, ENOENT en Drive desde el 29-oct)
     fs.mkdirSync(carpeta, { recursive: true });
     for (const relativa of recorrer(carpetas[0])) {
@@ -96,11 +100,18 @@ for (const carpeta of carpetas.slice(1)) {
       if (registrado && registrado !== esperado) throw new Error("No se replicó un archivo local alterado");
       if (fs.existsSync(destino) && huella(destino) === esperado) continue;
       fs.mkdirSync(path.dirname(destino), { recursive: true });
+      if (control) verificarDestino(control, path.dirname(carpeta));
       fs.copyFileSync(origen, destino);
       if (huella(destino) !== esperado) throw new Error("La copia secundaria no coincide con el original");
       copiados++;
     }
+    if (control) verificarDestino(control, path.dirname(carpeta));
     fs.copyFileSync(indiceRuta, path.join(carpeta, "indice.json")); // para retomar desde Drive en otra PC
+    if (control) {
+      const rutas = ["indice.json", ...Object.keys(indice.archivos)].map(f => path.join("archivos", f));
+      await comprobarArchivos(control, path.dirname(carpeta), rutas);
+      if (huella(indiceRuta) !== huella(path.join(carpeta, "indice.json"))) throw Error("Índice diferente en Drive");
+    }
     guardados.push(carpeta);
   } catch (e) {
     errores.push(`${carpeta}: ${e.message}`);

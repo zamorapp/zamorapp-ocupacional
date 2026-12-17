@@ -12,8 +12,9 @@ import zlib from "node:zlib";
 import pg from "pg";
 import { configuracion } from "./conexion-segura.mjs";
 
-const CONSERVAR = 30;
-const MESES = 12;
+import { comprobarArchivos, nombreCorte, sobrantes, verificarDestino } from "./control-diario.mjs";
+
+const control = process.env.ZAMORAPP_CONTROL_RESPALDO;
 const OMITIR = new Set(["public.cie10"]); // catálogo fijo, se recarga con cargar-cie10.mjs
 // El pooler de Supabase a veces corta la conexión (ECONNRESET): se reintenta con espera creciente
 const INTENTOS = 3;
@@ -47,8 +48,9 @@ const errores = [];
 const tablasLeidas = Object.keys(datos.tablas).length;
 for (const carpeta of carpetas) {
   try {
+    if (control && carpeta !== carpetas[0]) verificarDestino(control, carpeta);
     fs.mkdirSync(carpeta, { recursive: true });
-    fs.writeFileSync(path.join(carpeta, archivo), comprimido);
+    fs.writeFileSync(path.join(carpeta, archivo), comprimido, { flag: "wx" });
     verificar(path.join(carpeta, archivo));
     guardados.push(carpeta);
   } catch (e) {
@@ -62,7 +64,8 @@ if (guardados.includes(carpetas[0])) {
     try {
       const ya = new Set(fs.readdirSync(carpeta));
       for (const f of fs.readdirSync(carpetas[0]).filter((f) => /^respaldo-.*\.json\.gz$/.test(f) && !ya.has(f))) {
-        fs.copyFileSync(path.join(carpetas[0], f), path.join(carpeta, f));
+        if (control) verificarDestino(control, carpeta);
+        fs.copyFileSync(path.join(carpetas[0], f), path.join(carpeta, f), fs.constants.COPYFILE_EXCL);
         puestosAlDia++;
       }
     } catch (e) {
@@ -70,7 +73,14 @@ if (guardados.includes(carpetas[0])) {
     }
   }
 }
-for (const carpeta of guardados) {
+if (control && guardados.length === 2) {
+  try {
+    await comprobarArchivos(control, carpetas[1], fs.readdirSync(carpetas[0]).filter(n => nombreCorte.test(n)));
+    if (!fs.readFileSync(path.join(carpetas[1], archivo)).equals(comprimido)) throw Error();
+  } catch { errores.push("Pendiente comprobar la copia diaria en Drive."); }
+}
+// Con control, la retención se aplica después de probar el corte y los adjuntos.
+for (const carpeta of (control ? [] : guardados)) {
   try {
     for (const f of sobrantes(fs.readdirSync(carpeta))) fs.unlinkSync(path.join(carpeta, f));
   } catch (e) {
@@ -167,16 +177,4 @@ async function anotar(r) {
 function verificar(ruta) {
   const leido = JSON.parse(zlib.gunzipSync(fs.readFileSync(ruta)));
   if (Object.keys(leido.tablas ?? {}).length !== tablasLeidas) throw new Error("el archivo guardado no se pudo verificar");
-}
-
-// Respaldos que sobran: fuera de los últimos CONSERVAR y que no son el último de su mes (hasta MESES meses).
-function sobrantes(nombres) {
-  const todos = nombres.filter((f) => /^respaldo-\d{4}-\d{2}-.*\.json\.gz$/.test(f)).sort().reverse();
-  const meses = new Set();
-  return todos.filter((f, i) => {
-    const mes = f.slice(9, 16);
-    const mensual = !meses.has(mes) && meses.size < MESES;
-    if (mensual) meses.add(mes);
-    return i >= CONSERVAR && !mensual;
-  });
 }
