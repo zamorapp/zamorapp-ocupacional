@@ -12,7 +12,7 @@ const real=fs.realpathSync
 const comprobar=(ok,detalle)=>{ if(!ok) sinDatos(detalle) }
 const huella=b=>createHash('sha256').update(b).digest('hex').toUpperCase()
 const hash=f=>huella(fs.readFileSync(f))
-const [config,bin,entrada,paquete,esperado,esperadoTar] = process.argv.slice(2)
+const [config,bin,entrada,paquete,esperado,esperadoTar,plantilla] = process.argv.slice(2)
 const temp=real(config),pg=real(bin),dump=real(entrada),tar=paquete?real(paquete):null
 const id=basename(dump,'.dump'),destino=dump+'.verificado'
 const salida={copia:id,fecha:new Date().toISOString(),etapas:[]}
@@ -143,7 +143,13 @@ try{
   sql('CREATE DATABASE '+nombre+' TEMPLATE template0','postgres')
   comprobarServidor(nombre)
   salida.aislamiento=true
-  sql('create role anon nologin; create role authenticated nologin; create role service_role nologin; create role authenticator nologin noinherit; grant anon,authenticated,service_role to authenticator')
+  // Solo los nombres declarados en la plantilla local empaquetada. No ejecutar
+  // su SQL ni transferir privilegios, contraseñas o membresías al ensayo.
+  const nombres = [...fs.readFileSync(plantilla,'utf8').matchAll(/\bcreate\s+role\s+([a-z_][a-z0-9_]*)\s+nologin\b/gi)].map(m=>m[1])
+  comprobar(nombres.includes('anon') && nombres.includes('authenticated'),'plantilla de roles')
+  for(const rol of new Set([...nombres,'authenticator'])) {
+    sql('CREATE ROLE "' + rol + '" NOLOGIN NOINHERIT NOBYPASSRLS')
+  }
   const poner=texto=>exe('psql',[...cfg,'-X','-qAt','-v','ON_ERROR_STOP=1','-d',nombre,'-f','-'],{input:texto})
   const estructura=archivo=>{
     const ddl=exe('pg_restore',['--section=post-data','--no-owner','--file=-',archivo]).replaceAll('\r','')

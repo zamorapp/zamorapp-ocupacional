@@ -20,13 +20,13 @@ export function verificarDestino(datos,carpeta){
   try{comprobarCarpeta(carpeta,regla(datos))}
   catch{throw Error('No se pudo confirmar la carpeta privada de Drive. Se conserva la copia local.')}
 }
-export async function recuperar({datos,pgBin},dump,tar){
+export async function recuperar({datos,pgBin,stubs},dump,tar){
   const control=carpetaControl(datos)
   const entrada=await hash(dump), paquete=tar?await hash(tar):''
   const nuevo=dump+'.verificado'
   exigir(!fs.existsSync(nuevo),'Ya existe una verificación de esta copia.')
   const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>/^(systemroot|windir|TEMP|tmp|USERPROFILE|APPDATA|LOCALAPPDATA|COMSPEC|systemdrive|USERName|USERDOMAIN|PROCESSOR_ARCHITECTURE|ProgramFiles)$/i.test(k)))
-  const args=[fileURLToPath(new URL('./recuperacion-aislada.mjs',import.meta.url)),control,pgBin,dump,tar||'',entrada,paquete]
+  const args=[fileURLToPath(new URL('./recuperacion-aislada.mjs',import.meta.url)),control,pgBin,dump,tar||'',entrada,paquete,stubs]
   const resultado=await new Promise((ok,mal)=>{
     const p=spawn(process.execPath,args,{env,windowsHide:true,cwd:control,stdio:['ignore','pipe','ignore']})
     let s=''
