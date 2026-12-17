@@ -10,6 +10,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { pipeline } from "node:stream/promises";
 import { setTimeout as esperar } from "node:timers/promises";
+import { habilitado, recuperar, verificarDestino, verificarSubida, registrar } from "./control-respaldo.mjs";
 import { CONFIG } from "./config.mjs";
 import { empaquetar, listar } from "./tar.mjs";
 
@@ -115,6 +116,7 @@ export class Respaldo {
 
   async #hacer({ sincronizar = true, automatico = false } = {}) {
     const c = this.#cfg();
+    const estricto = habilitado(CONFIG.datos);
     const inicio = performance.now();
     const resultado = { fecha: this.nube.reloj.iso(), ok: false, archivo: null, bytes: 0, externo: null, probada: null, automatico, sincronizado: false };
     try {
@@ -134,11 +136,18 @@ export class Respaldo {
       await this.#volcar(archivo);
       resultado.archivo = archivo;
       resultado.bytes = fs.statSync(archivo).size;
-      this.#rotar(this.carpetaLocal, ".dump", GUARDAR_LOCALES);
+
       // Fase C.2: los adjuntos (exámenes escaneados, PDF) no están en la base: van en un paquete tar aparte.
-      // Solo se arma uno nuevo cuando cambió algo desde el último (son archivos que solo se agregan).
+      // Con validación estricta se genera y verifica el par completo incluso si el tamaño no cambió.
       resultado.adjuntos = await this.#empaquetarAdjuntos(nombre);
-      this.#rotar(this.carpetaLocal, ".adjuntos.tar", GUARDAR_ADJUNTOS_LOCALES);
+      // El volcado confirmado es el único que se cifra y se usa para rotar las copias.
+      let ensayo;
+      if (estricto) {
+        ensayo = await recuperar(CONFIG, archivo, resultado.adjuntos?.archivo);
+        resultado.bytes = fs.statSync(archivo).size;
+        if (!c.carpeta) throw new Error("Falta la carpeta privada de Drive. Se conserva el respaldo local.");
+        verificarDestino(CONFIG.datos, c.carpeta);
+      }
       if (c.carpeta) {
         if (!c.clave) throw new Error("Falta la clave de respaldo: sin ella la copia no sale de la PC");
         if (!fs.existsSync(c.carpeta)) throw new Error(`La carpeta externa no está disponible: ${c.carpeta}`);
@@ -149,17 +158,30 @@ export class Respaldo {
         let huellaAdj = null;
         if (resultado.adjuntos?.archivo && (resultado.adjuntos.nuevo || !resultado.adjuntos.externo || !fs.existsSync(resultado.adjuntos.externo))) {
           resultado.adjuntos.externo = path.join(c.carpeta, `${nombre}.adjuntos.zamorapp`);
+          if (estricto) verificarDestino(CONFIG.datos, c.carpeta);
           huellaAdj = await cifrarArchivo(resultado.adjuntos.archivo, resultado.adjuntos.externo, c.clave);
         }
         // Prueba de restauración (Analizar): la copia externa se descifra con la clave guardada y tiene que ser
         // byte a byte el volcado de la PC. Si no, la copia de Drive no sirve y se avisa ya, no cuando haga falta.
         this.paso = "prueba";
+        if (estricto) {
+          if (huella.toUpperCase() !== ensayo.huella || (huellaAdj || "").toUpperCase() !== ensayo.huellaAdjuntos) {
+            throw new Error("El contenido cifrado no coincide con la restauración verificada.");
+          }
+          ensayo.drive = await verificarSubida(CONFIG.datos, c.carpeta,
+            [externo, resultado.adjuntos?.externo].filter(Boolean));
+        }
         resultado.probada = await this.#probar(externo, c.clave, huella, resultado.bytes,
           huellaAdj ? { archivo: resultado.adjuntos.externo, huella: huellaAdj, bytes: fs.statSync(resultado.adjuntos.archivo).size } : null);
+        if (estricto) {
+          registrar(CONFIG.datos, nombre, { ...ensayo, descifrado: resultado.probada.ok, automatico });
+        }
         if (resultado.adjuntos?.externo) { c.adjuntosExterno = resultado.adjuntos.huellaLista; }
         this.#rotar(c.carpeta, ".adjuntos.zamorapp", GUARDAR_ADJUNTOS_EXTERNOS);
         this.#rotar(c.carpeta, ".zamorapp", GUARDAR_EXTERNOS, ".adjuntos.zamorapp");
       }
+      this.#rotar(this.carpetaLocal, ".dump", GUARDAR_LOCALES);
+      this.#rotar(this.carpetaLocal, ".adjuntos.tar", GUARDAR_ADJUNTOS_LOCALES);
       if (resultado.adjuntos?.bytes > AVISO_ADJUNTOS_BYTES) {
         resultado.aviso = `El paquete de adjuntos pesa ${(resultado.adjuntos.bytes / 1024 ** 3).toFixed(1)} GB: revisa el espacio de Google Drive`;
         this.registro(`[respaldo] ${resultado.aviso}`);
@@ -232,7 +254,7 @@ export class Respaldo {
   // Anotaciones pendientes (hechas sin internet): las sube el ciclo de sincronía
   async anotarPendientes() { if (this.#cfg().porAnotar.length) await this.#subirAnotaciones(); }
 
-  // Paquete tar de datos/adjuntos. Si nada cambió desde el último paquete (misma lista de rutas y tamaños), no se
+  // Paquete tar de datos/adjuntos. Fuera de la validación estricta, si nada cambió desde el último paquete, no se
   // repite: el último sigue valiendo. Devuelve null sin adjuntos.
   async #empaquetarAdjuntos(nombre) {
     const c = this.#cfg();
@@ -240,7 +262,7 @@ export class Respaldo {
     if (!lista.length) return null;
     const huellaLista = crypto.createHash("sha256").update(lista.map((a) => `${a.ruta}\0${a.bytes}\n`).join("")).digest("hex");
     const ultimo = c.ultimo?.adjuntos;
-    if (ultimo?.archivo && ultimo.huellaLista === huellaLista && fs.existsSync(ultimo.archivo)
+    if (!habilitado(CONFIG.datos) && ultimo?.archivo && ultimo.huellaLista === huellaLista && fs.existsSync(ultimo.archivo)
         && (!c.carpeta || (ultimo.externo && path.dirname(ultimo.externo) === c.carpeta
           && c.adjuntosExterno === huellaLista && fs.existsSync(ultimo.externo)
           && fs.statSync(ultimo.externo).size === fs.statSync(ultimo.archivo).size + EXTRA_CIFRADO))) {

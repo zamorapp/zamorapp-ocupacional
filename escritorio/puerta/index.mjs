@@ -97,7 +97,11 @@ async function principal() {
       if (performance.now() >= proximaTarea) {
         proximaTarea = performance.now() + CONFIG.cadaTareasSincronia;
         await sincronizarArchivosYEnvios();
-        if (respaldo.vencido()) await respaldo.hacer({ sincronizar: false, automatico: true });
+        // El ensayo aislado puede tardar. Mantener libre el ciclo de sincronización.
+        if (!respaldo.enCurso && respaldo.vencido()) {
+          void respaldo.hacer({ sincronizar: false, automatico: true })
+            .catch(() => registro("[respaldo] No se completó el ciclo automático."));
+        }
       }
     } catch (e) {
       registro("[sincronía] ciclo incompleto (" + (e?.code || e?.name || "error") + ")");
