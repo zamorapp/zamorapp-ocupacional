@@ -40,6 +40,11 @@ import { BotonConsulta } from "./boton-consulta";
 import { EliminarTrabajador } from "./eliminar-trabajador";
 import { PasarAEmpresa } from "@/components/app/pasar-a-empresa";
 import { listarEmpresas } from "@/lib/empresas";
+import { TablaConsultasClinicas } from "@/components/app/tabla-consultas-clinicas";
+import { consultasDelServicio } from "@/lib/historia-clinica-servidor";
+import { rutaPeriodo, sintesis } from "@/lib/historia-clinica";
+import { accesoInformePrivado } from "@/lib/material-informe-servidor";
+import { copiasDeConsulta } from "@/lib/reimpresion";
 import { MenuImprimir } from "@/components/app/menu-imprimir";
 import { FrescoAlVolver } from "@/components/app/fresco-al-volver";
 import Cargando from "../../loading";
@@ -99,7 +104,7 @@ export default async function FichaPaciente({ params, searchParams }: Props) {
   const verAdjuntos = !sesion.demo && Boolean(sesion.orgId) && !esRolEmpresa(sesion.rol);
   // Atenciones y evolución de enfermería: parte de su historia, solo para el personal de salud
   const enfermeria = sesion.clinico && !sesion.demo ? await atencionesDeTrabajador(t.id) : [];
-  const [adjuntos, empleos, catalogoEstudios] = verAdjuntos
+  const [adjuntos, empleos, catalogoEstudios, registroAcceso, atenciones] = verAdjuntos
     ? await Promise.all([
         listarAdjuntos(t.id),
         crearClienteServidor().then((s) => s.from("historia_laboral").select("*").eq("trabajador_id", t.id).order("creado_en")).then((r) => (r.data ?? []) as EmpleoAnterior[]),
@@ -107,8 +112,22 @@ export default async function FichaPaciente({ params, searchParams }: Props) {
         // Catálogo de paraclínicos: clase de cada estudio del historial (imagen, funcional, laboratorio)
         itemsDeLista(sesion.orgId, "paraclinico", true),
         crearClienteServidor().then((s) => s.rpc("registrar_acceso", { p_trabajador: t.id })),
+        t.empresaId && descargas ? consultasDelServicio(sesion, t.id, t.empresaId, false).catch(() => undefined) : null,
       ])
-    : [[], [] as EmpleoAnterior[], [] as Item[]];
+    : [[], [] as EmpleoAnterior[], [] as Item[], null, null];
+  const clinicas = !registroAcceso || registroAcceso.error ? null : atenciones?.map(c => {
+    const resumen = sintesis(c, t.fechaNacimiento);
+    const permitido = c.firma_origen !== "same" && accesoInformePrivado(sesion, { medicoId: c.medico_id, firmadaEnSame: null });
+    // El visor vuelve a verificar la revisión y al médico antes de entregar el PDF.
+    const previas = adjuntos.flatMap(a => a.nombre.startsWith("ejemplar-informe-" + c.id + "-r")
+      ? [Number(/-r([1-9]\d{0,5})-/.exec(a.nombre)?.[1])] : []);
+    const original = permitido ? copiasDeConsulta(adjuntos, sesion.orgId!, t.id, c.id, c.revision,
+      c.estado === "firmada", previas, "informe")[0] : undefined;
+    return { id: c.id, fecha: c.fecha, tipo: c.tipo, estado: c.estado, motivo: resumen.motivo, dx: resumen.dx,
+      sano: resumen.sano, sinClasificar: resumen.sinClasificar, tratamiento: resumen.tratamiento,
+      reposos: resumen.reposos, procedimientos: resumen.procedimientos, aptitud: resumen.aptitud,
+      resultado: resumen.resultado, permiteFirma: permitido, original };
+  });
   // RR. HH.: solo nombre y clase de cada estudio del catálogo (para elegir qué envía)
   const estudiosRrhh = sesion.rol === "gerente_empresa" && !sesion.demo && sesion.orgId
     ? (await itemsDeLista(sesion.orgId, "paraclinico", true)).map((i) => ({ id: i.id, nombre: i.nombre, grupo: i.grupo, datos: typeof i.datos?.clase === "string" ? { clase: i.datos.clase } : null }))
@@ -261,12 +280,13 @@ export default async function FichaPaciente({ params, searchParams }: Props) {
                 })()}
                 {sesion.clinico && descargas && (
                   <Button variant="outline" asChild className="flex-1 xl:flex-none">
-                    <Link href={`/imprimir/historia/${t.id}`} target="_blank"><Printer /> Imprimir historia</Link>
+                    <Link prefetch={false} href={clinicas?.some(c => c.estado !== "borrador") ? rutaPeriodo(t.id, "historia") : `/imprimir/historia/${t.id}`}
+                      target="_blank" rel="noopener noreferrer"><Printer />{clinicas?.some(c => c.estado !== "borrador") ? "Historia clínica laboral" : "Imprimir historia"}</Link>
                   </Button>
                 )}
                 {sesion.clinico && descargas && (
                   <Button variant="outline" asChild className="flex-1 xl:flex-none">
-                    <Link href={`/imprimir/historia-laboral/${t.id}`} target="_blank"><BriefcaseBusiness /> Historia laboral</Link>
+                    <Link href={`/imprimir/historia-laboral/${t.id}`} target="_blank"><BriefcaseBusiness /> Cargos y empleos</Link>
                   </Button>
                 )}
               </>
@@ -327,10 +347,10 @@ export default async function FichaPaciente({ params, searchParams }: Props) {
           <TabsTrigger value="resumen">Resumen</TabsTrigger>
           {seguimiento && <TabsTrigger value="seguimiento">Seguimiento médico</TabsTrigger>}
           <TabsTrigger value="laboral">Laboral y riesgos</TabsTrigger>
-          <TabsTrigger value="consultas">Consultas ({consultas.length})</TabsTrigger>
+          <TabsTrigger value="consultas">Consultas ({clinicas?.length ?? consultas.length})</TabsTrigger>
           {conBase && sesion.clinico && <TabsTrigger value="indicaciones">Indicaciones y récipes ({indicaciones.length})</TabsTrigger>}
           {sesion.clinico && !sesion.demo && <TabsTrigger value="enfermeria">Enfermería ({enfermeria.length})</TabsTrigger>}
-          {verAdjuntos && <TabsTrigger value="historia">Historia laboral ({empleos.length})</TabsTrigger>}
+          {verAdjuntos && <TabsTrigger value="historia">Historia laboral · Cargos y empleos ({empleos.length})</TabsTrigger>}
           {verAdjuntos && <TabsTrigger value="resultados">Estudios ({adjuntos.length})</TabsTrigger>}
         </TabsList>
 
@@ -437,7 +457,14 @@ export default async function FichaPaciente({ params, searchParams }: Props) {
           )}
         </TabsContent>
 
-        <TabsContent value="consultas" className="mt-4">
+        <TabsContent value="consultas" className="mt-4 min-w-0">
+          {clinicas ? <>
+            <TablaConsultasClinicas trabajador={t.id} filas={clinicas}
+              programar={admiteActividad(sesion, "citas") && !t.empresaInactiva && puedeProgramarEvaluacion(sesion) ? t.nombres + " " + t.apellidos : undefined} />
+            <Link prefetch={false} className="mt-3 inline-block text-sm text-primary underline" href={`/imprimir/historia/${t.id}`}
+              target="_blank" rel="noopener noreferrer">Ver formato detallado anterior</Link>
+          </> : <>
+          {atenciones === undefined && <p className="mb-3 text-sm" role="alert">No se pudo comprobar la historia completa. Vuelve a cargar la ficha para ver los diagnósticos.</p>}
           <Card className="py-0">
             {consultas.length === 0 ? (
               <div className="grid place-items-center gap-2 py-14 text-muted-foreground">
@@ -463,6 +490,7 @@ export default async function FichaPaciente({ params, searchParams }: Props) {
               </ul>
             )}
           </Card>
+          </>}
         </TabsContent>
         {conBase && sesion.clinico && (
           <TabsContent value="indicaciones" className="mt-4">

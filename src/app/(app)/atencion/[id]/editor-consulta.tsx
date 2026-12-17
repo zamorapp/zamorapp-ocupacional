@@ -78,6 +78,9 @@ import { aplicarPerfilNormal, aplicarPlantilla, resumenPlantilla, type Plantilla
 import { AlertasDejadas, FranjaAlertas, NuevaAlerta } from "./alertas";
 import { ProgramarEvaluacion } from "../proxima-evaluacion";
 import { pasoPorTecla } from "@/lib/atajos-navegacion";
+import { edadEnConsulta } from "@/lib/historia-clinica";
+import { alRevalorar, esAnterior, precargarDx, precargaIntacta, revaloracionOcupacional } from "@/lib/revaloracion";
+import { DiagnosticosRevaloracion, NotaDiagnostico } from "@/components/app/diagnosticos-revaloracion";
 import { leerEvaluacion } from "@/lib/proxima-evaluacion";
 import { rotuloAptitud } from "@/lib/aptitud-contexto";
 import { EVENTO_DISTANCIA } from "./distancia";
@@ -324,7 +327,16 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
   const router = useRouter();
   // Consulta nueva con motivo ya elegido (p. ej. desde la cita): se precarga la plantilla de ese motivo
   const plantillaInicial = nueva && inicial.estado === "borrador" ? plantillaPara(plantillas, listas, inicial.motivoId) : null;
-  const [precarga] = useState(() => (plantillaInicial ? aplicarPlantilla(inicial, plantillaInicial.datos, listas) : inicial));
+  const [ignorarDx, ocultarDx] = useState(false);
+  const prepararDx = (base: DatosConsulta, cambios: AlertaClinica[]) => {
+    const planes = [...cambios, ...(historial.planesDx ?? []).filter(a => !cambios.some(b => b.consultaId === a.consultaId && b.texto === a.texto))];
+    return !puedeFirmar || duplicada ? base : precargarDx(base, listas.motivo_consulta.find(m => m.id === base.motivoId),
+      historial.fuentesDx, planes, historial.horaInicio ?? "");
+  };
+  const [precarga] = useState(() => {
+    const base = plantillaInicial ? aplicarPlantilla(inicial, plantillaInicial.datos, listas) : inicial;
+    return nueva ? prepararDx(base, alertasIniciales) : base;
+  });
   const [d, setD] = useState<DatosConsulta>(precarga);
   const [guardado, setGuardado] = useState(JSON.stringify(inicial));
   const [aviso, setAvisoBase] = useState<{ ok: boolean; mensaje: string } | null>(null);
@@ -413,7 +425,9 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
   };
   const moverFecha = (fecha: string) => setD((x) => {
     const n = diasEntre(x.fecha, fecha);
-    return { ...x, fecha,
+    const intacta = precargaIntacta(x, historial.fuentesDx);
+    const ajustada = intacta ? prepararDx({ ...x, fecha, diagnosticos: [], referenciaDx: null }, alertas) : x;
+    return { ...ajustada, fecha,
       aptitud: x.aptitud.vigenteHasta ? { ...x.aptitud, vigenteHasta: sumarDias(x.aptitud.vigenteHasta, n) } : x.aptitud,
       reposo: x.reposo.activo ? x.reposo : { ...x.reposo, desde: fecha, hasta: fecha },
       reubicacion: x.reubicacion.activa ? x.reubicacion : { ...x.reubicacion, desde: fecha } };
@@ -441,7 +455,13 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
   const cambiarMotivo = (motivoId: string | null) => {
     // Si la plantilla anterior quedó intacta, se quita antes de poner la del motivo nuevo (no se acumulan)
     const intacta = deshacer && deshacer.despues === d;
-    const base = { ...(intacta ? deshacer.antes : d), motivoId };
+    const elegida = listas.motivo_consulta.find(m => m.id === motivoId);
+    const previo = intacta ? deshacer.antes : d;
+    const salir = !revaloracionOcupacional(elegida) && !!previo.referenciaDx;
+    const limpio = salir ? { ...previo, referenciaDx: null,
+      diagnosticos: precargaIntacta(previo, historial.fuentesDx) ? [] : previo.diagnosticos } : previo;
+    const base = prepararDx({ ...limpio, motivoId }, alertas);
+    ocultarDx(false);
     const p = plantillaPara(plantillas, listas, motivoId);
     if (p && !bloqueado) usarPlantilla(p, base);
     else { setD(base); if (intacta) setDeshacer(null); }
@@ -627,6 +647,8 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
   // Antes de cerrar o firmar: lo obligatorio que falta se señala y se lleva a su casilla (antes solo un texto rojo abajo)
   const faltanObligatorios: Faltante[] = [
     !d.motivoId && { campo: "motivo", etiqueta: "motivo de consulta", paso: "generales" },
+    d.referenciaDx && !d.referenciaDx.revisada && !d.sano && d.diagnosticos.length > 0 &&
+      { campo: "revisar-dx", etiqueta: "confirmar los diagnósticos de la revaloración", paso: "diagnostico" },
     d.reposo.activo && d.reposo.hasta < d.reposo.desde && { campo: "reposo-hasta", etiqueta: "fin del reposo (termina antes de empezar)", paso: "tratamiento" },
   ].filter(Boolean) as Faltante[];
   const pasosConFalta = new Set(d.estado === "borrador" ? faltanObligatorios.map((f) => f.paso) : []);
@@ -902,13 +924,14 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
                 ...x,
                 sano,
                 diagnosticos: sano ? [] : x.diagnosticos,
+                referenciaDx: sano ? null : x.referenciaDx,
                 aptitud: sano && !medicinaGeneral && !x.aptitud.clasificacion ? { ...x.aptitud, clasificacion: "elegible" } : x.aptitud,
               }));
             }}
             className="mt-0.5 size-5 accent-[var(--primary)]"
           />
           <span>
-            <span className="font-medium">Trabajador sano</span>
+            <span className="font-medium">{(edadEnConsulta(trabajador.nacimiento, d.fecha) ?? -1) >= 18 ? "Adulto sano" : "Paciente sano"}</span>
             <span className="block text-sm text-muted-foreground">
               De acuerdo con los protocolos de evaluación clínica ocupacional, no presenta patología al momento de la evaluación.
             </span>
@@ -1309,6 +1332,19 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
           <OfertaCopia ev={evOfrecida} motivo={motivo.nombre} clasificacion={etiquetaAptitud(evOfrecida.clasificacion as Aptitud)}
             conPerfil={evaluacionNormal(evOfrecida) && !!plantilla} onCopiar={copiarEvaluacion} onDescartar={() => setSinOferta(true)} />
         ) : null)}
+        {!bloqueado && !d.sano && puedeFirmar && revaloracionOcupacional(motivo) &&
+          (d.referenciaDx || (!ignorarDx && !d.diagnosticos.length && historial.fuentesDx !== undefined)) &&
+          <DiagnosticosRevaloracion referencia={d.referenciaDx} diagnosticos={d.diagnosticos} ocupado={guardando}
+            anteriores={historial.fuentesDx?.filter(a => esAnterior(a, { fecha: d.fecha, hora: historial.horaInicio ?? "" })) ?? null}
+            confirmar={() => d.referenciaDx && set("referenciaDx", { ...d.referenciaDx, revisada: true })}
+            abrir={paso !== "diagnostico" ? () => setPaso("diagnostico") : undefined}
+            usar={fuente => { setD(x => ({ ...x, ...alRevalorar(fuente) })); setPaso("diagnostico"); }}
+            ignorar={() => { set("referenciaDx", null); ocultarDx(true); }}
+            quitar={async () => {
+              if (!precargaIntacta(d, historial.fuentesDx) && !(await confirmar({ titulo: "¿Quitar los diagnósticos?", texto: "Se quitarán también los cambios y notas de este borrador.", accion: "Quitar" }))) return;
+              setD(x => ({ ...x, diagnosticos: [], referenciaDx: null }));
+              ocultarDx(true);
+            }} />}
         {revaloracion && <div className="mt-2 flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" onClick={() => setPaso("tratamiento")}>Tratamiento y reposo</Button>
           {adjuntos && puedeFirmar && !firmadaEnSame && <Button type="button" variant="outline" disabled={guardando}
@@ -1648,7 +1684,14 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
                   <select value={x.origen} onChange={(e) => actualizarDiag(i, { origen: e.target.value as Origen })} className={cn(SELECT, "h-9", x.origen !== "comun" && "border-aviso")}>
                     {(Object.keys(ETIQUETA_ORIGEN) as Origen[]).map((o) => <option key={o} value={o}>{ETIQUETA_ORIGEN[o]}</option>)}
                   </select>
-                  <button type="button" className="justify-self-end text-muted-foreground hover:text-destructive" onClick={() => set("diagnosticos", d.diagnosticos.filter((_, j) => j !== i))}><Trash2 className="size-4" /></button>
+                  <button type="button" aria-label="Quitar diagnóstico" className="justify-self-end text-muted-foreground hover:text-destructive" onClick={() => {
+                    const diagnosticos = d.diagnosticos.filter((_, j) => j !== i).map((a, j) => ({ ...a, principal: !j }));
+                    setD(prev => ({ ...prev, diagnosticos, referenciaDx: diagnosticos.length ? prev.referenciaDx : null }));
+                    if (!diagnosticos.length) ocultarDx(true);
+                  }}><Trash2 className="size-4" /></button>
+                  <div className="min-w-0 sm:col-span-4">
+                    <NotaDiagnostico bloqueado={bloqueado} nota={x.nota} cambiar={nota => actualizarDiag(i, { nota })} />
+                  </div>
                   {i === 0 && <span className="text-xs text-muted-foreground sm:col-span-4">Diagnóstico principal</span>}
                 </div>
               ))}
@@ -2048,6 +2091,7 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
       {paso === "conclusiones" && adjuntos && puedeFirmar && !enSame && (
         <CierreFirma key={d.id + ":" + d.revision} org={adjuntos.orgId} consulta={d.id} revision={d.revision}
           trabajador={trabajador.id} estado={d.estado} archivos={adjuntos.lista} ocupado={guardando}
+          anteriores={versiones.filter(v => v.firmadaEn).map(v => v.revision)}
           continuar={() => d.estado === "firmada" ? router.push(rutaCierreFirma(d.id)) : void firmarYContinuar(true)}>
           {firmaIndependiente("asistencia")}
         </CierreFirma>

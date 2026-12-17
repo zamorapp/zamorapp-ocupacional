@@ -9,8 +9,9 @@ import { SolicitarFirma, type FirmaRecibida } from "./solicitar";
 import { huella } from "@/lib/firma-presencial";
 import { subirAdjunto } from "@/lib/preparar-archivo";
 import { crearClienteNavegador } from "@/lib/supabase/client";
+import { corta, detallePeriodo, prefijoPeriodo, type AlcancePeriodo } from "@/lib/historia-clinica";
 
-type Props = { examen: Examen; org:string; trabajador:string; consulta: string; tipo: string; revision: number; titulo: string; nombre: string; fecha: string; anexos?: { tipo: string; titulo: string }[] };
+type Props = { periodo?: AlcancePeriodo; revisadas?: number[]; examen: Examen; org:string; trabajador:string; consulta: string; tipo: string; revision: number; titulo: string; nombre: string; fecha: string; anexos?: { tipo: string; titulo: string }[] };
 type Aplicada = { firma:FirmaRecibida; texto:string };
 
 // Cada anexo puede producir más de una copia. La lista viene de la misma
@@ -50,12 +51,15 @@ function instantanea(p:Props, caja:HTMLElement, respuesta?:boolean){
     return [h.closest<HTMLElement>("[data-firma-anexo]")?.dataset.firmaAnexo, n, copia.textContent,Array.from(copia.querySelectorAll("img"), i => {
       const src = i.getAttribute("src");
       if (!src || !i.hasAttribute("data-archivo-clinico")) return src;
+      // Al reabrir el documento en Chromium, cada página del anexo tiene
+      // otra URL local. Se vinculan los bytes de origen y la página exacta.
+      if (p.periodo && /^[a-f0-9]{64}:[1-9]\d*$/.test(i.dataset.archivoClinico ?? "")) return i.dataset.archivoClinico;
       const u = new URL(src, location.href);
       u.searchParams.delete("token");
       return [i.dataset.archivoClinico, u.href];
     })];
   });
-  return JSON.stringify([p.org,p.trabajador,p.consulta,p.tipo,p.revision,p.nombre,p.fecha,p.anexos,location.pathname,location.search,contenido]);
+  return JSON.stringify([p.org,p.trabajador,p.consulta,p.tipo,p.revision,p.nombre,p.fecha,p.anexos,location.pathname,location.search,contenido,...(p.periodo ? [p.periodo, p.revisadas ?? []] : [])]);
 }
 
 export function FirmaEnDocumento(p:Props){
@@ -109,7 +113,7 @@ export function FirmaEnDocumento(p:Props){
     };
     const obs = new MutationObserver(actualizar);
     obs.observe(marca.parentElement!, { subtree:true, characterData:true, childList:true, attributes:true,
-      attributeFilter:["src","data-titulo-firma","data-firma-anexo","data-firma-trabajador"] });
+      attributeFilter:["src","data-archivo-clinico","data-titulo-firma","data-firma-anexo","data-firma-trabajador"] });
     actualizar();
     return () => { ++secuencia; obs.disconnect(); delete marca.dataset.ejemplar; };
   },[caja,p,destinos]);
@@ -123,7 +127,7 @@ export function FirmaEnDocumento(p:Props){
       // La clave del reintento incluye la respuesta y la huella del contenido.
       // Nunca se considera guardada otra firma que coincida solo en seis cifras.
       const clave = (await huella(JSON.stringify([firma.resumen, firma.numero, firma.imagen]))).slice(0, 16);
-      const nombre="ejemplar-"+p.tipo+"-"+p.consulta+"-r"+p.revision+"-"+clave+".pdf";
+      const nombre=p.periodo ? prefijoPeriodo(p.periodo)+clave+".pdf" : "ejemplar-"+p.tipo+"-"+p.consulta+"-r"+p.revision+"-"+clave+".pdf";
       const fotos = informe && caja.closest(".hoja")?.querySelector("[data-fotos-consulta]") ?
         Array.from(caja.closest(".hoja")!.querySelectorAll<HTMLElement>("[data-foto]"), f =>
           ({ id: f.dataset.foto, nota: f.querySelector("[data-pie-foto]")?.textContent ?? "" })) : undefined;
@@ -134,7 +138,7 @@ export function FirmaEnDocumento(p:Props){
       if (decidir && (!informe || !decisionValida(autorizacion))) throw Error();
       const sb=crearClienteNavegador();
       const alcance = [p.titulo, ...(p.anexos ?? []).map(a => a.titulo)].join(" · ");
-      const descripcion = p.titulo+" · Ejemplar firmado por el trabajador · Revisión "+p.revision+" · "+alcance;
+      const descripcion = p.periodo ? detallePeriodo(p.periodo) : p.titulo+" · Ejemplar firmado por el trabajador · Revisión "+p.revision+" · "+alcance;
       const q = sb.from("adjuntos").select("id,ruta,tamano").eq("org_id",p.org).eq("trabajador_id",p.trabajador)
         .eq("nombre",nombre).eq("tipo_mime","application/pdf").eq("descripcion",descripcion);
       const {data,error}=await q.is("consulta_id", null).limit(1);
@@ -142,7 +146,7 @@ export function FirmaEnDocumento(p:Props){
       let copia = data?.[0];
       if(!copia){
         const respuesta=await fetch("/api/pdf",{method:"POST",cache:"no-store",headers:{"content-type":"application/json"},
-          body:JSON.stringify({rutas:[location.pathname+location.search],ejemplar:{imagen:firma.imagen,resumen:firma.resumen,fotos,consentimiento,resultados:autorizacion}})});
+          body:JSON.stringify({rutas:[location.pathname+location.search],ejemplar:{imagen:firma.imagen,resumen:firma.resumen,fotos,consentimiento,resultados:autorizacion,...(p.periodo ? {revisadas:p.revisadas ?? []} : {})}})});
         if(!respuesta.ok || instantanea(p,caja)!==texto) throw Error();
         const blob=await respuesta.blob();
         if(blob.type!=="application/pdf" || blob.size<100 || instantanea(p,caja)!==texto) throw Error();
@@ -217,7 +221,7 @@ export function FirmaEnDocumento(p:Props){
       fijar(null);avisar("Cambió el documento. Revisa el contenido y pide otra firma.");
     };
     const observer=new MutationObserver(validar);
-    if(ref.current?.parentElement)observer.observe(ref.current.parentElement,{subtree:true,characterData:true,childList:true,attributes:true,attributeFilter:["src","data-titulo-firma","data-firma-anexo","data-firma-trabajador"]});
+    if(ref.current?.parentElement)observer.observe(ref.current.parentElement,{subtree:true,characterData:true,childList:true,attributes:true,attributeFilter:["src","data-archivo-clinico","data-titulo-firma","data-firma-anexo","data-firma-trabajador"]});
     validar();window.addEventListener("beforeprint",validar);
     return ()=>{observer.disconnect();window.removeEventListener("beforeprint",validar);};
   },[aplicada,caja,p,destinos]);
@@ -268,7 +272,10 @@ export function FirmaEnDocumento(p:Props){
     {caja&&<div className="mx-auto mb-3 flex max-w-[216mm] flex-wrap items-center gap-3 rounded-xl border bg-white px-4 py-3 text-sm text-[#092442] [color-scheme:light]">
       {!firma?<SolicitarFirma key={JSON.stringify([conjunto,decidir])} decidirResultados={decidir} motivo={lote ? (conjunto ? "informeAnexosConsentimiento" : "informeAnexos") : conjunto ? "informeConsentimiento" : "documento"}
         deshabilitado={incorrecto || !!reconstruida || (conjunto && !completo)} antes={listoParaFirmar} etiqueta={lote ? "Firmar documentos seleccionados" : conjunto ? "Firmar consentimiento e informe" : p.tipo==="informe"?"Firmar este informe":"Firma del trabajador"} contexto={()=>instantanea(p,caja)}
-        lectura={p.titulo+" · "+p.nombre+"\nFecha de atención "+p.fecha.split("-").reverse().join("/")+" · Revisión "+p.revision+
+        lectura={p.titulo+" · "+p.nombre+(p.periodo ?
+          "\nDel "+corta(p.periodo.desde)+" al "+corta(p.periodo.hasta)+" · Atenciones "+p.periodo.total+" · Anexos "+p.periodo.anexos+
+          "\nConfirmo la revisión y recepción de este documento con los anexos indicados." :
+          "\nFecha de atención "+p.fecha.split("-").reverse().join("/")+" · Revisión "+p.revision)+
         (conjunto ? "\nAl firmar confirmo que antes del examen autoricé la exploración que figura al pie de las hojas clínicas." : "") +
         (lote ? "\nLa firma también acreditará asistencia y recepción en estos documentos de la misma consulta\n"+lista : "") +
         (decidir ? "\nDecisión aparte sobre el envío de estos resultados a la "+destinatario+"\n"+resultados :
@@ -288,12 +295,12 @@ export function FirmaEnDocumento(p:Props){
           flushSync(()=>fijar(ejemplar));avisar("");void archivar(ejemplar);
         }}/>:
         <button type="button" disabled={archivo==="guardando"} onClick={()=>{fijar(null);avisar("");estadoArchivo(null);}} className="min-h-10 rounded-lg border px-3">Retirar de la vista</button>}
-      <p role="status" className="min-w-56 flex-1">{!firma?(conjunto ? (completo ? "Revisen el consentimiento al pie y las fotos. La firma aparecerá en la línea del trabajador." : "Revisa los datos del profesional y el texto del consentimiento antes de firmar.") : p.tipo==="informe"?"La firma se aplicará solo a esta versión del informe. Revisa la selección de fotos.":"La persona debe leer la hoja. Al confirmar, el ejemplar firmado se archivará en la consulta.") :
+      <p role="status" className="min-w-56 flex-1">{!firma?(p.periodo ? "Revisen juntos el período, las atenciones y cada anexo. La firma se guardará solo en este ejemplar." : conjunto ? (completo ? "Revisen el consentimiento al pie y las fotos. La firma aparecerá en la línea del trabajador." : "Revisa los datos del profesional y el texto del consentimiento antes de firmar.") : p.tipo==="informe"?"La firma se aplicará solo a esta versión del informe. Revisa la selección de fotos.":"La persona debe leer la hoja. Al confirmar, el ejemplar firmado se archivará en la consulta.") :
         archivo==="guardado"?"Ejemplar firmado guardado en los archivos privados del trabajador.":
         archivo==="guardando"?"Archivando el ejemplar firmado. Mantén esta página abierta…":
         "No se confirmó el archivo. Guarda o imprime esta copia antes de salir."} Los envíos automáticos no incluyen el trazo ni la selección privada de fotos.</p>
       {aplicada && archivo === "guardado" && enlace && <a className="font-semibold text-teal-800 underline"
-        href={enlace} target="_blank" rel="noopener noreferrer">Abrir PDF firmado · Revisión {p.revision}</a>}
+        href={enlace} target="_blank" rel="noopener noreferrer">Abrir PDF firmado{p.periodo ? " · " + p.titulo : " · Revisión " + p.revision}</a>}
       {aplicada && archivo==="pendiente" && <button type="button" className="rounded-lg border p-2" onClick={()=>void archivar(aplicada)}>Reintentar archivo</button>}
       {aviso&&<p role="status">{aviso}</p>}
       {firma&&destinos.map((destino,i)=>createPortal(

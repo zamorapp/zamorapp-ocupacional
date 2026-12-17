@@ -11,9 +11,12 @@ import { SelectorFirmas } from "../../selector-firmas";
 import { BarraImpresion } from "../../barra";
 import { permiteOriginal, rutaConAsistencia } from "@/lib/material-informe";
 import { ConAsistencia } from "../../asistencia-original";
-import { accesoInformePrivado, materialClinico, originalesDeHistoria } from "@/lib/material-informe-servidor";
+import { archivoDeFirma } from "@/lib/reimpresion-servidor";
+import { esTipoFirmado } from "@/lib/reimpresion";
+import { Reimpresion } from "@/components/firma/reimpresion";
+import { accesoInformePrivado, materialClinico } from "@/lib/material-informe-servidor";
 import { proximaEvaluacionDeConsulta } from "@/lib/alertas";
-import { AvisosInforme, OriginalesClinicos } from "../../material-consulta";
+import { AvisosInforme } from "../../material-consulta";
 import { ConstanciaAtencion, Informe, Referencia } from "../../documentos";
 import { TIPOS } from "../../tipos";
 import { ControlTension, PlanAlimentacion } from "../../indicaciones";
@@ -100,8 +103,9 @@ export default async function Imprimir({ params, searchParams }: Props) {
       <Informe d={d} material={material} identificar={false} proxima={proxima} />
     </ConAsistencia>;
   }
-  const originales = puedeFirmar && !material && !d.impreso.historica && (tipo === "informe" || tipo === "atencion")
-    ? await originalesDeHistoria(sesion, d.trabajador.id, [d], tipo) : [];
+  const revisarArchivo = privada && !d.impreso.historica && (puedeFirmar || datos.revision > 1);
+  const copias = revisarArchivo && esTipoFirmado(tipo)
+    ? (await archivoDeFirma(sesion, d, tipo))?.lista ?? null : [];
   const faltan = tipo === "recipe" ? faltantesRecipe(d) : [];
   const disponibles = rutaConjunta && puedeFirmar && material && !material.incompleto && !d.impreso.historica
     ? anexosDisponibles(d, faltantesRecipe(d).length === 0)
@@ -115,15 +119,15 @@ export default async function Imprimir({ params, searchParams }: Props) {
 
   return (
     <div className="min-h-dvh bg-neutral-100 print:bg-white">
-      <BarraImpresion key={JSON.stringify([id, consulta, datos.revision])} volver={consulta.borrador ? "/borradores" : `/atencion/${id}`} titulo={`${t.titulo} · ${d.trabajador.nombre}`} bloqueado={faltan.length > 0 || material?.incompleto} trabajador={trabajador} anexosFirma={anexos} />
+      <BarraImpresion key={JSON.stringify([id, consulta, datos.revision])} volver={consulta.borrador ? "/borradores" : `/atencion/${id}`} titulo={`${t.titulo} · ${d.trabajador.nombre}`} bloqueado={faltan.length > 0 || material?.incompleto} trabajador={trabajador} anexosFirma={anexos} tieneOriginal={!!copias?.length} />
+      <Reimpresion copias={copias} consulta={id} revision={datos.revision} />
       {puedeFirmar && !material && tipo === "informe" && <p className="mx-auto mb-3 max-w-[216mm] print:hidden">
         <Link className="font-semibold underline" prefetch={false} href={rutaCierreFirma(id)}>Revisar informe, historia de esta atención y constancia para una sola firma</Link>
       </p>}
       {material && d.datos.estado !== "firmada" && <p className="mx-auto mb-2 max-w-[216mm] rounded border bg-white p-3 text-sm print:hidden">
         Para pedir la firma del trabajador en este informe, primero firma la consulta como profesional.
       </p>}
-      <OriginalesClinicos originales={originales} paraConstancia={tipo === "atencion"} />
-      {material && <AvisosInforme material={material} />}
+      {material && <AvisosInforme material={{ ...material, ejemplares: material.ejemplares.filter(e => !copias?.some(c => c.id === e.id)) }} />}
       {material?.asistenciaDisponible && !anexos.length && <Link href={rutaConAsistencia(id)} prefetch={false}
         className="mx-auto mb-3 block max-w-[216mm] rounded-lg bg-white p-3 text-sm font-semibold text-teal-900 underline print:hidden">
         Ver informe con constancia original de asistencia adjunta

@@ -122,6 +122,8 @@ export function rutaPermitidaPorRol(rol: string | null | undefined, href: string
     case "reportes":
       return !hijo || rutaPermitidaEnfermeria(ruta) || (medico && hijo === "declaracion");
     case "imprimir":
+      if (hijo === "firmado" || hijo === "expediente") return (medico || rol === "administrador") &&
+        /^\/imprimir\/(?:firmado|expediente)\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(ruta);
       return rutaPermitidaEnfermeria(ruta) || (medico && ruta === "/imprimir/reporte/declaracion")
         || ((sst || medico) && ["ergonomia", "psicosocial", "riesgos", "vigilancia", "puesto"].includes(hijo));
     default: return false;

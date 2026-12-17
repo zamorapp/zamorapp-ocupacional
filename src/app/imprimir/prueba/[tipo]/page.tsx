@@ -4,6 +4,7 @@ import { EnviarTrabajador } from "../../enviar-trabajador";
 import { Constancia, Informe } from "../../documentos";
 import { cambiarFrases, prevencionParaConsulta } from "@/lib/recomendaciones-diagnostico";
 import { CODIGOS_ORIENTACION, ORIENTACIONES } from "@/lib/orientaciones-contextuales";
+import { EnsayoPeriodo } from "./ensayo-periodo";
 import { ProbarPrevencion } from "./probar-prevencion";
 import { EnsayoEvolucion } from "./ensayo-evolucion";
 import { SelectorFirmas } from "../../selector-firmas";
@@ -36,6 +37,7 @@ export default async function PruebaImpresion({ params, searchParams }: Props) {
   // escritorio, porque esta página arma documentos con datos de ejemplo sin pedir sesión
   if (process.env.ZAMORAPP_PRUEBA_IMPRESION !== "1") notFound();
   const [{ tipo }, { caso, c, dieta, tema, controles }] = await Promise.all([params, searchParams]);
+  if (tipo === "periodo") return <EnsayoPeriodo caso={caso} tema={tema} />;
   if (tipo === "prevencion") return <ProbarPrevencion />;
   // El editor de Reportes con los mismos datos: prueba que «Otra redacción» y «Regenerar todo» cambien algo visible
   if (tipo === "vigilancia-editor") {

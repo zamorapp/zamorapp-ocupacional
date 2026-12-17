@@ -4,6 +4,7 @@ import { EnviarTrabajador } from "@/app/imprimir/enviar-trabajador";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { fuentesDeRevaloracion } from "@/lib/revaloracion-servidor";
 import { historialConsulta, listarVersiones, obtenerConsulta } from "@/lib/consultas";
 import { plantillasDeOrg } from "@/lib/plantillas-servidor";
 import { listarEspecialistas } from "@/lib/especialistas";
@@ -109,8 +110,11 @@ export default async function Consulta({ params, searchParams }: { params: Promi
   // Mismo criterio que validar_firma() en la base: el autor, el gerente médico o el administrador con acceso clínico; nunca enfermería
   const puedeFirmar = sesion.clinico &&
     (!consulta.medicoId || consulta.medicoId === sesion.usuarioId || sesion.rol === "gerente_medico" || sesion.rol === "administrador");
-  const profesional = !sesion.demo && sesion.orgId && puedeFirmar && consulta.datos.estado === "borrador" && consulta.medicoId
-    ? (await perfilDeDocumento(consulta.medicoId, "consulta", id)).data : null;
+  const [profesional, controles] = await Promise.all([
+    !sesion.demo && sesion.orgId && puedeFirmar && consulta.datos.estado === "borrador" && consulta.medicoId
+      ? perfilDeDocumento(consulta.medicoId, "consulta", id).then(r => r.data) : null,
+    puedeFirmar ? fuentesDeRevaloracion(sesion, consulta) : {},
+  ]);
   const adjuntos = sesion.demo || !sesion.orgId || !listaAdjuntos ? null : {
     orgId: sesion.orgId, lista: listaAdjuntos,
     profesional: profesionalExamen(profesional?.nombre_completo || consulta.medico, profesional?.cedula, profesional?.mpps),
@@ -140,7 +144,7 @@ export default async function Consulta({ params, searchParams }: { params: Promi
       {/* Con la caché de 30 s, volver a esta consulta nunca abre el editor con lo de antes de guardar */}
       <FrescoAlVolver generada={`${consulta.datos.id}-${ahora()}`} cargando={<Cargando />}>
         <EditorConsulta puedeFacturar={sesion.titularAdministrativo} inicial={consulta.datos} trabajador={consulta.trabajador} medico={consulta.medico} firmadaEnSame={consulta.firmadaEnSame} listas={listas} adjuntos={adjuntos} envio={envio} puedeFirmar={puedeFirmar}
-          puedeEnviarTratamiento={puedeFirmar && !sesion.demo && !!sesion.orgId} versiones={versiones} historial={historial} plantillas={plantillas} nueva={consulta.nueva} pasoInicial={paso} duplicada={duplicada === "1"} declaraciones={declaraciones} siguiente={siguiente} hoy={hoyCaracas()} registrada={consulta.registrada} especialistas={especialistas}
+          puedeEnviarTratamiento={puedeFirmar && !sesion.demo && !!sesion.orgId} versiones={versiones} historial={{ ...historial, ...controles }} plantillas={plantillas} nueva={consulta.nueva} pasoInicial={paso} duplicada={duplicada === "1"} declaraciones={declaraciones} siguiente={siguiente} hoy={hoyCaracas()} registrada={consulta.registrada} especialistas={especialistas}
           puedeCambiarFecha={["medico", "gerente_medico", "administrador"].includes(sesion.rol ?? "")} diasAvisoFecha={org.ajustes.dias_aviso_fecha_futura ?? 90}
           alertas={sesion.clinico ? alertas : []} puedeRevisarAlertas={sesion.clinico && ["medico", "gerente_medico", "administrador"].includes(sesion.rol ?? "")}
           puedeEliminar={!sesion.demo && sesion.clinico && sesion.titularAdministrativo}

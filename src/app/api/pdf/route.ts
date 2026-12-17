@@ -1,3 +1,4 @@
+import { indicesClinicos } from "@/lib/historia-clinica";
 import { camposCompletos, destinoConsentimiento } from "@/lib/consentimiento-informe";
 import { decisionValida } from "@/lib/resultados-firma";
 import { rutaPermitidaPorRol } from "@/lib/acceso-enfermeria";
@@ -38,6 +39,7 @@ export async function POST(req: Request) {
   }
   try {
     if (ejemplar && (rutas.length!==1 ||
+      (ejemplar.revisadas !== undefined && (!indicesClinicos(ejemplar.revisadas) || !rutas[0].startsWith("/imprimir/expediente/"))) ||
       (ejemplar.consentimiento !== undefined && (!camposCompletos(ejemplar.consentimiento) || !destinoConsentimiento(rutas[0]))) ||
       (ejemplar.resultados !== undefined && (!decisionValida(ejemplar.resultados) || !destinoConsentimiento(rutas[0]))) ||
       (ejemplar.fotos !== undefined && (!validarPies(ejemplar.fotos) || !rutas[0].startsWith("/imprimir/informe/"))) || typeof ejemplar.imagen!=="string" || ejemplar.imagen.length>300000 ||

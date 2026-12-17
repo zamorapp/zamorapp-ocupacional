@@ -15,6 +15,7 @@ import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { esSinAntecedentes, type DatosConsulta, type Habito } from "@/lib/consultas-tipos";
 import { completarHabitos } from "@/lib/habitos";
 import type { ParaclinicoPedido } from "@/lib/alertas-tipos";
+import { seguimientoDx } from "@/lib/revaloracion";
 import { PREFIJO_EVALUACION } from "@/lib/proxima-evaluacion";
 import { opciones } from "@/lib/listas";
 import { obtenerSesion } from "@/lib/sesion";
@@ -439,6 +440,12 @@ export async function guardarConsulta(d: DatosConsulta, cerrar: boolean): Promis
   }
 
   const diags = d.sano ? [] : d.diagnosticos.filter((x) => x.descripcion.trim());
+  if (cerrar && d.referenciaDx && !d.referenciaDx.revisada && diags.length) {
+    return { ok: false, mensaje: "Revisa los diagnósticos de la consulta anterior antes de cerrar." };
+  }
+  let seguimiento: ReturnType<typeof seguimientoDx>;
+  try { seguimiento = seguimientoDx(diags, diags.length ? d.referenciaDx : null); }
+  catch { return { ok: false, mensaje: "Diferencia los diagnósticos repetidos antes de guardar sus notas." }; }
   const supabase = await crearClienteServidor();
   // Todo en una transacción (función guardar_consulta): se guarda completo o no se guarda nada
   const { error } = await supabase.rpc("guardar_consulta", {
@@ -446,6 +453,7 @@ export async function guardarConsulta(d: DatosConsulta, cerrar: boolean): Promis
     p_consulta: {
       fecha: d.fecha,
       copiada_de: d.copiadaDe ?? null,
+      ...(d.referenciaDx !== undefined || seguimiento ? { seguimiento_dx: seguimiento } : {}),
       tipo: d.tipo,
       motivo_id: d.motivoId,
       motivo_texto: d.motivoTexto || null,
@@ -485,7 +493,7 @@ export async function guardarConsulta(d: DatosConsulta, cerrar: boolean): Promis
       descripcion: x.descripcion.trim(),
       sistema: x.sistema || null,
       origen: x.origen,
-      principal: i === 0 || x.principal,
+      principal: i === 0,
     })),
     p_aptitud: d.aptitud.clasificacion
       ? {
