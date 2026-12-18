@@ -8,6 +8,11 @@ import { BarraImpresion } from "../barra";
 import { Hoja } from "../componentes";
 import { cargarAnexos, type AnexoPeriodo, type PaginaAnexa } from "./anexos";
 
+const ConRecepcion = createContext(true);
+export function RecepcionOpcional({ children }: { children: ReactNode }) {
+  return useContext(ConRecepcion) ? children : null;
+}
+
 const Revisadas = createContext<readonly number[]>([]);
 export function ValorRevisado({ posicion, previo, resultado }: { posicion: number; previo: string; resultado: string }) {
   return useContext(Revisadas).includes(posicion) ? resultado : previo;
@@ -24,6 +29,7 @@ type Props = {
 export function PanelPeriodo({ children, filtros, archivos, firma, profesional, conFirma, porRevisar }: Props) {
   const [paginas, mostrar] = useState<PaginaAnexa[] | null>(null);
   const [error, informar] = useState(false);
+  const [incluir, elegirFirma] = useState(true);
   const [confirmado, confirmar] = useState(false);
   const [cambio, modificar] = useState(false);
   const [sanas, revisar] = useState<number[]>([]);
@@ -46,6 +52,7 @@ export function PanelPeriodo({ children, filtros, archivos, firma, profesional, 
     const restaurar = (e: Event) => {
       const elegidas: unknown = (e as CustomEvent).detail;
       if (!navigator.webdriver || !indicesClinicos(elegidas) || elegidas.some(i => !porRevisar.some(r => r.posicion === i))) return;
+      elegirFirma(true);
       revisar(elegidas);
       confirmar(true);
     };
@@ -73,17 +80,34 @@ export function PanelPeriodo({ children, filtros, archivos, firma, profesional, 
               <span>{r.posicion}. {corta(r.fecha)} · {r.motivo} · <b>Adulto sano</b></span>
             </label>)}
           </details>}
+          <fieldset disabled={confirmado} className="rounded-lg border border-teal-200 bg-teal-50 p-3 text-slate-900">
+            <legend className="px-1 font-semibold">Firma del trabajador</legend>
+            <div className="flex flex-wrap gap-x-6">
+              <label className="flex min-h-11 items-center gap-2">
+                <input type="radio" className="size-5 accent-teal-800" name="recepcion" checked={incluir} onChange={() => elegirFirma(true)} />
+                Con firma del trabajador
+              </label>
+              <label className="flex min-h-11 items-center gap-2">
+                <input type="radio" className="size-5 accent-teal-800" name="recepcion" checked={!incluir} onChange={() => elegirFirma(false)} />
+                Solo firma médica
+              </label>
+            </div>
+            <p aria-live="polite" className="text-sm">{!incluir
+              ? "El documento se imprimirá sin la línea del trabajador ni la constancia de recepción."
+              : conFirma ? "Tras tu revisión, el trabajador podrá firmar este ejemplar en el celular o en papel."
+              : "Se incluirá un espacio para que el trabajador firme en papel."}</p>
+          </fieldset>
           {!confirmado ? <>
             <p>Revisa la identificación, el período, los diagnósticos y todos los anexos. Emitirá el documento {profesional}.
               {!conFirma && " No hay firma digital activa en tu perfil. Deberás firmar a mano."}</p>
             <button type="button" onClick={() => confirmar(true)} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-teal-800 px-4 font-semibold text-white">
               <Check className="size-4" />{conFirma ? "Revisé el documento y aplico mi firma" : "Revisé el documento para firmar en papel"}
             </button>
-          </> : <p role="status">Revisión confirmada. Puedes imprimir o guardar el PDF.{conFirma && " Si lo requiere, el trabajador puede firmar este ejemplar."}
+          </> : <p role="status">Revisión confirmada. Puedes imprimir o guardar el PDF.{incluir && conFirma && " Si lo requiere, el trabajador puede firmar este ejemplar."}
             {" "}Para preparar otra versión, guarda primero la actual y vuelve a la ficha.</p>}
         </div>}
     </div>
-    {emitir && conFirma && <FirmaEnDocumento {...firma} revisadas={sanas} />}
+    {emitir && incluir && conFirma && <FirmaEnDocumento {...firma} revisadas={sanas} />}
     <style>{`
       [data-periodo][data-emite="no"] [data-prueba="firma-medico"] img {visibility:hidden}
       @media print {
@@ -92,7 +116,7 @@ export function PanelPeriodo({ children, filtros, archivos, firma, profesional, 
         .doc-periodo dl div {break-inside:avoid}
       }
     `}</style>
-    <Revisadas.Provider value={sanas}>{children}</Revisadas.Provider>
+    <ConRecepcion.Provider value={incluir}><Revisadas.Provider value={sanas}>{children}</Revisadas.Provider></ConRecepcion.Provider>
     {paginas?.map((pagina, i) => <Hoja key={i} ajustar={false}>
       <header className="mb-2 flex items-center justify-between border-b border-doc-linea pb-2 text-doc-acento">
         <div><b>{firma.titulo}</b><p className="text-[10.5px]">{firma.nombre}</p></div>

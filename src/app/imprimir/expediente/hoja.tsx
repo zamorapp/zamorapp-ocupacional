@@ -1,5 +1,5 @@
 import type { DatosDocumento } from "@/lib/documentos";
-import { ValorRevisado } from "./panel";
+import { RecepcionOpcional, ValorRevisado } from "./panel";
 import { corta, permiteConfirmarSano, relatoConsulta, TITULOS_HISTORIA, type AlcancePeriodo, type Sintesis } from "@/lib/historia-clinica";
 import { DatosPaciente, FirmaMedico, FirmaTrabajador, Firmas, Hoja, Membrete, Pie, Titulo } from "../componentes";
 
@@ -43,7 +43,7 @@ export function HojaPeriodo({ d, periodo, atenciones }: {
     </Titulo>
     <DatosPaciente d={d} completo={false} />
     <div className="mb-2 mt-1.5 flex flex-wrap justify-between gap-x-4 text-[10.5px] text-doc-tenue">
-      <b>Historia {d.extra.numero_historia} · {periodo.total} {periodo.total === 1 ? "atención" : "atenciones"}</b>
+      <b>{periodo.seleccion && "Selección de consultas · "}Historia {d.extra.numero_historia} · {periodo.total} {periodo.total === 1 ? "atención" : "atenciones"}</b>
       <span>{periodo.anexos === 1 ? "1 archivo anexo" : periodo.anexos + " archivos anexos"} · Uso clínico confidencial</span>
     </div>
     {historia ? <div className="text-[11.5px] leading-snug print:leading-[1.3]">
@@ -60,13 +60,13 @@ export function HojaPeriodo({ d, periodo, atenciones }: {
       </div>
       <Firmas compacto>
         <FirmaMedico d={d} etiqueta="Médico emisor" compacto />
-        <FirmaTrabajador d={d} recibido />
+        <RecepcionOpcional><FirmaTrabajador d={d} recibido /></RecepcionOpcional>
       </Firmas>
-      <p className="mt-2 text-[10px] leading-snug text-doc-tenue">
+      <RecepcionOpcional><p className="mt-2 text-[10px] leading-snug text-doc-tenue">
         <b>Constancia de recepción.</b> Con mi firma confirmo que revisé y recibí este documento
         del {corta(periodo.desde)} al {corta(periodo.hasta)}{periodo.anexos > 0 ? " con los anexos indicados" : ""}.
         La firma no autoriza compartir resultados con terceros.
-      </p>
+      </p></RecepcionOpcional>
       <Pie d={d} compacto derecha="Confidencial · Servicio médico" />
     </div>
   </Hoja>;

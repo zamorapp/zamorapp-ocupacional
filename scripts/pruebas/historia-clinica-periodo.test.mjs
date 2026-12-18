@@ -154,3 +154,13 @@ test("las rutas nuevas se reservan al perfil clínico, también ante cambio de r
     for(const rol of ["enfermeria","gerente_empresa","recepcion","coordinador_sst","auditor","supervisor","delegado_prevencion","trabajador",null])assert.ok(!rutaPermitidaPorRol(rol,ruta));
   }
 });
+
+test("selección no consecutiva, empates de fecha y consultas ajenas", () => {
+  const filas=[c,{...c,id:id(8)},{...c,id:id(9),fecha:hoy}];
+  const leer=consultas=>h.leerPeriodo({modo:"general",consultas},hoy,dia);
+  assert.deepEqual(h.atencionesDelPeriodo(filas,leer([id(9),origen].join(","))).map(v=>v.id),[origen,id(9)]);
+  assert.deepEqual(h.atencionesDelPeriodo(filas,leer(id(8))).map(v=>v.id),[id(8)]);
+  for(const v of ["", "x", [id(8)], origen+","+origen]) assert.equal(leer(v),null);
+  assert.deepEqual(h.atencionesDelPeriodo(filas,leer(origen+","+id(10))),[]);
+  assert.deepEqual(h.atencionesDelPeriodo(filas,{...leer(id(9)),hasta:dia}),[]);
+});
