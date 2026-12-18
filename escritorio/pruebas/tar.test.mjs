@@ -52,3 +52,31 @@ test("nombres que Windows no acepta se saltan y se cuentan; «..» no sale de la
   fs.writeFileSync(paquete2, Buffer.concat([malo, cuerpo, Buffer.alloc(1024)]));
   assert.throws(() => desempaquetar(paquete2, tmp()), /tamaño no válido/);
 });
+
+test("pax conserva nombres largos UTF-8 y no altera el archivo siguiente", async (t) => {
+  const raiz = tmp(), origen = path.join(raiz, "in"), destino = path.join(raiz, "out");
+  t.after(() => fs.rmSync(raiz, { recursive: true, force: true }));
+  const ruta = "á".repeat(51) + ".pdf";
+  fs.mkdirSync(origen);
+  for (const n of [ruta, "z.txt", "a".repeat(100)]) fs.writeFileSync(path.join(origen,n), n);
+  const tar = path.join(raiz,"a.tar");
+  await empaquetar(origen,tar);
+  assert.deepEqual(desempaquetar(tar,destino),{restaurados:3,existentes:0,omitidos:0});
+  for (const n of fs.readdirSync(origen)) assert.equal(fs.readFileSync(path.join(destino,n),"utf8"),n);
+  const b=fs.readFileSync(tar), i=b.indexOf(Buffer.from(" path="));
+  assert.ok(i>0);
+  b.fill(97,i+6,i+6+Buffer.byteLength(ruta));
+  b.write("../",i+6);
+  fs.writeFileSync(tar,b);
+  assert.equal(desempaquetar(tar,destino).omitidos,1);
+  b[i-1]=0;
+  fs.writeFileSync(tar,b);
+  assert.throws(()=>desempaquetar(tar,destino),/pax/);
+});
+test("un parcial anterior no se sobrescribe",async t=>{
+  const raiz=tmp(), tar=path.join(raiz,"prueba.tar");
+  t.after(()=>fs.rmSync(raiz,{recursive:true,force:true}));
+  fs.writeFileSync(tar+".parcial","previo");
+  await assert.rejects(empaquetar(raiz,tar),{code:"EEXIST"});
+  assert.equal(fs.readFileSync(tar+".parcial","utf8"),"previo");
+});
