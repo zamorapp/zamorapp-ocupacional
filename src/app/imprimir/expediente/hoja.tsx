@@ -1,5 +1,5 @@
 import type { DatosDocumento } from "@/lib/documentos";
-import { ValorRevisado } from "./panel";
+import { RecepcionOpcional, ValorRevisado } from "./panel";
 import { corta, permiteConfirmarSano, relatoConsulta, TITULOS_HISTORIA, type AlcancePeriodo, type Sintesis } from "@/lib/historia-clinica";
 import { DatosPaciente, FirmaMedico, FirmaTrabajador, Firmas, Hoja, Membrete, Pie, Titulo } from "../componentes";
 
@@ -60,13 +60,13 @@ export function HojaPeriodo({ d, periodo, atenciones }: {
       </div>
       <Firmas compacto>
         <FirmaMedico d={d} etiqueta="Médico emisor" compacto />
-        <FirmaTrabajador d={d} recibido />
+        <RecepcionOpcional><FirmaTrabajador d={d} recibido /></RecepcionOpcional>
       </Firmas>
-      <p className="mt-2 text-[10px] leading-snug text-doc-tenue">
+      <RecepcionOpcional><p className="mt-2 text-[10px] leading-snug text-doc-tenue">
         <b>Constancia de recepción.</b> Con mi firma confirmo que revisé y recibí este documento
         del {corta(periodo.desde)} al {corta(periodo.hasta)}{periodo.anexos > 0 ? " con los anexos indicados" : ""}.
         La firma no autoriza compartir resultados con terceros.
-      </p>
+      </p></RecepcionOpcional>
       <Pie d={d} compacto derecha="Confidencial · Servicio médico" />
     </div>
   </Hoja>;
