@@ -13,6 +13,7 @@ import { atencionesDelPeriodo, corta, edadEnConsulta, idValido, leerPeriodo, per
 import { consultasDelServicio, documentosDelServicio } from "@/lib/historia-clinica-servidor";
 import { imagenesMedico } from "../../componentes";
 import { VisorFirmado } from "../../firmado/visor-firmado";
+import { FormularioPeriodo, SelectorConsultas } from "../selector-consultas";
 import { PanelPeriodo } from "../panel";
 import { HojaPeriodo } from "../hoja";
 
@@ -44,6 +45,8 @@ export default async function Expediente({ params, searchParams }: Props) {
   const periodo = leerPeriodo(originales ? {} : q, hoy, inicio);
   if (!periodo) return <Aviso id={id} texto="Revisa el intervalo y la selección de archivos. La fecha final no puede ser posterior a hoy." />;
   const filas = atencionesDelPeriodo(todas, periodo);
+  if (periodo.consultas && !filas.length) return <Aviso id={id} texto="Selecciona al menos una consulta finalizada dentro del período. Revisa las fechas y la selección." />;
+  const opciones = atencionesDelPeriodo(todas, { ...periodo, consultas: undefined });
   const docs = await documentosDelServicio(sesion, id, t.empresaId, filas).catch(() => null);
   if (!docs) return <Aviso id={id} texto="No se pudo comprobar el archivo clínico. Vuelve a intentarlo." />;
   const sb = await crearClienteServidor();
@@ -62,7 +65,7 @@ export default async function Expediente({ params, searchParams }: Props) {
     return <Aviso id={id} texto="Hay archivos que no corresponden al período seleccionado o ya no están disponibles. Revisa las fechas y elige nuevamente los anexos." />;
   }
   const filtros = <>
-    <form method="get" className="space-y-3">
+    <FormularioPeriodo key={JSON.stringify(periodo)}>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
         <label className="grid gap-1 font-semibold">Formato
           <select name="modo" defaultValue={modo} className="min-h-11 min-w-0 rounded-md border bg-white px-2 font-normal">
@@ -77,13 +80,15 @@ export default async function Expediente({ params, searchParams }: Props) {
           <input required type="date" name="hasta" max={hoy} defaultValue={hasta} className="min-h-11 min-w-0 rounded-md border px-2 font-normal" />
         </label>
       </div>
+      <SelectorConsultas inicial={periodo.consultas} opciones={opciones.map((o, i) => ({ id: o.id,
+        etiqueta: [i + 1, corta(o.fecha), o.hora_inicio?.match(/^(?:.*T)?(\d{2}:\d{2})/)?.[1], o.motivo?.nombre || o.tipo].filter(Boolean).join(" · ") }))} />
       <p className="text-sm text-muted-foreground">{filas.length === 1 ? "1 atención finalizada" : filas.length + " atenciones finalizadas"} del servicio médico de esta ficha. Se excluyen los borradores.</p>
       <details className="rounded-lg border px-3 py-2">
         <summary className="cursor-pointer font-semibold">Fotografías y exámenes complementarios ({archivos.length} de {docs.adjuntos.length})</summary>
         <p className="my-2">Marca solo los archivos que deseas incluir. Para ver otros estudios, ajusta primero las fechas.</p>
         <div className="max-h-64 overflow-y-auto">
           {docs.adjuntos.map(a => <label key={a.id} className="flex min-h-11 items-center gap-3 border-t py-2 [overflow-wrap:anywhere]">
-            <input type="checkbox" name="anexo" value={a.id} className="size-5 shrink-0" defaultChecked={archivos.includes(a.id)} />
+            <input type="checkbox" name="anexo" data-consulta={a.consulta_id} value={a.id} className="size-5 shrink-0" defaultChecked={archivos.includes(a.id)} />
             <span>{corta(a.dia)} · {a.tipo_mime === "application/pdf" ? "PDF" : "Imagen"} · {a.nombre}</span>
           </label>)}
           {!docs.adjuntos.length && <p>No hay imágenes o PDF vinculados a estas consultas.</p>}
@@ -93,7 +98,7 @@ export default async function Expediente({ params, searchParams }: Props) {
         <button type="submit" className="min-h-11 rounded-lg border border-teal-800 px-4 font-semibold text-teal-900">Actualizar vista previa</button>
         <Link href={rutaPeriodo(id, modo)} prefetch={false} className="underline">Todo el período sin anexos</Link>
       </div>
-    </form>
+    </FormularioPeriodo>
     {docs.originales.length > 0 && <details className="mt-3 rounded-md bg-teal-50 p-3">
       <summary className="cursor-pointer font-semibold text-teal-900">Ejemplares firmados disponibles ({docs.originales.length})</summary>
       {docs.originales.map(a => <Link key={a.id} href={"/imprimir/expediente/" + id + "?archivo=" + a.id}
@@ -125,7 +130,7 @@ export default async function Expediente({ params, searchParams }: Props) {
     trabajador: { ...base.trabajador, edad: edadEnConsulta(t.fechaNacimiento, hoy) },
     impreso: { ...base.impreso, revision: 1 } };
   const titulo = TITULOS_HISTORIA[modo];
-  const alcance: AlcancePeriodo = { modo, desde, hasta, empresa: t.empresaId, total: filas.length, anexos: elegidos.length };
+  const alcance: AlcancePeriodo = { modo, desde, hasta, empresa: t.empresaId, total: filas.length, seleccion: !!periodo.consultas, anexos: elegidos.length };
   const atenciones = filas.map(f => sintesis(f, t.fechaNacimiento));
   const porRevisar = atenciones.flatMap((a,i) => permiteConfirmarSano(a) ? [{ posicion:i+1, fecha:a.fecha, motivo:a.motivo }] : []);
   const firma = { examen: examenDeDocumento(d), org: sesion.orgId, trabajador: id, consulta: ultima.id,

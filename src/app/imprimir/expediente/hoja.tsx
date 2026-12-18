@@ -43,7 +43,7 @@ export function HojaPeriodo({ d, periodo, atenciones }: {
     </Titulo>
     <DatosPaciente d={d} completo={false} />
     <div className="mb-2 mt-1.5 flex flex-wrap justify-between gap-x-4 text-[10.5px] text-doc-tenue">
-      <b>Historia {d.extra.numero_historia} · {periodo.total} {periodo.total === 1 ? "atención" : "atenciones"}</b>
+      <b>{periodo.seleccion && "Selección de consultas · "}Historia {d.extra.numero_historia} · {periodo.total} {periodo.total === 1 ? "atención" : "atenciones"}</b>
       <span>{periodo.anexos === 1 ? "1 archivo anexo" : periodo.anexos + " archivos anexos"} · Uso clínico confidencial</span>
     </div>
     {historia ? <div className="text-[11.5px] leading-snug print:leading-[1.3]">

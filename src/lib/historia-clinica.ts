@@ -7,7 +7,7 @@ import { tieneTratamiento } from "./recipe";
 
 export const TITULOS_HISTORIA = { historia: "Historia clínica laboral", general: "Informe médico general" } as const;
 export type TipoHistoria = keyof typeof TITULOS_HISTORIA;
-export type Periodo = { modo: TipoHistoria; desde: string; hasta: string; archivos: string[] };
+export type Periodo = { modo: TipoHistoria; desde: string; hasta: string; archivos: string[]; consultas?: string[] };
 export type ConsultaPeriodo = {
   id: string; org_id: string; trabajador_id: string; empresa_id: string; medico_id: string | null;
   revision: number; fecha: string; hora_inicio: string; estado: EstadoConsulta; tipo: string;
@@ -27,20 +27,24 @@ export const corta = (s: string) => fechaValida(s) ? s.split("-").reverse().join
 
 export function leerPeriodo(p: Record<string, string | string[] | undefined>, hoy: string, inicio: string): Periodo | null {
   const { modo = "historia", desde = inicio, hasta = hoy, anexo } = p;
+  const consultas = typeof p.consultas === "string" ? p.consultas.split(",") : undefined;
+  if (p.consultas !== undefined && (!consultas || !consultas.every(idValido) || new Set(consultas).size !== consultas.length)) return null;
   const archivos = anexo == null ? [] : Array.isArray(anexo) ? anexo : [anexo];
-  if (Object.keys(p).some(k => !["modo","desde","hasta","anexo"].includes(k)) ||
+  if (Object.keys(p).some(k => !["modo","desde","hasta","anexo","consultas"].includes(k)) ||
     (modo !== "historia" && modo !== "general") || !fechaValida(desde) || !fechaValida(hasta) ||
     desde > hasta || hasta > hoy || !archivos.every(idValido) || new Set(archivos).size !== archivos.length ||
     archivos.length > 100) return null;
-  return { modo, desde, hasta, archivos };
+  return { modo, desde, hasta, archivos, ...(consultas ? { consultas } : {}) };
 }
 export function rutaPeriodo(trabajador: string, modo: TipoHistoria) {
   return "/imprimir/expediente/" + encodeURIComponent(trabajador) + "?modo=" + modo;
 }
 export function atencionesDelPeriodo(filas: ConsultaPeriodo[], periodo: Periodo) {
-  return filas.filter(c => (c.estado === "cerrada" || c.estado === "firmada") &&
+  const elegidas = periodo.consultas && new Set(periodo.consultas);
+  const ordenadas = filas.filter(c => (!elegidas || elegidas.has(c.id)) && (c.estado === "cerrada" || c.estado === "firmada") &&
     c.fecha >= periodo.desde && c.fecha <= periodo.hasta)
     .sort((a, b) => a.fecha.localeCompare(b.fecha) || Date.parse(a.hora_inicio) - Date.parse(b.hora_inicio) || a.id.localeCompare(b.id));
+  return elegidas && ordenadas.length !== elegidas.size ? [] : ordenadas;
 }
 
 export function edadEnConsulta(nacimiento: string | null | undefined, fecha: string) {
@@ -99,7 +103,7 @@ export const permiteConfirmarSano = (a: Pick<Sintesis, "adulto" | "sinClasificar
 export function indicesClinicos(n: unknown): n is number[] {
   return Array.isArray(n) && n.length <= 10000 && n.every(i => Number.isSafeInteger(i) && i > 0) && new Set(n).size === n.length;
 }
-export type AlcancePeriodo = { empresa: string; modo: TipoHistoria; desde: string; hasta: string; total: number; anexos: number };
+export type AlcancePeriodo = { seleccion?: boolean; empresa: string; modo: TipoHistoria; desde: string; hasta: string; total: number; anexos: number };
 export const prefijoPeriodo = (p: Pick<AlcancePeriodo, "modo" | "empresa">) =>
   "ejemplar-" + (p.modo === "historia" ? "hcl" : "gral") + "-" + p.empresa + "-";
 export const detallePeriodo = (p: AlcancePeriodo) => TITULOS_HISTORIA[p.modo] +
