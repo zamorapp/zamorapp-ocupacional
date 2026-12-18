@@ -1,6 +1,6 @@
 // Empaquetado ustar mínimo (sin dependencias) para la carpeta de adjuntos dentro del respaldo (fase C.2).
 // Es tar estándar: descifrada la copia, Cesar la abre con 7-Zip o con «tar -xf» si alguna vez hace falta a mano.
-// Solo archivos normales; las rutas van con «/» y caben en nombre (100) + prefijo (155).
+// Extensión POSIX pax para rutas UTF-8 que no caben en ustar. Solo archivos normales.
 import fs from "node:fs";
 import path from "node:path";
 
@@ -9,17 +9,41 @@ const BLOQUE = 512;
 function campo(b, desde, largo, texto) { b.write(String(texto).slice(0, largo), desde, largo, "utf8"); }
 function octal(b, desde, largo, n) { campo(b, desde, largo, n.toString(8).padStart(largo - 1, "0") + "\0"); }
 
-function cabecera(ruta, tam, mtime) {
-  const b = Buffer.alloc(BLOQUE);
-  let nombre = ruta, prefijo = "";
-  if (Buffer.byteLength(ruta) > 100) {
-    const i = ruta.lastIndexOf("/", 154);
-    if (i < 1 || Buffer.byteLength(ruta.slice(i + 1)) > 100) throw new Error(`Ruta demasiado larga para el paquete: ${ruta}`);
-    prefijo = ruta.slice(0, i); nombre = ruta.slice(i + 1);
+
+function dividir(ruta) {
+  if (Buffer.byteLength(ruta) <= 100) return [ruta, ""];
+  for (let i = ruta.lastIndexOf("/"); i > 0; i = ruta.lastIndexOf("/", i - 1)) {
+    const nombre = ruta.slice(i + 1), prefijo = ruta.slice(0, i);
+    if (Buffer.byteLength(nombre) > 100) break;
+    if (Buffer.byteLength(prefijo) <= 155) return [nombre, prefijo];
   }
+  return null;
+}
+
+const MAX_PAX = 256 * 1024;
+function registroRuta(ruta) {
+  const dato = Buffer.from(" path=" + ruta + "\n");
+  let n = dato.length + 1;
+  while (n !== dato.length + String(n).length) n = dato.length + String(n).length;
+  if (n > MAX_PAX) throw new Error("Ruta demasiado larga para pax");
+  return Buffer.concat([Buffer.from(String(n)), dato]);
+}
+
+function leerRuta(fd, pos, tam) {
+  if (tam < 9 || tam > MAX_PAX) throw new Error("Tamaño pax no válido");
+  const b = Buffer.alloc(tam);
+  if (fs.readSync(fd, b, 0, tam, pos) !== tam) throw new Error("Registro pax incompleto");
+  const prefijo = String(tam) + " path=";
+  const ruta = new TextDecoder("utf-8", { fatal: true }).decode(b.subarray(prefijo.length, -1));
+  if (!ruta || !registroRuta(ruta).equals(b)) throw new Error("Ruta pax no válida");
+  return ruta;
+}
+
+function cabecera([nombre, prefijo], tam, mtime, tipo = "0") {
+  const b = Buffer.alloc(BLOQUE);
   campo(b, 0, 100, nombre); octal(b, 100, 8, 0o644); octal(b, 108, 8, 0); octal(b, 116, 8, 0);
   octal(b, 124, 12, tam); octal(b, 136, 12, Math.max(0, Math.floor(mtime / 1000)));
-  campo(b, 148, 8, "        "); b.write("0", 156, 1); campo(b, 257, 6, "ustar\0"); campo(b, 263, 2, "00");
+  campo(b, 148, 8, "        "); b.write(tipo, 156, 1); campo(b, 257, 6, "ustar\0"); campo(b, 263, 2, "00");
   campo(b, 345, 155, prefijo);
   let suma = 0; for (const x of b) suma += x;
   campo(b, 148, 8, suma.toString(8).padStart(6, "0") + "\0 ");
@@ -31,7 +55,7 @@ export function listar(carpeta) {
   const salida = [];
   const andar = (dir, rel) => {
     let entradas = [];
-    try { entradas = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    try { entradas = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { if (!rel && e.code === "ENOENT") return; throw e; }
     for (const e of entradas.sort((a, b) => a.name.localeCompare(b.name))) {
       const r = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) andar(path.join(dir, e.name), r);
@@ -47,11 +71,19 @@ export function listar(carpeta) {
 
 export async function empaquetar(carpeta, destino) {
   const lista = listar(carpeta);
-  const fd = fs.openSync(`${destino}.parcial`, "w");
-  let bytes = 0;
+  const parcial = destino + ".parcial";
+  const fd = fs.openSync(parcial, "wx");
+  let bytes = 0, completo = false, indice = 0;
   try {
     for (const a of lista) {
-      fs.writeSync(fd, cabecera(a.ruta, a.bytes, a.mtime));
+      const partes = dividir(a.ruta);
+      if (!partes) {
+        const pax = registroRuta(a.ruta);
+        fs.writeSync(fd, cabecera(["PaxHeaders/" + (++indice), ""], pax.length, a.mtime, "x"));
+        fs.writeSync(fd, pax);
+        fs.writeSync(fd, Buffer.alloc((BLOQUE - pax.length % BLOQUE) % BLOQUE));
+      }
+      fs.writeSync(fd, cabecera(partes ?? ["PaxFiles/" + indice, ""], a.bytes, a.mtime));
       const origen = fs.openSync(path.join(carpeta, ...a.ruta.split("/")), "r");
       try {
         const trozo = Buffer.alloc(64 * 1024);
@@ -64,8 +96,13 @@ export async function empaquetar(carpeta, destino) {
       bytes += a.bytes;
     }
     fs.writeSync(fd, Buffer.alloc(BLOQUE * 2));
-  } finally { fs.closeSync(fd); }
-  fs.renameSync(`${destino}.parcial`, destino);
+    fs.fsyncSync(fd);
+    completo = true;
+  } finally {
+    fs.closeSync(fd);
+    if (!completo) fs.rmSync(parcial, { force: true });
+  }
+  fs.renameSync(parcial, destino);
   return { archivos: lista.length, bytes };
 }
 
@@ -83,17 +120,29 @@ export function desempaquetar(archivo, carpeta) {
   const cab = Buffer.alloc(BLOQUE);
   fs.mkdirSync(carpeta, { recursive: true });
   const raiz = fs.realpathSync(carpeta);
+  let rutaPax = null;
   let pos = 0, restaurados = 0, existentes = 0, omitidos = 0;
   try {
     for (;;) {
-      if (fs.readSync(fd, cab, 0, BLOQUE, pos) < BLOQUE || cab.every((x) => x === 0)) break;
+      if (fs.readSync(fd, cab, 0, BLOQUE, pos) < BLOQUE) throw new Error("Paquete incompleto");
+      if (cab.every((x) => x === 0)) {
+        if (rutaPax !== null) throw new Error("Falta archivo después de pax");
+        break;
+      }
       pos += BLOQUE;
       const texto = (d, l) => cab.toString("utf8", d, d + l).replace(/\0.*$/s, "");
       const nombre = texto(0, 100), prefijo = texto(345, 155), tipo = texto(156, 1);
       const tamTexto = texto(124, 12).trim();
       if (!/^[0-7]+$/.test(tamTexto)) throw new Error(`Paquete dañado: tamaño no válido en el bloque ${pos / BLOQUE - 1}`);
       const tam = parseInt(tamTexto, 8);
-      const ruta = prefijo ? `${prefijo}/${nombre}` : nombre;
+      if (rutaPax !== null && tipo !== "0" && tipo !== "") throw new Error("Secuencia pax no válida");
+      if (tipo === "x") {
+        rutaPax = leerRuta(fd, pos, tam);
+        pos += Math.ceil(tam / BLOQUE) * BLOQUE;
+        continue;
+      }
+      const ruta = rutaPax ?? (prefijo ? prefijo + "/" + nombre : nombre);
+      rutaPax = null;
       const partes = ruta.split("/");
       const esArchivo = tipo === "0" || tipo === "";
       const valida = esArchivo && partes.every((p) => p && p !== "." && p !== ".." && nombreValidoWindows(p)) && !/[\\\0-\x1f]/.test(ruta);
