@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { type AtencionPorCobrar, bs, CONCEPTO_CURA, renglonAtencion, ETIQUETA_UNIDAD, type ItemCobro, type Servicio, servicioParaCategoria, servicioParaMotivo, type SugerenciaCobro, totales, usd } from "@/lib/facturacion-tipos";
+import { combinar, MULTIPLE, opcionesCobro, type Desglose } from "@/lib/cobro-combinado";
 import { crearCobro } from "../acciones";
 
 type Props = { empresaId: string; desde: string; hasta: string; atenciones: AtencionPorCobrar[]; servicios: Servicio[]; tasa: number | null; aFactura?: boolean; sugerencias?: SugerenciaCobro[] };
@@ -26,6 +27,14 @@ export function ArmarCobro({ empresaId, desde, hasta, atenciones, servicios, tas
       return { atencion: a, incluir: a.precioExternoUsd !== null || Boolean(s), servicioId: s?.id ?? "", precio: a.precioExternoUsd ?? s?.precioUsd ?? 0 };
     }),
   );
+  const [partes, setPartes] = useState<Record<string, Desglose>>({});
+  function editar(id: string, nombre: string, valor?: string) {
+    setPartes(prev => {
+      const siguiente = { ...prev[id] };
+      if (valor === undefined) delete siguiente[nombre]; else siguiente[nombre] = valor;
+      return { ...prev, [id]: siguiente };
+    });
+  }
   const [extras, setExtras] = useState<Extra[]>([]);
   // «¿Facturar también…?»: lo hecho en el período para la empresa (vigilancia, puestos…). Al marcarlo pasa a
   // «Otros servicios» como un renglón más (precio editable, «Quitar»); al desmarcarlo se quita.
@@ -36,12 +45,19 @@ export function ArmarCobro({ empresaId, desde, hasta, atenciones, servicios, tas
   const porId = useMemo(() => new Map(servicios.map((s) => [s.id, s])), [servicios]);
 
   const items: ItemCobro[] = [
-    ...lineas.filter((l) => l.incluir && (l.servicioId || l.atencion.precioExternoUsd !== null)).map((l) =>
-      renglonAtencion(l.atencion, porId.get(l.servicioId) ?? null, l.precio, l.servicioId === COMBINADA),
-    ),
+    ...lineas.flatMap(l => {
+      if (!l.incluir) return [];
+      if (l.servicioId === MULTIPLE) {
+        const item = combinar(l.atencion, partes[l.atencion.id] ?? {});
+        return item ? [item] : [];
+      }
+      if (!l.servicioId && l.atencion.precioExternoUsd === null) return [];
+      return [renglonAtencion(l.atencion, porId.get(l.servicioId) ?? null, l.precio, l.servicioId === COMBINADA)];
+    }),
     ...extras.map((x) => ({ servicioId: x.servicioId, consultaId: x.consultaId, descripcion: x.descripcion, detalle: x.detalle, cantidad: x.cantidad, precioUsd: x.precioUsd })),
   ];
   const t = totales({ items, ivaPct: 0, igtfPct: 0, tasaBcv: tasa });
+  const pendientes = lineas.some(l => l.incluir && l.servicioId === MULTIPLE && !combinar(l.atencion, partes[l.atencion.id] ?? {}));
   const sinServicio = lineas.filter((l) => l.incluir && !l.servicioId && l.atencion.precioExternoUsd === null).length;
 
   const alternar = (x: SugerenciaCobro) => {
@@ -104,10 +120,41 @@ export function ArmarCobro({ empresaId, desde, hasta, atenciones, servicios, tas
                   className={`h-9 rounded-md border bg-transparent px-2 text-sm ${l.incluir && !l.servicioId ? "border-alerta" : ""}`}
                 >
                   <option value="">Elegir servicio…</option>
+                  <option value={MULTIPLE}>Combinar servicios…</option>
                   {l.atencion.cura && <option value={COMBINADA}>{CONCEPTO_CURA}</option>}
                   {servicios.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
                 </select>}
-                <Input aria-label="Importe en dólares" type="number" min={0} step="0.01" disabled={!l.incluir || l.atencion.precioExternoUsd !== null} value={l.precio} className="h-9" onChange={(e) => setLineas(lineas.map((x, j) => (j === i ? { ...x, precio: Number(e.target.value) } : x)))} />
+                {l.servicioId === MULTIPLE ? <output aria-label="Total combinado" className="font-semibold">
+                  {combinar(l.atencion, partes[l.atencion.id] ?? {}) ? usd(combinar(l.atencion, partes[l.atencion.id] ?? {})!.precioUsd) : "Pendiente"}
+                </output> : <Input aria-label="Importe en dólares" type="number" min={0} step="0.01" disabled={!l.incluir || l.atencion.precioExternoUsd !== null} value={l.precio} className="h-9" onChange={(e) => setLineas(lineas.map((x, j) => (j === i ? { ...x, precio: Number(e.target.value) } : x)))} />
+                }
+                {l.servicioId === MULTIPLE && <fieldset disabled={!l.incluir || ocupado} className="min-w-0 space-y-2 rounded-lg border bg-muted/30 p-3 sm:col-span-full">
+                  <legend className="px-1 font-medium">Servicios a cobrar · USD</legend>
+                  <p className="text-xs text-muted-foreground">Selecciona solo lo realizado. Los conceptos reemplazan el importe de esta fila. Indica 0 si un procedimiento está incluido.</p>
+                  <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+                    {opcionesCobro(l.atencion, servicios).map(({ nombre, tarifa, opciones }) => {
+                      const id = l.atencion.id;
+                      const valor = partes[id]?.[nombre];
+                      return <div key={nombre} className="flex flex-wrap items-center gap-2 rounded-md border bg-card p-2">
+                        <label className="flex min-h-10 flex-1 items-center gap-2">
+                          <input type="checkbox" className="size-4" checked={valor !== undefined}
+                            onChange={e => editar(id, nombre, e.target.checked ? String(tarifa?.precioUsd ?? "") : undefined)} />
+                          {nombre}
+                        </label>
+                        {valor !== undefined && <>
+                          {opciones.length > 1 && <select aria-label={"Tarifa de " + nombre} className="h-9 min-w-0 max-w-full rounded border bg-card" value=""
+                            onChange={e => editar(id,nombre,String(porId.get(e.target.value)?.precioUsd ?? ""))}>
+                            <option value="" disabled>Elegir tarifa…</option>
+                            {opciones.map(s => <option key={s.id} value={s.id}>{s.nombre} · {usd(s.precioUsd)}</option>)}
+                          </select>}
+                          <Input aria-label={"Importe USD de " + nombre} type="text" inputMode="decimal" placeholder="Pendiente"
+                            className="h-10 w-28" value={valor} onChange={e => editar(id,nombre,e.target.value)} />
+                        </>}
+                      </div>;
+                    })}
+                  </div>
+                  {l.incluir && !combinar(l.atencion, partes[l.atencion.id] ?? {}) && <p role="status">Marca un servicio e indica cada importe con hasta dos decimales.</p>}
+                </fieldset>}
               </li>
             ))}
           </ul>
@@ -154,12 +201,13 @@ export function ArmarCobro({ empresaId, desde, hasta, atenciones, servicios, tas
           <div className="text-2xl font-semibold">{usd(t.total)}</div>
           {t.totalBs !== null ? <div className="text-sm text-muted-foreground">{bs(t.totalBs)} a tasa {tasa}</div> : <Link href="/facturacion" target="_blank" className="text-sm text-aviso-texto underline underline-offset-2 hover:text-foreground">Cargar la tasa BCV de hoy para ver el monto en Bs.</Link>}
         </div>
+        {pendientes && <p role="alert">Total provisional. Faltan servicios o importes en las filas combinadas.</p>}
         {sinServicio > 0 && <p className="text-sm text-alerta-texto">{sinServicio} atenciones marcadas sin servicio: elígelo o desmárcalas.</p>}
         {error && <p className="text-sm text-destructive">{error}</p>}
         <Button
           size="lg"
           className="ml-auto"
-          disabled={ocupado || items.length === 0 || sinServicio > 0}
+          disabled={ocupado || pendientes || items.length === 0 || sinServicio > 0}
           onClick={() => iniciar(async () => {
             const r = await crearCobro({ empresaId, desde, hasta, tasaBcv: tasa, items }, aFactura ? "factura" : "nota");
             if (r && !r.ok) setError(r.mensaje);
