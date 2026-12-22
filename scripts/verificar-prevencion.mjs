@@ -197,7 +197,14 @@ try {
     await p.evaluate(() => document.fonts.ready);
     const bytes = await p.pdf({ format: "letter", preferCSSPageSize: true, printBackground: true });
     const pdf = await getDocument({ data: new Uint8Array(bytes), useSystemFonts: true, verbosity: 0 }).promise;
-    assert.equal(pdf.numPages, 1, tema.clave);
+    if (tema.clave === "salud-facial") {
+      assert.equal(await p.$eval('img[src="/gestos-faciales.png"]', imgs => imgs.filter(im => im.complete && im.naturalWidth > 0).length), 6);
+      const guia = await pdf.getPage(2);
+      const texto = (await guia.getTextContent()).items.map(x => x.str).join(" ").replace(/\s+/g, " ");
+      for (const titulo of ["Sonrisa suave", "Labios en «u»", "Cierre suave de ojos", "Cuándo detenerse"])
+        assert.ok(texto.includes(titulo), titulo);
+    }
+    assert.equal(pdf.numPages, tema.clave === "salud-facial" ? 2 : 1, tema.clave);
     const page = await pdf.getPage(1);
     const items = (await page.getTextContent()).items;
     const normal = s => s.replace(/\s+/g, "").toLowerCase();
@@ -208,7 +215,7 @@ try {
     await pdf.destroy();
   }
   assert.deepEqual(errores, []);
-  console.log(FICHAS_PREVENCION.length, "fichas con texto y referencias íntegros en una hoja.");
+  console.log(FICHAS_PREVENCION.length, "fichas con texto y referencias íntegros y paginación verificada.");
   for (const tipo of ["prevencion-informe", "prevencion-empresa"]) {
     await p.goto(origin + "/imprimir/prueba/" + tipo, { waitUntil: "networkidle0" });
     await p.evaluate(() => document.fonts.ready);

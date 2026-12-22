@@ -1,3 +1,4 @@
+import { GuiaFacial } from "./guia-facial";
 import type { DatosDocumento } from "@/lib/documentos";
 import { EQUILIBRIO, PAUSAS, REGISTRO_PAUSAS, TEMAS, temasBienestar } from "@/lib/bienestar";
 import { IdentHojas } from "./documentos";
@@ -187,7 +188,8 @@ export function Bienestar({ d, temas, cambios }: { d: DatosDocumento; temas?: st
   const conEquilibrio = elegidos.includes("equilibrio");
   const nombres = [conPausas && "pausas activas", conEquilibrio && "ejercicios de equilibrio", ...otros.map((t) => t.boton.toLowerCase())].filter(Boolean).join(", ");
   // Pausas ilustradas y equilibrio ocupan dos hojas; con más temas la hoja fluye a las que hagan falta
-  const fluye = conPausas || conEquilibrio || otros.length > 1 || otros.some((t) => t.ejercicios?.length || t.comparar?.length || t.clave.startsWith("postura-"));
+  const guiaFacial = elegidos.includes("salud-facial") && !Object.keys(cambios ?? {}).some(k => k.startsWith("salud-facial-"));
+  const fluye = guiaFacial || conPausas || conEquilibrio || otros.length > 1 || otros.some((t) => t.ejercicios?.length || t.comparar?.length || t.clave.startsWith("postura-"));
   const nombre = primerNombre(d.trabajador.nombre);
   const saludo = `${nombre ? `${nombre}, p` : "P"}reparamos estas recomendaciones para usted, para cuidar su salud en el trabajo y en casa. Léalas con calma y tráigalas a su próximo control.`;
   return (
@@ -306,6 +308,7 @@ export function Bienestar({ d, temas, cambios }: { d: DatosDocumento; temas?: st
         <FirmaMedico d={d} compacto />
       </Firmas>
       </div>
+      {guiaFacial && <GuiaFacial />}
       <Pie d={d} derecha={`Folio ${folio("BI", d.datos.id)}`} />
     </Hoja>
   );
