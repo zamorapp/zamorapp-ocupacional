@@ -179,3 +179,17 @@ test("enlaces específicos, sin confundir familia, lado o gravedad", () => {
   for (const k of ["I80", "F100", "Y535"]) assert.ok(plan("CMG", [k]).lecturas.every(ref => REFERENCIAS[ref].url.startsWith("https://")));
   assert.notEqual(dx("", "No hay hipertensión").perfil, "presion");
 });
+
+test("Parálisis periférica y Bell distinguen búsqueda, diagnóstico y alarma", () => {
+  for (const t of ["parálisis facial", "paralisis facial periferica", "Bell", "G51.0"])
+    assert.ok(buscarBienestar(t).flatMap(x => x.claves).includes(fichaPrevencion("facial")), t);
+  for (const t of ["Parálisis facial periférica derecha", "Parálisis de Bell", "Parálisis facial de Bell"])
+    assert.equal(dx("", t).perfil, "facial");
+  for (const c of ["G51.0", "G510"]) assert.equal(dx(c).perfil, "facial");
+  for (const t of ["Parálisis facial", "Parálisis facial central", "Antecedente de parálisis de Bell", "Posible parálisis facial periférica", "Parálisis facial periférica súbita"])
+    assert.notEqual(dx("", t).perfil, "facial");
+  assert.notEqual(dx("G51.3", "Parálisis facial periférica").perfil, "facial");
+  assert.notEqual(dx("G51.0", "Parálisis facial central").perfil, "facial");
+  assert.match(PREVENCION.facial.casa, /terapeuta/);
+  assert.doesNotMatch(PREVENCION.facial.empresa.join(" "), /Bell|parálisis|sonría/i);
+});

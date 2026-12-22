@@ -87,7 +87,7 @@ const codigos: [RegExp, ClavePrevencion, string?][] = [
   [/^(I861|N433|N45[09]?)$/, "escrotal"], [/^A(539|630)$/, "sexual"], [/^(Z33|O308|O265)$/, "gestacion"],
   [/^(G129|G619|G710)$/, "movilidad"], [/^(S699|S763|S799|S999|Y850)$/, "recuperacion"],
   [/^(C712|C837)$/, "oncologia"], [/^J42$/, "respiracion"], [/^M341$/, "frio"],
-  [/^L600$/, "pies"], [/^(K062|R196)$/, "boca"], [/^G510$/, "facial"], [/^L80$/, "solar"],
+  [/^L600$/, "pies"], [/^(K062|R196)$/, "boca"], [/^L80$/, "solar"],
   [/^(L291|N512)$/, "intimo"], [/^(D252|N87)$/, "ginecologia"], [/^F70$/, "participacion"],
   [/^O810$/, "posparto"], [/^I679$/, "neurovascular"], [/^D292$/, "escrotal"],
 ];
@@ -139,6 +139,15 @@ export function clasificarDiagnostico(dx: Dx): Coincidencia {
   if (orientacion) {
     const p = ORIENTACIONES[orientacion];
     return { nivel: "revisar", orientacion, nota: p.revisar, fuente: p.fuentes[0] };
+  }
+  // La búsqueda es amplia. Para sugerir ejercicios, distinguir el diagnóstico de un síntoma.
+  if (codigo === "G510" || /^paralisis (?:facial|de bell)\b/.test(t)) {
+    if (/\b(?:subita|repentina|aguda|ictus|acv|disartria|hemiparesia)\b/.test(t))
+      return urgente("Descarta un evento neurológico agudo antes de indicar ejercicios.", "ictus");
+    const periferica = /^paralisis (?:facial periferica(?: de bell)?|(?:facial )?de bell)(?: derecha| izquierda| unilateral| en recuperacion)?$/.test(t);
+    if ((codigo && codigo !== "G510") || (!periferica && !(codigo === "G510" && (!t || t === "paralisis facial"))))
+      return revisar("Confirma la causa periférica y la fase de recuperación antes de indicar ejercicios.");
+    return dirigida("facial", "Revisa el cierre ocular y la fase de recuperación. Individualiza la práctica con rehabilitación facial.");
   }
   const esPared = pared.test(t);
   const codigoPared = codigosPared.test(codigo);
