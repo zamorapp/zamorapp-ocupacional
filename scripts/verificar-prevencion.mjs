@@ -198,7 +198,7 @@ try {
     const bytes = await p.pdf({ format: "letter", preferCSSPageSize: true, printBackground: true });
     const pdf = await getDocument({ data: new Uint8Array(bytes), useSystemFonts: true, verbosity: 0 }).promise;
     if (tema.clave === "salud-facial") {
-      assert.equal(await p.$eval('img[src="/gestos-faciales.png"]', imgs => imgs.filter(im => im.complete && im.naturalWidth > 0).length), 6);
+      assert.equal(await p.$$eval('img[src="/gestos-faciales.png"]', imgs => imgs.filter(im => im.complete && im.naturalWidth > 0).length), 6);
       const guia = await pdf.getPage(2);
       const texto = (await guia.getTextContent()).items.map(x => x.str).join(" ").replace(/\s+/g, " ");
       for (const titulo of ["Sonrisa suave", "Labios en «u»", "Cierre suave de ojos", "Cuándo detenerse"])
