@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 // GET muestra la lista; cada documento se baja con POST (la cédula viaja en el cuerpo, nunca en la URL).
 // listar_enlace_trabajador y abrir_enlace_trabajador validan vencimiento, anulación y cédula, y anotan cada apertura.
 
-type Fila = { documento: string; pide_cedula: boolean; vigente: boolean; bloqueado: boolean; servicio: string | null; telefono_servicio: string | null };
+type Fila = { anulado: boolean; vence: string; iniciado: boolean; documento: string; pide_cedula: boolean; vigente: boolean; bloqueado: boolean; servicio: string | null; telefono_servicio: string | null };
 
 const CABECERAS = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer" };
 const html = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -33,9 +33,9 @@ const llamar = (telefono?: string | null) => {
   const tel = telefono?.replace(/[^\d+]/g, "");
   return tel ? `<p><a href="tel:${tel}">Llamar</a></p>` : "";
 };
-const noDisponible = (servicio?: string | null, telefono?: string | null) => {
+const noDisponible = (servicio?: string | null, telefono?: string | null, motivo = "Verifica que copiaste el enlace completo.") => {
   const a = servicio ? `a ${html(servicio)}${telefono ? `, ${html(telefono)}` : ""}` : "al servicio médico";
-  return pagina("Enlace no disponible", `<h1>Este enlace ya no está disponible</h1><p>Venció (dura 7 días) o el servicio médico lo anuló. Pídeselo de nuevo ${a}.</p>${llamar(telefono)}`, 404);
+  return pagina("Enlace no disponible", `<h1>Este enlace ya no está disponible</h1><p>${motivo} Pídeselo de nuevo ${a}.</p>${llamar(telefono)}`, 404);
 };
 
 function cliente() {
@@ -48,15 +48,23 @@ const tokenValido = (t: string) => /^[A-Za-z0-9_-]{40,64}$/.test(t);
 
 async function listar(token: string) {
   const supabase = cliente();
-  if (!supabase || !tokenValido(token)) return null;
-  const { data } = await supabase.rpc("listar_enlace_trabajador", { p_token: token });
+  if (!tokenValido(token)) return [];
+  if (!supabase) return null;
+  const { data, error } = await supabase.rpc("estado_enlace_trabajador", { p_token: token });
+  if (error) return null;
   return (data as Fila[] | null) ?? [];
 }
 
 function lista(filas: Fila[], error = "", confirmacion = "") {
   const vigentes = filas.filter((f) => f.vigente && esDocTrabajador(f.documento));
   const { servicio, telefono_servicio, bloqueado } = filas[0];
-  if (!vigentes.length) return noDisponible(servicio, telefono_servicio);
+  if (!vigentes.length) return noDisponible(servicio, telefono_servicio, filas.some(f => f.anulado)
+    ? "El servicio médico retiró este envío. Si se corrigió la consulta, necesitas un enlace nuevo."
+    : "Terminó el plazo de descarga.");
+  const limite = new Date(vigentes[0].vence).toLocaleString("es-VE", { timeZone: "America/Caracas" });
+  const plazo = vigentes[0].iniciado ? "Puedes volver a descargar los PDF hasta el " + limite
+    : "Haz la primera descarga antes del " + limite;
+
   const cedula = vigentes.some((f) => f.pide_cedula);
   const porTipo = new Map(vigentes.map((f) => [f.documento, f]));
   const botones = GRUPOS_DOCUMENTOS.map(({ titulo, documentos }) => {
@@ -72,37 +80,40 @@ function lista(filas: Fila[], error = "", confirmacion = "") {
   const campo = cedula
     ? bloqueado
       ? `<p class="error">Se escribió mal la cédula 5 veces. Pídele al servicio que te lo envíe de nuevo${telefono_servicio ? ` (${html(telefono_servicio)})` : ""}.</p>${llamar(telefono_servicio)}`
-      : `<label for="cedula">4 últimos dígitos de tu cédula</label><input id="cedula" name="cedula" inputmode="numeric" autocomplete="off" maxlength="4" pattern="[0-9]{4}" placeholder="••••"><p class="nota">Solo para los documentos médicos.</p>`
+      : `<label for="cedula">4 últimos dígitos de tu cédula</label><input id="cedula" name="cedula" required type="password" inputmode="numeric" autocomplete="off" maxlength="4" pattern="[0-9]{4}" placeholder="••••"><p class="nota">Usa la misma clave para cada documento.</p>`
     : "";
   return pagina(
     "Tus documentos",
-    `${servicio ? `<p class="marca">&#10010; ${html(servicio)}</p>` : ""}<h1>Tus documentos</h1><p>${servicio ? `De ${html(servicio)}. ` : ""}Descarga cada PDF y confirma que lo recibiste. El enlace dura 7 días.</p>${error ? `<p class="error" role="alert">${html(error)}</p>` : ""}${confirmacion ? `<p class="marca" role="status">${html(confirmacion)}</p>` : ""}<form method="post">${campo}${botones}</form>`,
+    `${servicio ? `<p class="marca">&#10010; ${html(servicio)}</p>` : ""}<h1>Tus documentos</h1><p>${servicio ? `De ${html(servicio)}. ` : ""}Descarga cada PDF y confirma que lo recibiste. ${html(plazo)} (hora de Venezuela). Puedes descargar varias veces durante los siete días desde el primer acceso válido.</p>${error ? `<p class="error" role="alert">${html(error)}</p>` : ""}${confirmacion ? `<p class="marca" role="status">${html(confirmacion)}</p>` : ""}<form method="post">${campo}${botones}</form>`,
   );
 }
 
 export async function GET(_: Request, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const filas = await listar(token);
-  if (!filas?.length) return noDisponible();
+  if (!filas) return pagina("Servicio temporalmente no disponible", "<h1>Intenta de nuevo en unos minutos</h1><p>No pudimos comprobar el enlace.</p>", 503);
+  if (!filas.length) return noDisponible();
   return lista(filas);
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const filas = await listar(token);
-  if (!filas?.length) return noDisponible();
+  if (!filas) return pagina("Servicio temporalmente no disponible", "<h1>Intenta de nuevo en unos minutos</h1><p>No pudimos comprobar el enlace.</p>", 503);
+  if (!filas.length) return noDisponible();
   const form = await request.formData().catch(() => null);
   const [accion, documento, extra] = String(form?.get("accion") ?? "").split(":");
   const cedula = String(form?.get("cedula") ?? "").slice(0, 20);
   if (extra !== undefined || !esDocTrabajador(documento) || !["descargar", "confirmar"].includes(accion)) return lista(filas, "Elige un documento.");
-  const { data } = await cliente()!.rpc("entregar_documento_trabajador", {
+  const { data, error } = await cliente()!.rpc("entregar_documento_trabajador", {
     p_token: token,
     p_documento: documento,
     p_cedula: cedula || null,
     p_accion: accion,
   });
+  if (error) return lista(filas, "No pudimos comprobar la entrega. Vuelve a intentarlo.");
   const r = (data as { nombre: string | null; contenido_base64: string | null; error: string | null }[] | null)?.[0];
-  if (accion === "confirmar" && r?.nombre && !r.error) return lista(filas, "", "Registramos que recibiste el documento.");
+  if (accion === "confirmar" && r?.nombre && !r.error) return lista((await listar(token)) ?? filas, "", "Registramos que recibiste el documento.");
   if (r?.contenido_base64 && r.nombre)
     return new Response(Buffer.from(r.contenido_base64, "base64"), {
       headers: { ...CABECERAS, "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(r.nombre)}` },

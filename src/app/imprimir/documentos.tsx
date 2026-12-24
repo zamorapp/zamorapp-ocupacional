@@ -22,7 +22,7 @@ import { sinCodigo, textoDiagnostico } from "@/lib/diagnostico-texto";
 import { CERTIFICACION_PARTICULAR, esParticular } from "@/lib/particulares";
 import { recomendacionesLaborales } from "@/lib/whatsapp-trabajador";
 import {
-  Bloque, BloqueRiesgos, CasillaSello, DatosPaciente, Ficha, fechaCorta, fechaLarga, FirmaMedico, Firmas, FirmaTrabajador, folio, Hoja, hora12, imagenesMedico, Lista, Membrete, Pie, Titulo, Veredicto,
+  Bloque, BloqueRiesgos, CasillaSello, DatosPaciente, Ficha, fechaCorta, fechaLarga, FirmaMedico, Firmas, FirmaTrabajador, folio, Hoja, hora12, imagenesMedico, Lista, Marca, Membrete, Pie, Titulo, Veredicto,
 } from "./componentes";
 
 import { rotuloAptitud } from "@/lib/aptitud-contexto";
@@ -509,8 +509,7 @@ export function MitadRecipe({ d, titulo, children, vence: conVence = true, firma
     <div className="flex flex-col rounded-lg border border-doc-linea p-4">
       <div className="mb-2 border-b border-doc-linea pb-2 text-[12px]">
         <div className="flex items-center gap-2.5">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          {d.org.logo && <img src={d.org.logo} alt="" className="h-10 max-w-24 shrink-0 object-contain" />}
+          <Marca mini nombre={d.org.nombre} logo={d.org.logo} />
           <div className="min-w-0">
             <div className="text-[13px] font-extrabold uppercase text-doc-acento">{d.org.nombre}</div>
             <div className="text-doc-tenue">{d.org.direccion} · RIF {d.org.rif}</div>

@@ -1,3 +1,4 @@
+import { TALLER } from "./bienestar-taller";
 // Contenido de la hoja de recomendaciones de bienestar que el médico entrega al trabajador: pausas activas (rutina
 // por zona del cuerpo y frecuencia), cuidados ocupacionales (lumbalgia, cuello, várices, hernias) y salud mental
 // (higiene mental, estrés, sobrecarga, acoso, inteligencia emocional, meditación, gerentes). Cada tema lleva su fuente. Antes de imprimir, el médico puede tocar cualquier texto y cambiarlo.
@@ -139,6 +140,7 @@ export type TemaBienestar = {
 // Temas que el médico agrega con un botón. «pausas» tiene su propio diseño (rutina por zona y registro)
 export const TEMAS: TemaBienestar[] = [
   ...POSTURAS,
+  ...TALLER.map(t => t.ficha),
   ...FICHAS_PREVENCION,
   {
     clave: "lumbalgia",

@@ -11,6 +11,7 @@ import { sinAdministracion } from "@/lib/sesion-roles";
 import { consultasParaResponder, listarSolicitudes } from "@/lib/solicitudes";
 import type { EstadoSolicitud } from "@/lib/solicitudes-tipos";
 import { cn } from "@/lib/utils";
+import { Invitadas } from "./bandeja-invitadas";
 import { FilaSolicitud } from "./fila-solicitud";
 
 export const metadata: Metadata = { title: "Solicitudes de empresas" };
@@ -44,6 +45,7 @@ export default async function Solicitudes({ searchParams }: { searchParams: Prom
         </div>
         <NuevaSolicitud servicio tipos={listas.tipo_solicitud.map((t) => ({ id: t.id, nombre: t.nombre }))} empresas={empresas.map((e) => ({ id: e.id, nombre: e.razonSocial }))} />
       </div>
+      {sesion.titularAdministrativo && <Invitadas org={sesion.orgId} />}
       <nav className="flex w-fit flex-wrap gap-1 rounded-xl bg-muted p-1" aria-label="Filtrar solicitudes">
         {FILTROS.map((f) => (
           <Link key={f.clave} href={`/solicitudes?ver=${f.clave}`} aria-current={filtro === f.clave ? "page" : undefined}

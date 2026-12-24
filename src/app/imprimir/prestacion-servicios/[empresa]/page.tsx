@@ -4,7 +4,7 @@ import { fechaConstanciaTexto, fechaConstanciaValida, fechasPrestacionValidas } 
 import { obtenerSesion } from "@/lib/sesion";
 import { crearClienteServidor } from "@/lib/supabase/server";
 import { BarraImpresion } from "../../barra";
-import { CasillaSello, Hoja } from "../../componentes";
+import { CasillaSello, Hoja, Marca } from "../../componentes";
 import { emitirConstanciaServicios } from "./acciones";
 
 const fecha = (x?: string) => x && fechaConstanciaValida(x) ? x : "";
@@ -64,6 +64,7 @@ export default async function PrestacionServicios({ params, searchParams }: {
         <Hoja>
           <article className="space-y-6 text-[11pt] leading-relaxed">
             <header className="space-y-2">
+              <Marca nombre={sesion.organizacion} logo={null} />
               <p className="font-semibold">{sesion.organizacion}</p>
               <h1 className="text-2xl font-semibold">Constancia de prestación de servicios</h1>
               <p><strong>{cliente.razon_social}</strong>{cliente.rif && <> · RIF {cliente.rif}</>}</p>

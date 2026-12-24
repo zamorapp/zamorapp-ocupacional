@@ -148,7 +148,7 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
   const valido = telefonoTrabajador(telefono);
   const sinFirma = Boolean(listo && !listo.firmada);
   const distinto = Boolean(listo && valido && valido !== listo.telefono);
-  const conCedula = lista.some((d) => DOCS_TRABAJADOR[d].clinico);
+  const conCedula = lista.length > 0;
 
   const mandar = () => {
     setRevisar(true);
@@ -207,7 +207,7 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
         <DialogHeader>
           <DialogTitle>Enviar documentos al paciente</DialogTitle>
           <DialogDescription>
-            {listo ? <>A {listo.nombre}. Consulta del {fechaConsulta(listo.fecha)}. El enlace permite descargar los documentos seleccionados durante {DIAS_ENLACE_TRABAJADOR} días.</> : "Elige los documentos que quieres compartir por WhatsApp."}
+            {listo ? <>A {listo.nombre}. Consulta del {fechaConsulta(listo.fecha)}. Hay {DIAS_ENLACE_TRABAJADOR} días para el primer acceso y siete días desde entonces para volver a descargar. Si reabres la consulta, envía un enlace nuevo tras firmar.</> : "Elige los documentos que quieres compartir por WhatsApp."}
           </DialogDescription>
         </DialogHeader>
         {onPreparar && !resultado?.ok && <Button type="button" variant="outline" className="h-auto min-h-10 justify-start whitespace-normal text-left"
@@ -303,7 +303,7 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
                           <span className="block text-xs text-muted-foreground">sale con lo predeterminado</span>
                         ) : null}
                       </span>
-                      {DOCS_TRABAJADOR[d].clinico && !bloqueado && <KeyRound className="size-3.5 shrink-0 text-muted-foreground" aria-label="pide cédula" />}
+                      {!bloqueado && <KeyRound className="size-3.5 shrink-0 text-muted-foreground" aria-label="pide cédula" />}
                     </label>
                     {activo && !bloqueado && d === "bienestar" && <SelectorBienestar temas={temas} cambiar={setTemas} desactivado={enviando} />}
                     {activo && !bloqueado && d === "dieta" && (
@@ -339,7 +339,7 @@ export function EnviarTrabajador({ consultaId: fija, tipo, servicio, version, co
                 })}
               </div>
               <p className="mt-1.5 text-xs text-muted-foreground">
-                <KeyRound className="inline size-3" /> Los documentos médicos piden los 4 últimos dígitos de su cédula para abrirse. Cada hoja sale como la dejaste en pantalla.
+                <KeyRound className="inline size-3" /> Todos los documentos piden los 4 últimos dígitos de su cédula para abrirse. Cada hoja sale como la dejaste en pantalla.
               </p>
             </fieldset>
             {sinFirma && <p className="rounded-md bg-aviso/10 px-3 py-2 text-sm text-aviso-texto" role="status">Consulta sin firmar: por ahora solo salen tensión, dieta y bienestar. Fírmala para enviar los documentos médicos.</p>}

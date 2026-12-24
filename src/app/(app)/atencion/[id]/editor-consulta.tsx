@@ -62,6 +62,7 @@ import { rutaCierreFirma } from "@/lib/anexos-firma";
 import { esParticular } from "@/lib/particulares";
 import { ProcedimientosConsulta } from "./procedimientos-consulta";
 import { TextosFrecuentes } from "./textos-frecuentes";
+import { PrevencionTaller } from "./prevencion-taller";
 import { BienestarTrabajador } from "./bienestar-trabajador";
 import { PrevencionSugerida } from "./prevencion-sugerida";
 import { confirmar } from "@/components/app/confirmar";
@@ -1208,6 +1209,7 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
               «Revisión {d.revision + 1}» y reemplazan a los anteriores; si cambia la aptitud, la empresa recibe el aviso.
               {enSame && <> Esta vino firmada del SAME: al firmarla de nuevo queda firmada en zamorApp, con tu firma.</>}
             </p>
+            <p className="rounded-lg border p-3 text-sm font-semibold">Al reabrir se anulan los enlaces que recibió el trabajador. Después de firmar, genera y envía un enlace nuevo.</p>
             {sinInternet && (corregirEspera ? (
               <div role="status" className="flex flex-wrap items-start gap-2 rounded-md bg-background/60 px-3 py-2 text-sm font-medium text-aviso-texto">
                 <CloudOff className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -1999,6 +2001,12 @@ export function EditorConsulta({ puedeFacturar = false, inicial, trabajador, med
                 categorias
                 onChange={(v) => set("recomendacionesTrabajador", v)}
               />
+              {laboral && !bloqueado && <PrevencionTaller key={d.id} ocupado={guardando}
+                seleccion={{ empresa: d.recomendacionesEmpresa, trabajador: d.recomendacionesTrabajador, temas: temasBienestar }}
+                cambiar={s => {
+                  if (s.temas !== temasBienestar) setTemasBienestar(s.temas);
+                  else setD(x => ({ ...x, recomendacionesEmpresa: s.empresa, recomendacionesTrabajador: s.trabajador }));
+                }} />}
               <BienestarTrabajador id={d.id} motivo={motivo} temas={temasBienestar} cambiar={setTemasBienestar}
                 ocupado={guardando} antes={cambios && !bloqueado ? guardarAntes : undefined} />
               <Texto etiqueta="Observación privada (solo personal de salud)" valor={procedimientos.nota} onChange={(v) => setD((x) => ({ ...x, observacionPrivada: guardarProcedimientos(v, leerProcedimientos(x.observacionPrivada).seleccion) }))} filas={2} />
