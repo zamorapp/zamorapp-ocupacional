@@ -20,7 +20,7 @@ export function Invitar({id}:{id?:string}){
     }catch{setError("Comprueba tu conexión.");}
     finally{setEspera(false);}
   }}>
-    {!id && <label className="block">Empresa invitada<input name="empresa" disabled={espera} onChange={()=>{setUrl("");setError("");}} minLength={2} maxLength={140} required className="block w-full rounded-lg border bg-background p-2" /></label>}
+    {!id && <label className="block">Empresa invitada (opcional)<input placeholder="El encargado puede indicar la razón social" name="empresa" disabled={espera} onChange={()=>{setUrl("");setError("");}} minLength={2} maxLength={140} className="block w-full rounded-lg border bg-background p-2" /></label>}
     <button disabled={espera || !!url} className="rounded-lg border px-3 py-2 font-medium">{id?"Retirar acceso":"Generar enlace para el encargado"}</button>
     {url && <div className="space-y-2">
       <p>Envíalo solo al encargado. Copia el enlace antes de salir.</p>

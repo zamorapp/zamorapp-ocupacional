@@ -78,7 +78,7 @@ function Revision({ f, ir }: { f: HTMLFormElement | null; ir: (n: number) => voi
 
 // Formulario de empresa: sin "empresa" crea una nueva (pasos en orden + revisión); con "empresa" edita sus datos
 // "dependencias": las que la empresa ya tiene (al editar), para verlas antes de agregar
-export function FormEmpresa({ habilitado, empresa, dependencias = [] }: { habilitado: boolean; empresa?: Empresa; dependencias?: string[] }) {
+export function FormEmpresa({ habilitado, empresa, dependencias = [], propuesta }: { propuesta?: { nombre:string; rif:string|null; telefono:string|null; direccion:string|null; areas:string[] }; habilitado: boolean; empresa?: Empresa; dependencias?: string[] }) {
   const [abierto, setAbierto] = useState(false);
   const [estado, accion, enviando] = useActionState(guardarEmpresa, null);
   const [paso, setPaso] = useState(0);
@@ -105,7 +105,7 @@ export function FormEmpresa({ habilitado, empresa, dependencias = [] }: { habili
         {e ? (
           <Button variant="ghost" size="sm" disabled={!habilitado}><Pencil /> Editar</Button>
         ) : (
-          <Button disabled={!habilitado}><Plus /> Nueva empresa</Button>
+          <Button disabled={!habilitado}><Plus /> {propuesta ? "Revisar y registrar empresa" : "Nueva empresa"}</Button>
         )}
       </DialogTrigger>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
@@ -155,8 +155,8 @@ export function FormEmpresa({ habilitado, empresa, dependencias = [] }: { habili
         >
           {e && <input type="hidden" name="id" value={e.id} />}
           <div data-paso="0" hidden={paso !== 0} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Campo id="razon_social" etiqueta="Razón social *" required defaultValue={e?.razonSocial} className="sm:col-span-2" />
-          <Campo id="rif" etiqueta="RIF *" placeholder="J-30123456-7" required defaultValue={e?.rif} />
+          <Campo id="razon_social" etiqueta="Razón social *" required defaultValue={e?.razonSocial ?? propuesta?.nombre} className="sm:col-span-2" />
+          <Campo id="rif" etiqueta="RIF *" placeholder="J-30123456-7" required defaultValue={e?.rif ?? propuesta?.rif ?? ""} />
           <Campo id="nil" etiqueta="NIL" placeholder="Número de identificación laboral" defaultValue={e?.nil ?? ""} />
           <Campo id="actividad" etiqueta="Actividad económica" defaultValue={e?.actividad ?? ""} className="sm:col-span-2" />
           <Campo id="sector" etiqueta="Sector económico" defaultValue={e?.sector ?? ""} />
@@ -171,8 +171,8 @@ export function FormEmpresa({ habilitado, empresa, dependencias = [] }: { habili
           <Campo id="estado" etiqueta="Estado" defaultValue={e?.estado ?? ""} />
           <Campo id="municipio" etiqueta="Municipio" defaultValue={e?.municipio ?? ""} />
           <Campo id="parroquia" etiqueta="Parroquia" defaultValue={e?.parroquia ?? ""} />
-          <Campo id="direccion" etiqueta="Dirección" defaultValue={e?.direccion ?? ""} className="sm:col-span-2" />
-          <Campo id="telefono" etiqueta="Teléfono" type="tel" defaultValue={e?.telefono ?? ""} />
+          <Campo id="direccion" etiqueta="Dirección" defaultValue={e?.direccion ?? propuesta?.direccion ?? ""} className="sm:col-span-2" />
+          <Campo id="telefono" etiqueta="Teléfono" type="tel" defaultValue={e?.telefono ?? propuesta?.telefono ?? ""} />
           <Campo id="correo" etiqueta="Correo" type="email" defaultValue={e?.correo ?? ""} />
           <div className="sm:col-span-2">
             <Label htmlFor="dependencias" className="mb-1.5">{e ? "Agregar dependencias o departamentos" : "Dependencias o departamentos"}</Label>
@@ -181,7 +181,7 @@ export function FormEmpresa({ habilitado, empresa, dependencias = [] }: { habili
                 {dependencias.map((d) => <li key={d} className="rounded-full border bg-muted px-2.5 py-0.5 text-xs">{d}</li>)}
               </ul>
             )}
-            <Textarea id="dependencias" name="dependencias" rows={4} placeholder={"Una por línea. Ejemplo:\nAdministración\nProducción\nMantenimiento"} />
+            <Textarea id="dependencias" name="dependencias" defaultValue={propuesta?.areas.join("\n")} rows={4} placeholder={"Una por línea. Ejemplo:\nAdministración\nProducción\nMantenimiento"} />
             <p className="mt-1 text-xs text-muted-foreground">Al registrar o atender a un trabajador de esta empresa, «Dependencia o departamento» muestra estas. {e ? "Las que ya tiene no se repiten." : "También se pueden agregar después."}</p>
           </div>
 
