@@ -15,6 +15,7 @@ export async function gestionarInvitacion(empresa:string, retirar?:string){
     revalidatePath("/solicitudes");
     return data?"retirada":null;
   }
+  empresa=empresa.trim() || "Empresa por identificar";
   if(empresa.trim().length<2 || empresa.length>140)return null;
   const clave=randomBytes(32).toString("hex");
   const huella="\\x"+createHash("sha256").update(clave).digest("hex");
