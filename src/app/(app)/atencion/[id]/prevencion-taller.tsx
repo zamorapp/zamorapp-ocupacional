@@ -35,7 +35,7 @@ export function PrevencionTaller({ seleccion, cambiar, ocupado }: Props) {
       </div>
       {!tarea ? <p role="status">Sin coincidencias. Pruebe con el nombre del equipo.</p> : <>
         <h4 className="font-semibold">{tarea.ficha.titulo}</h4>
-        <div className="grid min-w-0 gap-2 md:grid-cols-2">
+        <div className="grid grid-cols-1 min-w-0 gap-2 md:grid-cols-2">
           {(["trabajador", "empresa"] as const).map(destino => {
             const frase = { destino, texto: tarea[destino] };
             const activa = estaIncluida(seleccion, frase);
