@@ -28,7 +28,7 @@ export function Cartelera({ id, filas, empresa, rif, titulo, subtitulo, desde, h
     <div id={id} data-indice="Hoja para cartelera (art. 34)" data-indice-nivel={1} className="flex min-h-[240mm] flex-col">
       <header className="flex items-center justify-between gap-6 border-b-4 border-doc-acento pb-4">
         <div className="flex min-w-0 items-center gap-4">
-          <Marca logo={logo} nombre={org ?? empresa} />
+          <Marca logo={logo} nombre={org ?? ""} />
           <div className="min-w-0">
             <div className="truncate text-[16px] font-extrabold uppercase tracking-wide">{empresa}</div>
             {rif && <div className="text-[12px] text-doc-tenue">RIF {rif}</div>}

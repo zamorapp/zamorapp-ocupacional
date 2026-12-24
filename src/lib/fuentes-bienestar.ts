@@ -1,3 +1,4 @@
+import { FUENTES_TALLER } from "./bienestar-taller";
 import { fuentesMovimiento } from "./fuentes-movimiento";
 import { fuentesCuidados } from "./fuentes-cuidados";
 import { fuentesBienestarMental } from "./fuentes-bienestar-mental";
@@ -19,6 +20,7 @@ const tobillo = [
 export const FUENTES_BIENESTAR: Record<string, FuenteBienestar[]> = {
   ...fuentesMovimiento, ...fuentesCuidados, ...fuentesBienestarMental,
   ...FUENTES_PREVENCION,
+  ...FUENTES_TALLER,
   "postura-oficina": [
     fuente("OSHA", "Good Working Positions", "https://www.osha.gov/etools/computer-workstations/positions", "Respaldo, pies, brazos y variación de posturas."),
     fuente("OSHA", "Monitors", "https://www.osha.gov/etools/computer-workstations/components/monitors", "Altura, orientación y distancia de lectura."),

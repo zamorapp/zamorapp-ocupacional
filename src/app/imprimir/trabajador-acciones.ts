@@ -45,7 +45,7 @@ const URL_PUBLICA = (process.env.ZAMORAPP_URL_PUBLICA || "https://zamorapp-ocupa
 const hex = (b: Buffer) => "\\x" + b.toString("hex");
 const MAX_PDF = 5 * 1024 * 1024;
 
-type Trabajador = { id: string; nombres: string; apellidos: string; telefono: string | null };
+type Trabajador = { cedula: string | null; id: string; nombres: string; apellidos: string; telefono: string | null };
 type Consulta = { id: string; org_id: string; estado: string; revision: number; trabajador_id: string; trabajadores: Trabajador | null };
 
 export type ConsultaParaEnvio = { id: string; fecha: string; hora: string; motivo: string; estado: string };
@@ -69,7 +69,7 @@ async function cargar(consultaId: string) {
   const supabase = await crearClienteServidor();
   const { data } = await supabase
     .from("consultas")
-    .select("id, org_id, estado, revision, trabajador_id, trabajadores(id, nombres, apellidos, telefono)")
+    .select("id, org_id, estado, revision, trabajador_id, trabajadores(id, nombres, apellidos, telefono, cedula)")
     .eq("id", consultaId).eq("org_id", sesion.orgId)
     .maybeSingle();
   const consulta = data as unknown as Consulta | null;
@@ -206,6 +206,7 @@ export async function enviarAlTrabajador(e: EntradaWhatsAppTrabajador): Promise<
   const { sesion, supabase, consulta, trabajador } = c;
   if (e.trabajadorId !== trabajador.id || consulta.trabajador_id !== trabajador.id)
     return { ok: false, mensaje: "El trabajador cambió. Vuelve a abrir el envío y revisa el destinatario." };
+  if ((trabajador.cedula ?? "").replace(/\D/g, "").length < 4) return { ok: false, mensaje: "Revisa la cédula del trabajador antes de generar el enlace. Se necesitan cuatro dígitos." };
   if (e.revision != null && (!Number.isInteger(e.revision) || e.revision < 1 || e.revision > 999999999))
     return { ok: false, mensaje: "Versión de consulta no válida." };
   const base = await obtenerDocumento(consulta.id, e.revision ?? undefined);

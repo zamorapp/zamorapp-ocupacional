@@ -74,8 +74,8 @@ reset role;
 set role anon;
 select set_config('request.jwt.claim.sub','',false) \g /dev/null
 select 'anónimo ve los 2 documentos del envío con un solo token (debe 2): ' || count(*) from public.listar_enlace_trabajador('trab-0123456789-0123456789-0123456789-tok1') where vigente;
-select 'el récipe pide cédula y la dieta no (debe 2): ' || count(*) from public.listar_enlace_trabajador('trab-0123456789-0123456789-0123456789-tok1') where (documento = 'recipe' and pide_cedula) or (documento = 'dieta' and not pide_cedula);
-select 'anónimo abre la dieta sin cédula (debe 1): ' || count(*) from public.abrir_enlace_trabajador('trab-0123456789-0123456789-0123456789-tok1', 'dieta', null, 'prueba') where contenido_base64 is not null;
+select 'el récipe y la dieta piden cédula (debe 2): ' || count(*) from public.listar_enlace_trabajador('trab-0123456789-0123456789-0123456789-tok1') where (documento = 'recipe' and pide_cedula) or (documento = 'dieta' and pide_cedula);
+select 'anónimo no abre la dieta sin cédula (debe 0): ' || count(*) from public.abrir_enlace_trabajador('trab-0123456789-0123456789-0123456789-tok1', 'dieta', null, 'prueba') where contenido_base64 is not null;
 select 'anónimo con token falso no ve nada (debe 0): ' || count(*) from public.listar_enlace_trabajador('trab-0123456789-0123456789-0123456789-XXXXX');
 select 'con un token no se abre un documento que no se envió (debe 0): ' || count(*) from public.abrir_enlace_trabajador('trab-0123456789-0123456789-0123456789-tok1', 'reposo', '5678', null) where contenido_base64 is not null;
 do $$ begin
@@ -95,14 +95,14 @@ select public.abrir_enlace_trabajador('trab-0123456789-0123456789-0123456789-tok
 select 'el quinto fallo bloquea (debe 1): ' || count(*) from public.abrir_enlace_trabajador('trab-0123456789-0123456789-0123456789-tok1', 'recipe', '1111', null) where error = 'bloqueado';
 select 'bloqueado, ni con la cédula correcta (debe 1): ' || count(*) from public.abrir_enlace_trabajador('trab-0123456789-0123456789-0123456789-tok1', 'recipe', '5678', null) where error = 'bloqueado';
 select 'la lista lo muestra bloqueado (debe 2): ' || count(*) from public.listar_enlace_trabajador('trab-0123456789-0123456789-0123456789-tok1') where bloqueado;
-select 'la dieta (sin cédula) sigue abriendo (debe 1): ' || count(*) from public.abrir_enlace_trabajador('trab-0123456789-0123456789-0123456789-tok1', 'dieta', null, null) where contenido_base64 is not null;
+select 'la dieta también queda bloqueada (debe 0): ' || count(*) from public.abrir_enlace_trabajador('trab-0123456789-0123456789-0123456789-tok1', 'dieta', null, null) where contenido_base64 is not null;
 reset role;
 update public.trabajadores set cedula = '1' where id = '30000000-0000-0000-0000-00000000000a';
 
 reset role;
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a2',false) \g /dev/null
-select 'el médico ve las 3 aperturas buenas (debe 3): ' || count(*) from public.enlaces_trabajador_aperturas a
+select 'el médico ve una apertura correcta (debe 1): ' || count(*) from public.enlaces_trabajador_aperturas a
   join public.enlaces_trabajador l on l.id = a.enlace_id where a.exito and l.consulta_id in ('4c000000-0000-0000-0000-00000000000a','4c000000-0000-0000-0000-00000000000b');
 do $$ begin
   perform 1 from public.enlaces_trabajador_archivos;

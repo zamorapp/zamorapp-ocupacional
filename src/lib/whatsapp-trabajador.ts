@@ -119,9 +119,9 @@ const enLista = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, 
 
 export function mensajeTrabajador(nombre: string, servicio: string, docs: DocTrabajador[]) {
   const primerNombre = nombre.trim().split(/\s+/)[0] ?? "";
-  const cedula = docs.some((d) => DOCS_TRABAJADOR[d].clinico) ? " Para abrir los documentos médicos te pedirá los 4 últimos dígitos de tu cédula." : "";
+  const cedula = " Usa los 4 últimos dígitos de tu cédula como clave.";
   const que = docs.length === 1 ? `tu ${DOCS_TRABAJADOR[docs[0]].nombre}` : `tus documentos: ${enLista(docs.map((d) => DOCS_TRABAJADOR[d].nombre))}`;
-  return `Hola ${primerNombre}, ${servicio} te envía ${que}. Ábrelos y guárdalos en tu teléfono (el enlace dura ${DIAS_ENLACE_TRABAJADOR} días).${cedula}`;
+  return `Hola ${primerNombre}, ${servicio} te envía ${que}. Tienes ${DIAS_ENLACE_TRABAJADOR} días para entrar y otros siete desde el primer acceso para descargar las veces que necesites.${cedula}`;
 }
 
 // Frases que rotan al pie del mensaje (Configuración › Listas › «Frases para el trabajador», migración 20261030907000).

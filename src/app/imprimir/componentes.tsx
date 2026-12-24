@@ -1,3 +1,4 @@
+import { logoServicio } from "@/lib/marca-impresion";
 import { Fragment } from "react";
 import { AlertTriangle, Check, Clock, X } from "lucide-react";
 import type { DatosDocumento } from "@/lib/documentos";
@@ -45,9 +46,10 @@ export function Hoja({ children, className = "", media, horizontal, corte = true
 }
 
 // Logo del servicio si lo hay; sin logo no se dibuja nada (el nombre ya va en texto: un recuadro de relleno no aporta)
-export function Marca({ logo }: { logo: string | null | undefined; nombre?: string }) {
+export function Marca({ logo: original, nombre, mini }: { logo: string | null | undefined; nombre?: string; mini?: boolean }) {
+  const logo = logoServicio(nombre, original);
   // eslint-disable-next-line @next/next/no-img-element
-  return logo ? <img src={logo} alt="" className="h-12 max-w-32 object-contain" /> : null;
+  return logo ? <img src={logo} alt="" className={mini ? "h-10 max-w-24 shrink-0 object-contain" : "h-12 max-w-32 object-contain"} /> : null;
 }
 
 // Membrete: servicio de salud a la izquierda, empresa del trabajador (con su logo) a la derecha
@@ -75,8 +77,8 @@ export function Membrete({ d, compacto, sinEmpresa, direccionCompleta }: { d: Pi
   const a = ((d.org as { ajustes?: unknown }).ajustes ?? {}) as AjustesMembrete;
   const titular = a.membrete_titular?.trim();
   return (
-    <header data-prueba="membrete" className={`doc-membrete grid ${d.org.logo ? "grid-cols-[auto_1fr_auto]" : "grid-cols-[1fr_auto]"} items-center gap-4 border-b border-doc-linea ${compacto ? "pb-2" : "pb-3"}`}>
-      <Marca logo={d.org.logo} />
+    <header data-prueba="membrete" className={`doc-membrete grid ${logoServicio(d.org.nombre, d.org.logo) ? "grid-cols-[auto_1fr_auto]" : "grid-cols-[1fr_auto]"} items-center gap-4 border-b border-doc-linea ${compacto ? "pb-2" : "pb-3"}`}>
+      <Marca logo={d.org.logo} nombre={d.org.nombre} />
       <div className="min-w-0">
         {/* Servicio primero y, debajo, el titular con su especialidad (Cesar, 04-nov: «mi nombre debajo de OcupaVida») */}
         <div className={`font-extrabold uppercase tracking-wide ${compacto ? "text-[13px] leading-tight" : "text-[15px] leading-tight"}`}>{d.org.nombre}</div>

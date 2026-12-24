@@ -40,7 +40,7 @@ const consultaId = "00000000-0000-4000-8000-000000000000";
 const entrada = { consultaId, trabajadorId: "persona", telefono: "0414-0000000", telefonoConfirmado: destino,
   guardarTelefono: false, documentos: [{tipo:"atencion",busqueda:"?clinica=1&firmar=atencion"}], revision: 2 };
 function ensayo({ telefono = null, rol = "medico", estado = "firmada", sinRed = false } = {}) {
-  const trabajador = { id: "persona", nombres: "Paciente", apellidos: "Ficticio", telefono };
+  const trabajador = { id: "persona", cedula: "V-12345678", nombres: "Paciente", apellidos: "Ficticio", telefono };
   const consulta = { id: consultaId, trabajador_id: trabajador.id, trabajadores: trabajador, org_id: "organizacion", estado };
   const datos = { estado, revision: 2, aptitud: {limitaciones: [], observacion: ""}, recomendacionesTrabajador: "",
     reposo: {}, paraclinicos: [], interconsultas: [], informeLibre:{cuerpo:""}, reubicacion:{} };

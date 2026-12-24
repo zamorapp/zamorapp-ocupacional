@@ -49,6 +49,8 @@
     "public.hojas_registro_paciente(p_token text)",
     "public.hoy_caracas()",
     "public.lista_clinica(p_lista text)",
+    "public.estado_enlace_trabajador(p_token text)",
+    "public.pedido_invitado(p_clave text, p_accion text, p_datos jsonb)",
     "public.listar_enlace_trabajador(p_token text)",
     "public.marcar_abierto_registro(p_token text)",
     "public.marcar_constancias_enviadas(p_clave text, p_empresa uuid, p_consultas uuid[], p_destinatarios text[])",

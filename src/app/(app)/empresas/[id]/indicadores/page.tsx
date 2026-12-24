@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { listarEmpresas } from "@/lib/empresas";
 import { fechaCorta, periodoDeConsulta } from "@/lib/periodos";
+import { Marca } from "@/app/imprimir/componentes";
 import { obtenerSesion } from "@/lib/sesion";
 import { crearClienteServidor } from "@/lib/supabase/server";
 import { ROLES_VIGILANCIA_PROYECTOS } from "@/lib/vigilancia-proyectos";
@@ -50,6 +51,7 @@ export default async function IndicadoresEmpresa({ params, searchParams }: {
   return <div className="mx-auto max-w-5xl space-y-5 print:text-black">
     <Link className="text-sm text-primary hover:underline print:hidden" href={`/empresas/${id}`}>Volver a {empresa.razonSocial}</Link>
     <header className="flex flex-wrap items-start justify-between gap-3 rounded-xl border p-4">
+      <div className="hidden print:block"><Marca nombre={sesion.organizacion} logo={null} /></div>
       <div><h1 className="text-2xl font-semibold">Morbilidad y vigilancia</h1><p>{empresa.razonSocial} · {nombre}</p>
         <p className="text-sm">{valido && `${fechaCorta(desde)} al ${fechaCorta(hasta)}`}</p></div>
       {datos && <ImprimirIndicadores />}

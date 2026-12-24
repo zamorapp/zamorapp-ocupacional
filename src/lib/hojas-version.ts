@@ -1,3 +1,4 @@
+import { TALLER } from "./bienestar-taller";
 // Versión propia de la organización de cada hoja para el paciente (migración 20261030913000): solo los cambios sobre
 // el texto de la app, con el mismo formato de ?c= (cambios-hoja.ts). Una por hoja: «dieta-<clave>» y
 // «bienestar-<clave>» (las pausas activas son «bienestar-pausas»). Al armar una hoja se aplica primero la versión de la
@@ -55,6 +56,7 @@ export function conVersion(versiones: Versiones | null | undefined, hoja: { diet
 
 // Para el buscador de Bienestar en «Hojas para el paciente»: cada tema en su área
 export const AREAS_BIENESTAR: { titulo: string; claves: string[] }[] = [
+  { titulo: "Prevención en taller", claves: TALLER.map(t => t.ficha.clave) },
   { titulo: "Higiene postural por trabajo", claves: ["postura-oficina", "postura-taller", "postura-almacen", "postura-general"] },
   { titulo: "Ergonomía y pausas activas", claves: ["pausas"] },
   { titulo: "Osteomuscular · Espalda y cuello", claves: ["lumbalgia", "lumbalgia-traumatica", "cuello", "escoliosis"] },

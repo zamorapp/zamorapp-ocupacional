@@ -1,3 +1,4 @@
+import { Marca } from "../../componentes";
 import { notFound } from "next/navigation";
 import { obtenerSesion } from "@/lib/sesion";
 import { crearClienteServidor } from "@/lib/supabase/server";
@@ -21,6 +22,7 @@ export default async function ConstanciaAcuse({ params }: { params: Promise<{ id
     <BarraImpresion titulo="Constancia de entrega documental" volver="/atencion" />
     <main className="mx-auto max-w-3xl space-y-4 bg-white p-7 text-black">
       <header className="space-y-1 border-b pb-3">
+        <Marca nombre={sesion.organizacion} logo={null} />
         <p>{sesion.organizacion}</p>
         <h1 className="text-2xl font-semibold">Constancia de entrega documental</h1>
         <p>Trabajador {persona ? `${persona.nombres} ${persona.apellidos}` : "del expediente"}</p>
