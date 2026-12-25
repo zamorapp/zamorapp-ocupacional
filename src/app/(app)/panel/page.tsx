@@ -1,3 +1,5 @@
+import { InvitarInicio } from "../solicitudes/invitar-inicio";
+import { URL_PUBLICA } from "@/lib/invitaciones";
 import type { Metadata } from "next";
 import { barrerConstancias } from "@/lib/constancias-listas";
 import Link from "next/link";
@@ -59,8 +61,8 @@ async function ResumenPreventivo({ sesion }: { sesion: Sesion }) {
 
 const ICONOS = { consulta: ClipboardPlus, paciente: UserPlus, accidente: HardHat, constancia: FilePlus2, cita: CalendarPlus, cobro: Receipt, reporte: BarChart3, usuarios: UsersRound };
 
-export default async function Panel({ searchParams }: { searchParams: Promise<{ semana?: string; dia?: string }> }) {
-  const [sesion, { semana, dia }] = await Promise.all([obtenerSesion(), searchParams]);
+export default async function Panel({ searchParams }: { searchParams: Promise<{ semana?: string; dia?: string; invitar?: string }> }) {
+  const [sesion, { semana, dia, invitar }] = await Promise.all([obtenerSesion(), searchParams]);
   // El recordatorio y el centinela no esperan a la base: corren con after(), cuando la página ya salió
   await Promise.all([recordarResultados(sesion), vigilarPlazos(sesion), sesion.titularAdministrativo && barrerConstancias()]);
   const acciones = accionesDelRol(sesion);
@@ -68,6 +70,9 @@ export default async function Panel({ searchParams }: { searchParams: Promise<{ 
   // La agenda y los pendientes del rol comparten la primera vista. El resto carga por secciones.
   return (
     <div className="mx-auto max-w-7xl space-y-6">
+      {sesion.titularAdministrativo && !sesion.demo && sesion.orgId &&
+        <InvitarInicio key={sesion.orgId} abrir={invitar === "empresa"}
+          web={process.env.NEXT_PUBLIC_ESCRITORIO === "1" ? URL_PUBLICA + "/panel?invitar=empresa" : undefined} />}
       <Suspense fallback={<Esqueleto filas={1} alto="h-48" columnas="sm:grid-cols-3" />}>
         <AgendaSemanal semana={semana} dia={dia} sesion={sesion} />
       </Suspense>
